@@ -4,14 +4,16 @@
 
 import { useState } from 'react';
 import { useNav } from '../nav';
-import { SECTIONS, COURSE_ORDER } from '../classroom';
+import { SECTIONS, COURSE_ORDER, addDigest, digestItems, removeDigest } from '../classroom';
 import { queueBrief } from '../studio';
 import { Icon } from '../components/shell/icons';
+import { ItemMenu } from '../components/ItemMenu';
 import type { PageProps } from './index';
 
 export default function CxSectionPage({ arg }: PageProps) {
-  const { go, goTab } = useNav();
+  const { go, goTab, notify } = useNav();
   const [link, setLink] = useState('');
+  const [tick, setTick] = useState(0);
 
   const name = typeof arg === 'string' ? arg : '';
   const sec = SECTIONS[name];
@@ -20,6 +22,26 @@ export default function CxSectionPage({ arg }: PageProps) {
   const toChat = (brief: string) => {
     queueBrief(brief);
     goTab('chat');
+  };
+
+  /* What the Digest actually holds: the rows you kept, in front of the
+     mockup's three until you keep one. */
+  const digestRows = name === 'Digest' ? digestItems() : [];
+  const refresh = () => setTick((t) => t + 1);
+  void tick;
+
+  /* Keep the link, then hand it to Chat — where Eumae actually reads it.
+     Before this, the pill swallowed the link and the Digest stayed a
+     three-row example forever. */
+  const keep = (raw: string) => {
+    const v = raw.trim();
+    if (!v) return;
+    notify(addDigest(v));
+    setLink('');
+    refresh();
+    if (!digestRows.some((d) => (d.u ?? d.t).toLowerCase() === v.toLowerCase())) {
+      toChat(`Distill this into its main argument, the tactics worth stealing, and what to ignore: ${v}`);
+    }
   };
 
   const openRow = (row: string) => {
@@ -52,24 +74,22 @@ export default function CxSectionPage({ arg }: PageProps) {
         <div className="s">{sec.blurb}</div>
       </div>
       {name === 'Digest' ? (
-        /* Distill used to print three canned bullets ("Main argument in one
-           line") no matter what was pasted, which is invented data. Now it
-           hands the real link to Chat, where Eumae actually reads it. The
-           field is Console's quick-add shape: one pill, one round button. */
+        /* The distill card: one pill that keeps the link and hands it to Chat,
+           where Eumae actually reads it. The rows below are what you kept. */
         <div className="qaBar" style={{ margin: '12px 0 4px' }}>
           <input
             className="qaIn"
-            placeholder="Paste a link to distill…"
-            aria-label="Paste a link to distill"
+            placeholder="Paste a link to keep and distill…"
+            aria-label="Paste a link to keep and distill"
             value={link}
             onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && link.trim()) toChat(`Distill this into its main argument, the tactics worth stealing, and what to ignore: ${link.trim()}`); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') keep(link); }}
           />
           <button
             className="qaSend"
             disabled={!link.trim()}
-            aria-label="Distill in Chat"
-            onClick={() => toChat(`Distill this into its main argument, the tactics worth stealing, and what to ignore: ${link.trim()}`)}
+            aria-label="Keep it and distill in Chat"
+            onClick={() => keep(link)}
           >
             <Icon name="up" />
           </button>
@@ -77,12 +97,33 @@ export default function CxSectionPage({ arg }: PageProps) {
       ) : null}
       <h3 className="sec">Yours</h3>
       <div className="card cardPad">
-        {sec.yours.map((row) => (
-          <button key={row} className="li" style={{ width: '100%', textAlign: 'left' }} onClick={() => openRow(row)}>
-            <span className="g"><b>{row}</b></span>
-            <span className="ch">›</span>
-          </button>
-        ))}
+        {name === 'Digest' ? (
+          digestRows.length ? (
+            digestRows.map((d, i) => (
+              <div key={`${d.t}-${i}`} className="li">
+                <span className="g">
+                  <b>{d.t}</b>
+                  <div className="xs m">{d.d}</div>
+                </span>
+                <ItemMenu
+                  name={d.t}
+                  openLabel="Distill in Chat"
+                  open={() => toChat(`Distill this into its main argument, the tactics worth stealing, and what to ignore: ${d.u ?? d.t}`)}
+                  extra={[{ label: 'Forget it', danger: true, onClick: () => { removeDigest(i); refresh(); } }]}
+                />
+              </div>
+            ))
+          ) : (
+            <div className="xs m">Nothing kept yet. Paste a link above and it lands here.</div>
+          )
+        ) : (
+          sec.yours.map((row) => (
+            <button key={row} className="li" style={{ width: '100%', textAlign: 'left' }} onClick={() => openRow(row)}>
+              <span className="g"><b>{row}</b></span>
+              <span className="ch">›</span>
+            </button>
+          ))
+        )}
       </div>
       {sec.discover.length ? (
         <>

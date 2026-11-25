@@ -24,6 +24,8 @@ export interface Course {
   p: number;
   les: CourseLesson[];
   q: CourseQuiz;
+  /** Flashcards: front, back. They live on the course, not in a side tab. */
+  fc: [string, string][];
 }
 
 export const COURSES: Record<string, Course> = {
@@ -35,6 +37,10 @@ export const COURSES: Record<string, Course> = {
       { t: 'Lesson 6 · Giving directions', done: false },
     ],
     q: { q: 'How do you say "the bill, please"?', right: 'La cuenta, por favor', wrong: 'La cuenta, gracias' },
+    fc: [
+      ['the bill, please', 'la cuenta, por favor'],
+      ['where is the station?', '¿dónde está la estación?'],
+    ],
   },
   'AI Engineering': {
     p: 30,
@@ -48,6 +54,10 @@ export const COURSES: Record<string, Course> = {
       right: 'Keeps the model on the current task',
       wrong: 'Gives it a bigger context window',
     },
+    fc: [
+      ['a harness', 'the loop that keeps the model on task'],
+      ['a context window', 'how much it can hold at once — not the same thing'],
+    ],
   },
 };
 
@@ -128,6 +138,10 @@ export interface DigestItem {
   t: string;
   k: string;
   d: string;
+  /** Saved at, ms. Absent on the seed rows. */
+  at?: number;
+  /** The link you pasted, when the title is not the link itself. */
+  u?: string;
 }
 
 /* Digest rows — the mockup's dg() three. */
@@ -139,14 +153,49 @@ export const DIGEST: DigestItem[] = [
 
 export interface CxState {
   done: Record<string, string[]>;
+  /** Digest entries you saved. Absent on old saves — the seed three show
+   * until the first save; after that this list is the whole truth, even
+   * when it is empty (deleting every row must not bring the seeds back). */
+  digest?: DigestItem[];
+  /** Flashcard indexes you know, per course. */
+  known?: Record<string, number[]>;
+}
+
+function strList(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function normDone(v: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, list] of Object.entries(v as Record<string, unknown>)) out[k] = strList(list);
+  return out;
+}
+
+function normKnown(v: unknown): Record<string, number[]> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: Record<string, number[]> = {};
+  for (const [k, list] of Object.entries(v as Record<string, unknown>)) {
+    if (Array.isArray(list)) out[k] = list.filter((n): n is number => typeof n === 'number');
+  }
+  return out;
+}
+
+/* Undefined means "never saved a digest" — that is the only case where the
+ * mockup's three rows show. An empty list is a real answer and stays empty. */
+function normDigestList(v: unknown): DigestItem[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  return v.filter(
+    (x): x is DigestItem =>
+      !!x && typeof x === 'object' && typeof (x as DigestItem).t === 'string' && typeof (x as DigestItem).k === 'string',
+  );
 }
 
 const store = createStore<CxState>('eumae:classroom', {
   seed: () => ({ done: {} }),
   normalize: (parsed) => {
-    if (!parsed || typeof parsed !== 'object') return { done: {} };
-    const done = (parsed as { done?: unknown }).done;
-    return done && typeof done === 'object' ? { done: done as Record<string, string[]> } : { done: {} };
+    const o = (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown>;
+    return { done: normDone(o.done), known: normKnown(o.known), digest: normDigestList(o.digest) };
   },
 });
 
@@ -188,11 +237,66 @@ export function markLessonDone(course: string, lesson: string): void {
   const s = load();
   const list = s.done[course] || [];
   if (!list.includes(lesson) && (COURSES[course]?.les.some((l) => l.t === lesson) ?? false)) {
-    save({ done: { ...s.done, [course]: [...list, lesson] } });
+    /* Spread the state: writing `{ done }` alone would wipe the digest and
+       the flashcard marks on the same store. */
+    save({ ...s, done: { ...s.done, [course]: [...list, lesson] } });
   }
 }
 
 /* Quiz answer: which button is right — the mockup's qA(el,ok). Pure. */
 export function quizRight(course: string): string | null {
   return COURSES[course]?.q.right ?? null;
+}
+
+/* ── Flashcards on a course ──────────────────────────────────────────────── */
+
+export function flashcards(course: string): [string, string][] {
+  return COURSES[course]?.fc ?? [];
+}
+
+export function isCardKnown(course: string, index: number): boolean {
+  return (load().known?.[course] ?? []).includes(index);
+}
+
+export function markCardKnown(course: string, index: number): void {
+  const s = load();
+  const list = s.known?.[course] ?? [];
+  if (list.includes(index) || !COURSES[course]?.fc[index]) return;
+  save({ ...s, known: { ...(s.known ?? {}), [course]: [...list, index] } });
+}
+
+/* ── The Digest you keep ─────────────────────────────────────────────────── */
+
+/* What is in the Digest: yours in front of the mockup's three, until you
+ * save one. Returns a copy, so a caller cannot mutate the seeds. */
+export function digestItems(): DigestItem[] {
+  return [...(load().digest ?? DIGEST)];
+}
+
+/* Save a link, a video or a book. The kind is read off the string — that is
+ * the pill's job, not a form's. Returns the sentence for the toast. */
+export function addDigest(raw: string): string {
+  const v = raw.trim().slice(0, 2000);
+  if (!v) return 'Paste a link, or name the video or book.';
+  const list = digestItems();
+  if (list.some((x) => (x.u ?? x.t).toLowerCase() === v.toLowerCase())) return 'That is already in the Digest.';
+  let host = '';
+  try {
+    host = new URL(v).hostname.replace(/^www\./, '');
+  } catch {
+    host = '';
+  }
+  const k = /youtu\.?be|vimeo|\.mp4|video/i.test(v) ? 'VID' : /\.(pdf|epub|mobi)|book/i.test(v) ? 'BOOK' : 'LINK';
+  const kind = k === 'VID' ? 'Video' : k === 'BOOK' ? 'Book' : 'Link';
+  const row: DigestItem = { t: host || v.slice(0, 80), k, d: `${kind} · saved just now`, at: Date.now() };
+  if (host) row.u = v;
+  save({ ...load(), digest: [row, ...list] });
+  return 'Saved to the Digest.';
+}
+
+export function removeDigest(index: number): boolean {
+  const list = digestItems();
+  if (!list[index]) return false;
+  save({ ...load(), digest: list.filter((_, i) => i !== index) });
+  return true;
 }

@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { useNav } from '../nav';
-import { COURSES, courseProgress, isLessonDone, markLessonDone, quizRight } from '../classroom';
+import { flashcards, COURSES, courseProgress, isCardKnown, isLessonDone, markCardKnown, markLessonDone, quizRight } from '../classroom';
 import { queueBrief } from '../studio';
 import { ItemMenu } from '../components/ItemMenu';
 import type { PageProps } from './index';
@@ -13,6 +13,10 @@ export default function CoursePage({ arg }: PageProps) {
   const { notify, goTab } = useNav();
   const [tick, setTick] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
+  /* The deck opens in place: a course's cards belong under the course, not
+     in a Chat brief that builds a deck the app never sees. */
+  const [deck, setDeck] = useState(false);
+  const [flipped, setFlipped] = useState<Record<number, boolean>>({});
   const refresh = () => {
     setTick((t) => t + 1);
     setPicked(null);
@@ -23,6 +27,8 @@ export default function CoursePage({ arg }: PageProps) {
   const c = COURSES[name];
   if (!c) return <div className="empty">No course here.</div>;
   const p = courseProgress(name);
+  const cards = flashcards(name);
+  const knownCount = cards.filter((_, i) => isCardKnown(name, i)).length;
   const answer = (choice: string) => {
     setPicked(choice);
     if (choice === quizRight(name)) notify('Correct');
@@ -83,17 +89,66 @@ export default function CoursePage({ arg }: PageProps) {
           <span className="g s">Make a quiz from this course</span>
           <span className="ch">›</span>
         </button>
-        <button
-          className="li"
-          style={{ width: '100%', textAlign: 'left' }}
-          onClick={() => {
-            queueBrief(`Make a set of flashcards from my ${name} course`);
-            goTab('chat');
-          }}
-        >
-          <span className="g s">Make flashcards from this course</span>
-          <span className="ch">›</span>
-        </button>
+        {cards.length ? (
+          <button
+            className="li"
+            style={{ width: '100%', textAlign: 'left' }}
+            aria-expanded={deck}
+            aria-label={deck ? 'Close the flashcards' : 'Open the flashcards'}
+            onClick={() => setDeck((v) => !v)}
+          >
+            <span className="g s">Flashcards</span>
+            <span className="xs m">
+              {knownCount} of {cards.length} known {deck ? '▴' : '▾'}
+            </span>
+          </button>
+        ) : (
+          <button
+            className="li"
+            style={{ width: '100%', textAlign: 'left' }}
+            onClick={() => {
+              queueBrief(`Make a set of flashcards from my ${name} course`);
+              goTab('chat');
+            }}
+          >
+            <span className="g s">Make flashcards from this course</span>
+            <span className="ch">›</span>
+          </button>
+        )}
+        {deck
+          ? cards.map(([front, back], i) => {
+              const known = isCardKnown(name, i);
+              const show = !!flipped[i];
+              return (
+                <div
+                  key={front}
+                  className="li"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setFlipped((f) => ({ ...f, [i]: !f[i] }))}
+                >
+                  <button
+                    className={'ck' + (known ? ' d' : '')}
+                    aria-label={known ? `${front} known` : `Mark ${front} known`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      markCardKnown(name, i);
+                      refresh();
+                    }}
+                  />
+                  <span className="g">
+                    {show ? back : front}
+                    <div className="xs m">{show ? 'tap for the front' : 'tap for the back'}</div>
+                  </span>
+                  <ItemMenu
+                    name={front}
+                    openLabel={show ? 'Show the front' : 'Show the back'}
+                    open={() => setFlipped((f) => ({ ...f, [i]: !f[i] }))}
+                    extra={known ? undefined : [{ label: 'Mark known', onClick: () => { markCardKnown(name, i); refresh(); } }]}
+                  />
+                </div>
+              );
+            })
+          : null}
       </div>
       </div>
       <div>
