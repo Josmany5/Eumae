@@ -62,6 +62,12 @@ the house rule and investors notice.
 What not to claim as built: harness, memory system, Console / Classroom /
 Guild content, sync, marketplace, native app, browser actions, video-gen.
 
+Memory is the sharp one, checked 2026-11-26: it is stored, synced and editable
+in Settings, and the model never sees it — no memory block in `api/_prompts.ts`,
+no `remember` tool, and `HISTORY_LIMIT = 24` (`src/request.ts:142`) drops the
+25th-oldest turn without saying so. The verdict is `AUDIT.md` row 1, the fix is
+§11.8, the work order is `STANDARD.md` 3.8.
+
 ## 2. What it is / what it is not
 
 **Is:**
@@ -296,6 +302,19 @@ Next, in order:
 Cut from MVP: Console / Classroom / Guild content, memory v1,
 watcher/teller, teams, image-gen, sync, sandbox, App Store, billing.
 
+Classroom moved since that list was written (`a5e6d60`, 2026-11-26): the Digest
+keeps links, a course carries a real deck that remembers what you marked known,
+and a finished lesson survives a reload. The rest of that tab is still seed.
+
+**The quarter, as of 2026-11-26 (five items, in this order):**
+1. **Memory read path** — server reads the person's own rules, a `remember`
+   tool with a receipt, and a "what Eumae knows" screen with forget. (§11.8)
+2. **The three editors** — lesson body, sheet grid, deck. Nothing the AI
+   creates stays read-only. (§11.4)
+3. **Course harness v1** — one call, a validated course, keeps score. (§11.7)
+4. **Desk as a view** — real thumbnails, progress, unread, made-by. (§11.5)
+5. **`@` your own pages**, and one initiative flow end to end with receipts.
+
 **Full — after MVP (each needs the one above).**
 - Phase 0: backend home. Postgres + pgvector, api + worker, auth, Sentry +
   uptime day one, nightly backups + real restore test. Exit: web runs off
@@ -362,6 +381,173 @@ Open locks (decide to unblock):
 - **C07:** approval — "nothing without yes" vs "acts then asks" vs 95/5.
   Working: harmless auto if worth attention, consequential always asks.
 
+## 11. The 2026-11-26 decisions
+
+Written after a full read of `src/` + `api/` and a pass over Gemini's Canvas and
+Learning modes. Every claim is checked against the repo; where the repo does not
+do it yet, the line says so and `AUDIT.md` carries the row.
+
+### 11.1 The claim, one sentence
+
+> **Eumae is the workspace where what you learn becomes a course you finish and
+> what you make becomes a document you own — because every artifact is editable
+> on your device and every AI action comes with a receipt.**
+
+Two words in it are load-bearing:
+- **finishable**, not consumable — a course keeps your score, so it is something
+  you complete rather than a conversation you abandon.
+- **owned**, not rendered — the output is a doc, sheet or deck you can edit by
+  hand, so it outlives the model that made it.
+
+### 11.2 The moat test
+
+The question to ask every feature before it reaches a roadmap:
+
+> **Could Gemini ship this in one release?** Then it is table stakes.
+
+| They can ship it | Their business model forbids it |
+|---|---|
+| chat, image gen, canvas documents | courses that keep a score across sessions |
+| "make me a slide deck" | decks, sheets and docs in one object model you own |
+| study guides, flashcards, quizzes on demand | memory you can read, edit and forget |
+| voice, summaries, translations | every artifact editable on the device |
+| a session-scoped "learning mode" | a receipt for every action, reversible |
+
+The right column is the product. The left column is the price of entry, and
+being slower than it is how you lose without ever competing.
+
+### 11.3 Objects, not modes
+
+Their modes are session-scoped: the mode ends and the work is a transcript.
+Eumae's surfaces are objects — a course, a deck, a doc, a page, a person — each
+with an address, a history, and (soon) an author. `hist` exists and does not yet
+say who; `AUDIT.md` row 14. The rule that keeps it honest:
+
+> **The mode ends. The course keeps your score.**
+
+### 11.4 Never leave the app
+
+The finding behind all of this: **the app can create more than a person can
+edit.** One whitelist decides what may be touched by hand — `EDITABLE` in
+`StudioItemPage.tsx:15` (`DOC`, `WEB`, `LINK`, `COURSE`, `DIGEST`) — and it sends
+you to `EditPage`, which is a title and a plain-text textarea over a **Library
+file's body**. A lesson has no body editor; a sheet or a deck has no manual
+editor; `NewItemSheet` / `addFile` is the only hand-creation path. So "make me a
+doc" produces something only the AI can change — a render, not a document. And a
+`COURSE` file in that whitelist edits a body that is not the same object as the
+course's lessons in `classroom.ts` (nothing joins the two stores): the drift is
+the exact feeling the app has to lose.
+
+Three editors, nothing more, in this order:
+1. **Lesson body** — markdown through the same renderer as everywhere (`md.ts`).
+2. **Sheet grid** — rows and cells, with a deliberately tiny formula.
+3. **Deck** — a card list with front, back and an order you can drag.
+
+The rule under them:
+
+> **Useful with the AI switched off.** Every surface must work when the model is
+> unavailable. AI proposes; a person can always type.
+
+
+
+### 11.5 Desk, not launcher
+
+A home grid that lists features is a menu with pictures: it tells a person
+nothing they did not already know. The Desk is a **view of real artifacts** —
+live thumbnail, progress, unread count, who made it, when it last changed — with
+`list` and `desk` as two views over one thing, the way Studio already has a list
+and a canvas.
+
+Consequence, and the reason it is fourth and not first: a grid is only as good as
+the state of what it shows. Over read-only artifacts it is a wall of thumbnails
+you cannot fix. It lands after the three editors.
+
+`homeScreen` and `deskHome` already exist in Settings with no view behind them —
+`AUDIT.md` row 15.
+
+### 11.6 Learning doctrine (lenses, not paths)
+
+One course body; many ways through it. What varies is the **lens**, never the
+truth of the content.
+
+| Lens | Values | What it changes |
+|---|---|---|
+| depth | 1 short · 2 normal · 3 thorough | how much of the body is shown, never what it claims |
+| ability | starting · some · confident | which of the three examples is expanded first |
+| examples vs abstraction | −2 … +2 | how concrete the prose in the middle layers is |
+| visual vs textual | −2 … +2 | which representation leads: diagram, timeline, numbers, prose |
+| sessionMin | 5 / 15 / 30 / 60 | how many lessons one sitting opens, and when the check lands |
+
+Honesty, because this is the part that turns into pseudoscience if nobody says
+it:
+- **No "learning styles" as a brain type.** The evidence does not support
+  matching instruction to a fixed style. It does support letting people choose,
+  and it does support mixed representation. Say *preference*, never diagnosis.
+- The lens is a **default**, adjustable inline on the artifact and inline during
+  the flow, and remembered in the profile. Never a mode declared before you
+  start.
+- **Never restrict.** A lens changes the lead, not the ceiling: choosing visual
+  must not hide the text, and "short" must not withhold what can be expanded.
+- Every tap teaches the profile (`I61`), the profile is resettable in Settings,
+  and forgetting it is one action in one place.
+- The three depths are **the same content at three lengths**, so the lens costs
+  no extra generation — that is what makes it a lens and not a fork.
+
+Six flows over one course, not six features (`I60`): learn it · test me · explain
+again · keep a source · make cards · finish it. Each is a traversal, and each
+leaves a mark on the same body — which is the only thing that makes a course
+finishable.
+
+### 11.7 The harness
+
+Today a course is generated as a shape (`COURSES` in `src/classroom.ts`) with
+lessons and a quiz, and a deck used to be made in a second call the app never
+saw; `a5e6d60` closed half of that by giving each course a real `fc` deck it
+marks `known` on.
+
+The harness is one call with a validated envelope:
+- a layered body per lesson (summary / detail / deep — the three depths above)
+- one check per lesson (recall, or apply)
+- cards mapped to lessons, not floating
+- the sources it drew on, because a course without them cannot be checked
+- **a self-check before it lands:** every lesson has a body and a check, every
+  card maps to a lesson, no lesson cites a source that is not in the list. A
+  failing envelope is retried once, then shown as a draft with the reason.
+- landed courses are editable (§11.4) and keep score (§11.1)
+
+Rules: never a course without a check, never a card without a lesson, never a
+lesson without a source it can name. Anything that fails is a draft, not a course.
+
+### 11.8 Memory, correctly
+
+Verified 2026-11-26: memory is written in Settings (`Settings.tsx:172`), synced
+(`MEMS_KEY` in `sync.ts`, and the server's `rules` are merged into it at `:541`),
+readable, editable, deletable — and **never sent to the model**. `api/*.ts` has no
+memory block, there is no `remember` tool, and `HISTORY_LIMIT = 24`
+(`request.ts:142`) silently drops the oldest turn.
+
+The shape of the fix matters more than its speed:
+1. **The server reads; the client never writes.** A `mems` string from the client
+   is a caller-written prompt, which is exactly what `request.ts` and STANDARD
+   3.1 exist to prevent. `/api/ai` fetches the person's own rules by their token
+   and appends a bounded block (≤2k chars, newest first, deduped, fenced as
+   data) after the instructions.
+2. **A `remember` tool** with a receipt, and `forget` as its inverse, writing to
+   the same store so Settings shows what happened.
+3. **"What Eumae knows"** is the screen, and delete means it stops being sent.
+   Read it, edit it, forget it — the trust half, and also `I47`.
+
+Memory without this is a notebook the AI cannot read, which is worse than no
+notebook, because the person believes it is working.
+
+### 11.9 Still open
+
+- **The UI spine.** Three candidates, none chosen: a Page record with a fluid
+  menu; chat-as-OS where Studio and Classroom become skills; Desk-as-home.
+  Everything above works under all three, which is why it does not block.
+- Whether `@` reaches people as well as pages in v1 (`I58`).
+- Whether the Desk replaces the drawer or sits beside it (`I55`).
+
 ## Appendix: doc map (which of the 4 docs survives where)
 
 - `24-eumae-master-blueprint.md` (221 lines): §2 diagram + §3 subsystems +
@@ -380,4 +566,9 @@ Open locks (decide to unblock):
   mostly superseded by §10 four locks; §8 C01-C20 + C48-C69 flagged — only
   C66/C68/C69/C07 + Q151 block v1; §12-16 skills/inbounds/filing-loop/
   programmable-computer -> §5 + §7 + §10.
+
+- `AUDIT.md` (new, 2026-11-26, 70 lines): the works / fake / wired / missing
+  table — one row per claim, with the file and line that earned the verdict. It is
+  the only doc allowed to say "this does not work" without a date attached.
+  STANDARD owns the fixes; AUDIT owns the verdicts.
 

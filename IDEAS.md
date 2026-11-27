@@ -862,9 +862,116 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   file: three things this app will not grow. It should be quoted in `STANDARD.md`
   as a non-goal so a future reader does not build them for completeness's sake.
 
+## I57 — The Desk is a view, not a launcher (Idea)
+
+- **From:** the mockup's "swipeable + organizable dash", and today's read: the only
+  home is the drawer, while `homeScreen` and `deskHome` sit in Settings with no
+  view behind either.
+- **Says:** one grid over real artifacts — live thumbnail, progress, unread count,
+  who made it, when it last changed — with `list` and `desk` as two views of one
+  thing, the way Studio already has a list and a canvas. A tile that opens a
+  feature is a menu with pictures, and is not allowed.
+- **Touches:** a new `src/desk.ts` reading the same stores as `library.ts`,
+  `classroom.ts` and `guild.ts`; the view switch in `App.tsx`.
+- **Open:** replaces the drawer (I55) or sits beside it; where custom apps go (I52).
+- **Note:** lands after I63. A grid over read-only artifacts is a wall of
+  thumbnails you cannot fix.
+
+## I58 — `+` makes, `@` refers (Idea)
+
+- **From:** `NewItemSheet` / `addFile` as the only hand-creation path, and the
+  composer's refs.
+- **Says:** the two gestures the app already has, made honest. `+` creates — page,
+  doc, sheet, deck, course, file. `@` refers to something the person already owns —
+  a page, a file, a course, and later a person in the Guild. Not plugins, not
+  integrations.
+- **Touches:** `AddSheet.tsx`, `Composer.tsx` (refs), `nav.ts`.
+- **Open:** whether `@` reaches people in v1 (Guild is behind); whether a course is
+  `@`-able before the harness (I62).
+
+## I59 — One body, several lenses (Idea)
+
+- **From:** the doctrine pass, `VISION.md` §11.6.
+- **Says:** depth, examples-vs-abstraction and visual-vs-textual live per artifact
+  as one `lens` object, adjustable inline, remembered in the profile. The three
+  depths are the same content at three lengths, so a lens costs no generation —
+  that is what makes it a lens and not a fork. Never restrict: a lens changes the
+  lead, not the ceiling.
+- **Touches:** a `lens` field on the course in `src/classroom.ts`, `LessonPage.tsx`,
+  an inline adjuster on the course row.
+- **Open:** per course or per lesson — proposal is course, with a lesson override.
+
+## I60 — Six flows over one course (Idea)
+
+- **From:** today's `CoursePage` has one action (open the deck), and the doctrine
+  says the unit is the verb, not the screen.
+- **Says:** learn · test me · explain again · keep a source · make cards · finish.
+  Six traversals over the same body, each leaving a mark it already knows how to
+  keep — progress, `digest`, `known`, `quizRight`. Not six screens: six verbs on
+  one object, which is the only thing that makes a course finishable.
+- **Touches:** `CoursePage.tsx`, `LessonPage.tsx`, `classroom.ts`.
+- **Open:** which verbs the course row shows on a phone without opening a menu.
+
+## I61 — The profile that learns (Idea)
+
+- **From:** PDF §4 ("behaviour profile, three to five starter questions,
+  resettable") and `VISION.md` §11.6.
+- **Says:** three starter questions, then every lens tap and every "explain again"
+  teaches it — stored as rules the person can read, edit and forget (I47), never as
+  a hidden vector. A preference that cannot be seen is a preference that cannot be
+  corrected.
+- **Touches:** the memory store, `Settings.tsx`, and the memory block in
+  `/api/ai` (§11.8) — the profile is only useful if it is actually sent.
+- **Open:** whether a learned preference expires — proposal: after 90 days unused.
+
+## I62 — One call, one validated course (Idea)
+
+- **From:** `VISION.md` §11.7; today `COURSES` is a shape and the deck used to be a
+  second call the app never saw.
+- **Says:** one request returns the whole envelope — each lesson at three lengths,
+  a check each, cards mapped to lessons, the sources drawn on. A self-check runs
+  before it lands: every lesson has a body and a check, every card maps to a
+  lesson, no lesson cites a source that is not listed. Failing that, retry once,
+  then land it as a draft with the reason shown.
+- **Touches:** `api/ai.ts`, `src/eumae/` (tool or JSON mode), `classroom.ts`, and
+  `checks/classroom.mjs` for the envelope rules.
+- **Open:** JSON mode or a tool call — tools already exist in `src/eumae/loop.ts`,
+  which argues for the tool.
+
+## I63 — Never leave the app: the three editors (Idea)
+
+- **From:** `VISION.md` §11.4, and `EDITABLE` in `StudioItemPage.tsx:15` sending a
+  `COURSE` file to a plain-text textarea over a body that is not the course's
+  lessons.
+- **Says:** lesson body, sheet grid, deck — hand editors, in that order, reachable
+  from the artifact itself and not from a settings screen. The rule under them:
+  useful with the AI switched off.
+- **Touches:** `EditPage.tsx` (split by kind), `LessonPage.tsx`, a sheet page,
+  `CoursePage.tsx` (the deck).
+- **Open:** whether a sheet and a deck are Library files (`SHEET`, `DECK`) or their
+  own stores — the `COURSE` whitelist argues for files, the classroom store argues
+  against.
+
+## I64 — Every artifact says who made it (Idea)
+
+- **From:** `src/log.ts` records the change and not the hand; there is no `by`
+  anywhere.
+- **Says:** every write carries `by: 'you' | 'eumae'`, and a version row says it in
+  words — "made in chat", "edited by you, 2m ago". Cheapest trust feature on the
+  list, and it makes receipts and I38 whole.
+- **Touches:** `src/log.ts`, `library.ts` (`hist`), the versions list in
+  `StudioItemPage.tsx`.
+- **Open:** whether an uploaded file says "uploaded" as a third author.
+
 ---
 
 ## Reversals and changes of mind
+
+- **2026-11-26 — the home grid, and `+`.** Both reversed by the doctrine pass
+  (VISION §11). The home grid was going to be a launcher of features; it is a view
+  of real artifacts or it is not built at all (I57). And `+` was drifting toward a
+  mode switch; it is a create gesture, and referring is `@` (I58). Recorded because
+  the mockup still draws the launcher.
 
 - **2026-10-06 — the chip.** First: "only mode and role shows as chips". Minutes
   later: "all things in picker should show as chips and in context panel". The
@@ -906,3 +1013,8 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
    I56's seven decisions gate most of the list, and two of the sections he cares
    most about, The Closer (I49) and real exports (I50), are among the cheapest
    things in it.
+9. **The doctrine — VISION §11 + I57–I64 + `AUDIT.md` (2026-11-26).** Decided, not
+   built. The order it implies: memory read path first (`STANDARD.md` 3.8), then
+   the three editors (I63), then the course harness (I62), then the Desk (I57).
+   The UI spine (VISION §11.9) is still open and blocks none of them, because all
+   three candidate architectures sit under the same objects.

@@ -109,6 +109,10 @@ The small print is where to look, for whoever does the work.
 and pushed. 3.2 is half done and says so. 3.6 and the rest of 3.7 are Stage 1.
 Every finished item carries a dated note saying what changed.
 
+2026-11-26: 3.8 filed, and it is not a bug in a screen — the memory feature works
+in every way except the one that matters. `AUDIT.md` was added the same day so a
+claim in a doc can be checked against the code in one place, row by row.
+
 ### 3.1 The front door is open — anyone can sign up and use your AI key
 - [x] **The gate: fixed 2026-10-29** · **signups: still open — five minutes of yours**
 
@@ -268,6 +272,33 @@ bigger storage (IndexedDB — the uploads feature already proves the pattern).
   **Done when** they agree. <sub>`.nvmrc`, `package.json` engines</sub>
 
 ---
+
+### 3.8 Memory is written, synced, and never read
+- [ ] **The read path: not started · the screen and the sync already work**
+
+**What it is.** Memory is real everywhere except where it matters. `Settings.tsx:172`
+writes a `mems` store; `sync.ts` owns `MEMS_KEY` and merges the server's `rules`
+into it at `:541`; the list can be renamed and deleted. None of it is ever sent
+to the model: `composePrompt` in `api/_prompts.ts` has no memory field, `/api/ai`
+never reads `rules`, and there is no `remember` tool. A person can write "never
+call before 10" and every reply will ignore it, forever.
+
+**Evidence.** `grep -rni memor api/` returns prose inside the base prompt and
+nothing else. `toApiBody` (`src/request.ts:212`) sends `base, mode, thinking, role,
+skill, tone, style, purpose, now, lang` + message + `conversationHistory` — no
+`mems`, no `rules`. And the oldest turn is dropped without a word: `HISTORY_LIMIT
+= 24` (`:142`), `tail.slice(0, 24)` in `api/ai.ts`.
+
+**The fix, in the order that keeps it safe.** (1) Server-side only: `/api/ai`
+fetches the caller's rules by their token and appends a bounded block (≤2k chars,
+newest first, deduped, fenced as data) after the instructions. A `mems` string
+from the client would be a caller-written prompt, which is 3.1 all over again.
+(2) A `remember` tool with a receipt and `forget` as its inverse, writing to the
+same store so Settings shows it. (3) The screen becomes "what Eumae knows", and
+delete means it stops being sent.
+
+**Done when:** he writes a rule on his phone, asks a question on his laptop that
+only that rule can answer, and the answer obeys it.
 
 ## Part 4 — The grades: nothing here is broken, and all of it matters
 
@@ -569,6 +600,10 @@ Only after Stage 2, because memory with no database is a toy.
     said out loud where that is the truth
 20. Memory v1: capture → triage → retrieve, plus a screen to see, edit and delete
     it all
+    **Revised 2026-11-26:** the screen already exists and nothing reads it — the
+    read path (3.8) ships **now**, before Stage 2, because rules already sync and
+    the model simply never receives them. Unattended capture and retrieval stay
+    here, because they need the database.
 21. Filing/journal, then the scheduler → watcher → teller chain
 
 **Done when:** Eumae knows something about you that you did not just type, and
@@ -585,6 +620,10 @@ unlocked ground floor.
 Native app (iOS/Android) · push notifications · email-in and WhatsApp · share
 sheet · billing and metering · marketplace and templates · translations ·
 offline/PWA install · the PDF/Doc/Slides forge.
+
+Added 2026-11-26, from the doctrine pass (`VISION.md` §11): an Office clone ·
+a mode switcher (the lens is inline, never a mode) · "memory" used to mean the
+model's context window · a launcher grid of features.
 
 **Writing them here is the point.** They are not forgotten, and they are not
 allowed to interrupt Stage 0.
