@@ -448,8 +448,6 @@ The rule under them:
 > **Useful with the AI switched off.** Every surface must work when the model is
 > unavailable. AI proposes; a person can always type.
 
-
-
 ### 11.5 Desk, not launcher
 
 A home grid that lists features is a menu with pictures: it tells a person

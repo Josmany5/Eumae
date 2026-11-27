@@ -972,7 +972,6 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   of real artifacts or it is not built at all (I57). And `+` was drifting toward a
   mode switch; it is a create gesture, and referring is `@` (I58). Recorded because
   the mockup still draws the launcher.
-
 - **2026-10-06 — the chip.** First: "only mode and role shows as chips". Minutes
   later: "all things in picker should show as chips and in context panel". The
   second is what stands (I4). Recorded because the first is in the transcript and
