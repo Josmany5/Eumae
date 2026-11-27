@@ -562,7 +562,7 @@ without turning something red.
 
 ### Stage 2 — Make it durable  *(1–2 weeks)*
 Today, everything dies with the browser. `supabase/001_core.sql` describes a real
-database and **not one line of the app reads or writes it**. This is the stage
+database. *Update 2026-11-26:* since `a807e04` (Nov 2) `src/sync.ts` does write and merge 16 kinds + memories to it on sign-in — see `AUDIT.md` row 10 for what it still leaves out. Items 11–13 below are partly started, not done. This is the stage
 that turns Eumae from a demo into a product.
 
 **Grades this raises:** Data D+ → B+ (and it is the prerequisite for all of Stage 4).

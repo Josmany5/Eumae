@@ -9,6 +9,45 @@ Repo: `github.com/Josmany5/Eumae` — a solo project. The owner is a designer an
 product thinker, not a career engineer: explain trade-offs in plain language,
 skip jargon, and never state something as working unless you actually ran it.
 
+## 0. Start here (handoff, 2026-11-26)
+
+The long sections below are history and reference; parts are stale (the code map
+was counted Oct 23 and says 30,928 lines). For the current truth read, in order:
+
+1. `VISION.md` §11 — the 2026-11-26 decisions: objects not modes, three hand
+   editors, Desk as a view not a launcher, lenses not learning paths, one
+   validated course call, memory read on the server.
+2. `AUDIT.md` — what actually works, row by row, with file:line evidence.
+3. `STANDARD.md` Part 5 — the order of work. Stage 0 is done except switching
+   off open signups in Supabase (owner's dashboard click) and the shared spend
+   limit.
+4. `IDEAS.md` I44–I64 — the owner's full list, transcribed, plus the new ideas.
+
+**State at `4ef1b4a`:** 27/27 checks pass (`node checks/all.mjs`; `check:models`
+skipped without a Google key). Eumae has 58 tools (`src/eumae/registry.ts`):
+tasks, events, goals, projects, notes, lists, subtasks, chats, Library. It cannot
+yet act on Flows, Console layout, Studio, Classroom, Guild or settings.
+Sync to Supabase is live for 16 kinds + memories (`src/sync.ts`); guests sign in
+anonymously (`0149b2f`).
+
+**Next, in this order (from AUDIT + STANDARD + VISION):**
+1. Memory read path (VISION §11.8): `/api/ai` fetches the person's own memory by
+   token and appends a fenced ≤2k block; add `remember` / `forget` tools with
+   receipts. Send Personalization the same way. Today both are saved and unread.
+2. Long threads (AUDIT row 2): summarize before turn 25 drops turn 1.
+3. Sync gaps (AUDIT row 10): uploaded files first, then Personalization,
+   Automations, pinned project.
+4. Honesty on screen before any demo: Connectors "2 connected" and the two
+   seeded automations (rows 11, 12) — wire or label them; Guild `?invite=` (13).
+5. `by: 'you' | 'eumae'` on every write (I64) — cheapest trust feature.
+6. The three editors (I63): lesson body, sheet grid, deck. Then Desk as a view (I57).
+7. Tools still missing for parity: Flows (#64–71 in the owner's tool map) first.
+
+House rules that still hold: the owner does not code; explain in plain words,
+repeat a two-screen ask back before building, discuss scope before features,
+small UI fixes ship directly, push to `main` (Vercel deploys), never call
+something working unless a check or a person watched it.
+
 ---
 
 ## 1. What this is
