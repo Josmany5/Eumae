@@ -963,6 +963,47 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   `StudioItemPage.tsx`.
 - **Open:** whether an uploaded file says "uploaded" as a third author.
 
+## I65 — Bring your history over (Idea, 2026-11-28)
+
+- **From:** talk, Nov 28 ("ideas to compete with ChatGPT, Claude, Gemini").
+- **Says:** import a ChatGPT or Claude data export on day one and distill it into
+  memory, so Eumae knows you before the first chat. Leaving years of history
+  behind is what keeps people where they are.
+- **Open:** export formats not checked; rides on the chat-memory distiller.
+
+## I66 — Capture from anywhere (Idea, 2026-11-28)
+
+- **Says:** share sheet, photo or screenshot to task, a home screen widget. Eumae
+  has to be one tap away. Device upload is not built yet, so this starts there.
+
+## I67 — A daily ritual (Idea, 2026-11-28)
+
+- **Says:** a morning plan and an evening wrap-up built from your own tasks,
+  courses and people. The habit that brings people back every day.
+- **Open:** needs the server timer to arrive unprompted.
+
+## I68 — Share links (Idea, 2026-11-28)
+
+- **Says:** anyone can open a course, page or app you made, marked "Made with
+  Eumae". Every share brings new people. The marketplace grows out of this later.
+
+## I69 — Trust you can see (Idea, 2026-11-28)
+
+- **Says:** export everything, see and delete any memory, and a plain note on
+  where your data lives. Pairs with I64.
+
+## I70 — One first customer (Idea, 2026-11-28)
+
+- **Says:** self-taught builders, learning and running a side project in one
+  place. Serve that one person perfectly before everyone. A proposal, not locked.
+
+## I71 — A cost plan (Idea, 2026-11-28)
+
+- **Says:** cheap models for sorting and summaries, the best model only when it
+  counts; a free tier and a paid tier that cover the AI bill.
+- **Open:** "payments never by design" covers in-app payments for users, not
+  Eumae's own subscription; confirm with him.
+
 ---
 
 ## Reversals and changes of mind
