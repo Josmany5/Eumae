@@ -1022,7 +1022,20 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   tool, status lights in room colors, glow on the active tool, spring sheets,
   short readouts ("3 due · next 6pm"), hidden tricks (swipe from the right edge,
   swipe between tools, Ctrl/Cmd+1–8).
-- **Mockups:** `eumae-shots` 28, 29, 30, 31. Talk only; not locked, no code.
+- **Mockups:** `eumae-shots` 28–32.
+- **LOCKED 2026-11-28, 2:18 AM (his words: "yes i think this is the direction i
+  want to go lock it in"). Direction, no code yet:**
+  - Phone: swipe left on chat and chat slides over; the rail sits beside it, not
+    on top. Desktop: the rail stays on chat's right edge.
+  - Rail = Today, Tasks, Calendar (events inside), Notes, Goals, Flows. Flows are
+    his own habits, routines and practices, not AI flows.
+  - Tap a tool: it slides up over chat and drags to full screen. Cards land in
+    chat only when Eumae shows something as part of an answer.
+  - Main menu = New chat, Console, Make (Studio), Learn (Courses), People,
+    Projects, Library, Apps, Automations, chats, settings. Console is in the menu
+    and its tools on the rail.
+  - Supersedes the 2:11 AM split (Studio/Courses/People on the rail, Flows in
+    Automations).
 
 ---
 
