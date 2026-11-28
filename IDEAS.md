@@ -1100,6 +1100,15 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
      animations) may not survive export exactly.
   8. **The rule:** every control Eumae shows must be a move it can really do. No
      slider that promises what the library can't deliver.
+- **The difference (his words, 2:49 AM):** "the differ with mine is there is no
+  program there's only [the AI] and the created thing." Copilot drives
+  PowerPoint, a program built for people, so its buttons stay; Gamma and others
+  are chat boxes beside an editor. In Eumae there is no program in view: just
+  you, Eumae, and the thing you're making. The structure and moves exist
+  underneath, unseen. Prior art checked Nov 28: Microsoft Copilot app-native
+  edits in Word/Excel/PowerPoint (GA 2026-04-22), Gamma 5 single-element edits
+  (Oct 2026), Nebula Writer's typed Office edit operations. None found that
+  builds the controls on the fly.
 - **Order:** docs, decks, sheets first. Video later: it needs heavy processing on
   a server.
 - **Fixes:** the old harness note where unrelated turns rewrote a whole page (v2)
