@@ -1109,6 +1109,14 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   edits in Word/Excel/PowerPoint (GA 2026-04-22), Gamma 5 single-element edits
   (Oct 2026), Nebula Writer's typed Office edit operations. None found that
   builds the controls on the fly.
+- **The library is a floor, not a ceiling (his words, 2:54–2:55 AM):** "the
+  library isn't there to limit the ai to a standard but to allow user to have
+  flexibility and make whatever [they] want" and "the point isn't to limit its
+  creation with structure but to structure the ai so it can be creative."
+  Patterns are starting points only; moves take any value (any color, size,
+  position, motion); for something the library has never seen, Eumae writes
+  custom code for that one piece, and the user can save it back to the library,
+  so it grows with use.
 - **Order:** docs, decks, sheets first. Video later: it needs heavy processing on
   a server.
 - **Fixes:** the old harness note where unrelated turns rewrote a whole page (v2)
