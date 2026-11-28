@@ -1117,6 +1117,10 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   position, motion); for something the library has never seen, Eumae writes
   custom code for that one piece, and the user can save it back to the library,
   so it grows with use.
+- **No "must" rules (his words, 2:55 AM: "even saying deck must have title or
+  this or that"):** a kind's parts list what it *can* have, never what it must.
+  Checks only catch broken output (text spilling off a slide, a missing image),
+  never style choices. Eumae's "Why" lines are suggestions the user can ignore.
 - **Order:** docs, decks, sheets first. Video later: it needs heavy processing on
   a server.
 - **Fixes:** the old harness note where unrelated turns rewrote a whole page (v2)
