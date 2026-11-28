@@ -1057,6 +1057,56 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
 - **Mockups:** `eumae-shots` 33 (first try, rejected as a list), 34 (instrument).
   Talk only; not locked, no code.
 
+## I74 — The AI is a universal editor (Idea, 2026-11-28)
+
+- **From:** talk, Nov 28, 2:40–2:47 AM. His words, in order:
+  - "what if i give the ai a deeper hidden editor or at least understanding
+    library of structures for each kind of thing because a slide can be many
+    things and animations like in claude can take many forms … i want the user
+    to direct the ai and the ai to be able to do specific finer tuned granular
+    design user driven so user intent is easily able to be understood and turned
+    into what result they want because the AI has the tools to tweak edit and
+    make changes quickly without overhauling the whole thing or missing the mark"
+  - "an ai that has mastery of controls and tools of programs like microsoft
+    office and google suite editors"
+  - "rather than the actual editors as software the ai generates the options or
+    the pills and the axis and or prompts that can allow user input to be able to
+    do thru a prompt anything they could manually do in excel or powerpoint or
+    even video edits and other programs without the need to learn every manual
+    button but by learning what the ai knows can do and what's possible those few
+    controls can show up but also advanced controls can enter in and even further
+    tuning the ai can do because it's a million edits when you do motion spacing
+    size direction movement color etc"
+  - "so the ai is a universal editor"
+- **Says:**
+  1. **No button maze.** Words are the main control; no ribbon to learn.
+  2. **A library per kind.** For each kind (doc, sheet, deck, page; video later),
+     Eumae knows a library of named structures: slide layouts, animation styles,
+     chart types, and the variables under them (motion, spacing, size, direction,
+     color, timing).
+  3. **Small moves, not redo.** Eumae edits through named moves on its own
+     structured file ("slow this animation", "tighten this line", "swap layout").
+     "Make the intro calmer" changes that piece and leaves the rest. No fresh
+     code per edit (slow, drifts); code is the fallback for what the library
+     lacks.
+  4. **Controls appear on demand.** After a change, Eumae shows the few pills,
+     sliders or prompts that fit that moment (I73's Inspector). Ask for more and
+     advanced controls appear; Eumae can go finer still on request.
+  5. **Learn by using.** What Eumae offers teaches what's possible (mentor, not
+     replacement).
+  6. **Shared moves.** The user's hand edits and Eumae's edits use the same moves,
+     which is full parity, and hand edits stay put.
+  7. **Real files out.** Export to Word, PowerPoint, Excel. Some effects (custom
+     animations) may not survive export exactly.
+  8. **The rule:** every control Eumae shows must be a move it can really do. No
+     slider that promises what the library can't deliver.
+- **Order:** docs, decks, sheets first. Video later: it needs heavy processing on
+  a server.
+- **Fixes:** the old harness note where unrelated turns rewrote a whole page (v2)
+  because the model regenerated instead of editing a piece.
+- **Builds on:** I62 (checked output per kind), I63 (editors work with AI off),
+  I72 (rail), I73 (Inspector). Talk only; not locked, no code.
+
 ---
 
 ## Reversals and changes of mind
