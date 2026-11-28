@@ -1004,6 +1004,26 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
 - **Open:** "payments never by design" covers in-app payments for users, not
   Eumae's own subscription; confirm with him.
 
+## I72 — "My AI has a calendar": chat plus one toolbox on a rail (Idea, 2026-11-28)
+
+- **From:** talk, Nov 28, 1:57–2:08 AM. His words: "my ai has a calander or my ai
+  saves my tasks thats really something that is an extension rather than two
+  separate spaces trying to awkwardly bridge."
+- **Says:** Eumae is chat plus one toolbox. Console's tools (Today, Tasks, Calendar,
+  Notes, Goals), Studio, Courses and People become chat's tools on a rail. Desktop:
+  the rail sits on chat's right edge and a tool opens beside the chat. Phone: the
+  star slides the rail in; a tool opens as a sheet that drags to full screen. Chat
+  shows small things inline (a task to check off) and drops a button ("Open your
+  week") for bigger ones. Same building block in chat and full size, so an edit
+  in one shows in both. Group chats with people stay chats; the People tool is
+  profiles. Editing a deck or sheet goes full screen. Replaces the office.
+- **Feel (his words):** "futuristic but also psychologically easy comforting and
+  sleek", "spy tech", "empowering", "like a gadget". Proposal: haptic click per
+  tool, status lights in room colors, glow on the active tool, spring sheets,
+  short readouts ("3 due · next 6pm"), hidden tricks (swipe from the right edge,
+  swipe between tools, Ctrl/Cmd+1–8).
+- **Mockups:** `eumae-shots` 28, 29, 30, 31. Talk only; not locked, no code.
+
 ---
 
 ## Reversals and changes of mind
