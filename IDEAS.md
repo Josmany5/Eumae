@@ -1037,6 +1037,26 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   - Supersedes the 2:11 AM split (Studio/Courses/People on the rail, Flows in
     Automations).
 
+## I73 — The Inspector is an instrument, not a settings list (Idea, 2026-11-28)
+
+- **From:** talk, Nov 28, 2:19–2:37 AM, and a pasted third-party note on a parser
+  plus a "Contextual Inspector". He said mockup 33's list "loses the gadget feel."
+- **Says:** in the editor, swipe left for that object's rail (Eumae, Inspector,
+  Versions, Share), the same gesture as chat (I72). The Inspector is a floating
+  panel that changes with what you tap: a paragraph gets Length and Tone sliders,
+  a slide gets Space, Text and Mood, and a sheet cell gets format, a color rule
+  and a link (for example, to a People page). Each change shows in place (struck
+  old text, highlighted new) with Keep and Undo. One "Why" line from Eumae
+  explains the choice in plain words, and deeper controls appear as you learn
+  (mentor, not replacement). Hand edits stay put; the AI works around them.
+- **Under it:** each kind (doc, sheet, deck, page) has a fixed shape Eumae's
+  output is checked against before it lands, so the Inspector knows what
+  controls to show. Same idea as I62 for courses; neither is built.
+- **Later:** docs bound to live data (a doc that shows today's tasks); visual
+  controls for how an app behaves.
+- **Mockups:** `eumae-shots` 33 (first try, rejected as a list), 34 (instrument).
+  Talk only; not locked, no code.
+
 ---
 
 ## Reversals and changes of mind
