@@ -1127,6 +1127,26 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
   because the model regenerated instead of editing a piece.
 - **Builds on:** I62 (checked output per kind), I63 (editors work with AI off),
   I72 (rail), I73 (Inspector). Talk only; not locked, no code.
+- **Every kind, no editor per kind (his words, Nov 28, 10:04 PM):** "eumae is
+  supposed to build sheets and docs and pdfs and games and courses and pages and
+  a bunch stuff and trackers and all that so i also said i didnt want a bunch of
+  editors for everything but the ai would generate its own panels and buttons to
+  edit things."
+  1. **One pattern for all kinds.** Each kind (doc, sheet, deck, PDF, page,
+     game, course, tracker) registers a structure and its list of moves. That is
+     the whole per-kind cost; nothing per kind is UI.
+  2. **One panel kit.** Eumae composes every panel from a small shared set of
+     pieces (pill, slider, swatch, stepper, toggle, short prompt), each bound to a
+     move. A new kind gets controls on day one with no new screens.
+  3. **One path for every change.** A tap and an Eumae edit run the same move, so
+     undo, versions, receipts and I64's `by` live in one place.
+  4. **Tension with I63:** hand editors for lesson, sheet and deck. Read under
+     this, I63 shrinks to the minimum hand surface needed with the AI off (select,
+     type, drag), not three full editors. His call.
+  5. **Off-the-shelf editors don't fit.** fancy-slides (MIT, React deck editor
+     with rail, canvas and Inspector) was checked Nov 28 and set aside: it is
+     one editor for one kind. Its one useful idea is the agent bridge, where AI
+     edits are the same operations as human ones, which is point 3.
 
 ---
 
