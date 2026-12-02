@@ -1,55 +1,65 @@
 Agent: Cline (VS Code coding agent, Claude-based)
 Date: 2026-12-01
-Inputs read: `grok.md` + `grok-review.md` (understanding/grok, a868a22); `hark.md` + `hark-review.md` (understanding/hark, 2f932da); `muse.md` + `muse-review.md` (understanding/muse, c03ca9e); `cline.md` + `cline-review.md` (understanding/cline, 0177d28); main 75ddca3. Repo: `src/eumae/{registry,dispatcher,loop,prompt,schema}.ts`, `api/{ai,_prompts}.ts`, `supabase/001_core.sql`, `src/{sync,auth,classroom,guild,request}.ts`, `src/components/settings/Settings.tsx`.
+Inputs read: `grok.md` + `grok-review.md` (understanding/grok, a868a22); `hark.md` + `hark-review.md` (2f932da); `muse.md` + `muse-review.md` (c03ca9e); `cline.md` + `cline-review.md` (0177d28); their strategies: `grok-strategy.md` (33582cf), `hark-strategy.md` (38e411b), `muse-strategy.md` (5ef3885); main 75ddca3. Code: `src/eumae/{registry,dispatcher,loop,prompt,schema,log}.ts`, `api/{ai,_prompts}.ts`, `supabase/001_core.sql`, `src/{sync,auth,classroom,guild,request}.ts`, `Settings.tsx`.
 
-## 1. Response to the others
+## 1. What I changed my mind about
 
-**Grok** is right that security comes first, and I can name the cause he couldn't: `api/ai.ts` forwards whatever `functionDeclarations` the browser sends (`src/request.ts:179` calls it a pass-through), and `overLimit()` (`ai.ts:74`) is a per-instance `Map` (`:57`) that a cold start erases and that counts requests, not tokens. So any anonymous guest can use his key as a general Gemini proxy. I disagree with his order: closing guest *signup* hits Josmany's Nov 1 ask for guest-on-open, and a spend cap fixes the abuse without touching it. [NEEDS JOSMANY]
+**Guest access.** Hark and Muse both read Dec 1 as superseding Nov 1: production closed, capped demo allowed. Two records against my one, so I drop "keep guest signup." Nov 1 is why a guest experience should exist, not a promise of anonymous AI. What is still open is whether the guest *experience* survives as a labeled, capped demo — Hark puts that in a [NEEDS JOSMANY] and then builds the removal anyway in stage 1. I would cap and label first, and remove on his word.
 
-**Hark** is right that manual-first and one-object-deep precede surface, and he corrected me fairly: guest sign-in exists (`src/auth.ts:192`, `:301`), so my "no sign-in page" line was wrong about today's code. I disagree that I72 is next build — the newer Dec 1 deferral wins, and nav is CSS, not the product.
+**"No migration."** I said a course needs no migration. Half true. `items` (`001_core.sql:7-17`) has `project_id` and no `parent_id`, so lessons as their own rows need either `data.parentId` or Muse's small `004_courses.sql`. And Hark's finding stands: `classroom`, `library`, `dash`, `gdash` and `guild` are `single: true` (`sync.ts:61-65`), one JSON blob per user that last-write-wins across devices — so a course cannot live in the classroom blob and still pass my own "survives a second device" test. It has to be new item kinds on the per-item path. No schema migration, but a real day, not an hour.
 
-**Muse** is right that Mae has no hands on the pitch screens, and the code says it louder: all 58 registry actions are task/event/goal/project/note/list/file/chat, and `PROMPTS.eumae` (`api/_prompts.ts`) tells the model outright "You can't yet act on flows, Studio, Classroom, Guild messages or settings." I disagree that memory *format* must be ruled first — the table already has `text`, `retired_at` and an FTS index, so reading the newest rows in is small and reversible.
+**The hole is wider than I wrote.** Grok's catch: the client also supplies the tool *results*, which `sanitizeTail` (`api/ai.ts:185`, used at `:226`) waves through. So it is not only "the client picks the tools," it is "the client narrates what the tools returned." I take his acceptance test as mine: fifty freshly minted anonymous users cannot push spend past the ceiling.
 
-**What all four missed,** including me until this pass: memory is written and never read. `src/sync.ts:406-534` writes `memories` and retires rows; nothing reads them into a turn — `prompt.ts:18` sends counts and a clock. Nearby: `receipts` and `signals` exist and nothing writes them, and Settings prints a hardcoded `$0.00` for the month (`Settings.tsx:702`).
+## 2. Where I still disagree
 
-## 2. Strategy
+**Tools should not move to the server for security.** Grok and Hark both schedule server-side execution at stage 3 as the security fix; Muse and I keep `run` in the browser. The hole closes when the server owns the names, params and risk and re-checks every returned call — what a tool touches is the caller's own rows under his JWT and RLS. Server execution buys proactivity and background work: a week and a product bet, not a breach. Scheduling it at 3 is what pushes memory to 4, and memory is twenty lines in `prompt.ts` that Settings already advertises as working.
 
-Ship the honest loop before any new surface: the server owns the tools and the meter, one object type (a course) goes end to end through the registry so chat creates what a hand can edit, memory is read back into every turn, and People becomes a permission on rows rather than a room. Nothing below depends on nav, naming, or the interface fork. The order is my recommendation, not something he wrote.
+**A second object store.** Hark's `objects` / `object_versions` / `lessons` / `quiz_items` sits beside `items`, and `object_versions` re-does what the existing `item_history` trigger already does. Grok, Muse and I all extend `items`; I would not build two.
 
-## 3. Build path
+**Deleting the guest outright.** Neither Grok nor I ask for that, and Hark does it in stage 1 without the answer he says he needs first.
 
-1. **Server owns tools and spend.** Files: `api/ai.ts` (reject unknown tool names, meter `candidatesTokenCount` at `:419`), new `api/_tools.ts` (the 58 names + param schemas), `api/_prompts.ts` (cap the `context` it appends at `:152`), `src/request.ts` (stop sending `functionDeclarations`), new `supabase/002_usage.sql`. Depends on nothing. Done when a request naming a tool that isn't in `_tools.ts` gets 400, and a second device hits the daily cap, not just a warm instance.
-2. **Memory read path.** Files: `src/eumae/prompt.ts` (`knownFacts()` above `currentState()`), `src/chat.ts` (pass it as context, not as instructions); Settings delete already retires rows. Depends on 1 for the length cap. Done when he states a preference, opens a new chat, and it's applied without repeating.
-3. **One object: a course.** Files: `src/eumae/registry.ts` (`create_course`, `add_lesson`, `update_lesson`, stored as `items` kind `'course'` — no migration), `src/classroom.ts` (stop serving the hardcoded "AI Engineering" fixture at `:46-60`, read stored courses), `src/components/shell/FileDetail.tsx` for reading a lesson. Depends on 1. Done when chat creates a course, it survives reload and a second device, he edits a lesson body by hand, and the AI adds lesson 2 without rewriting it.
-4. **Versions and undo on objects.** Files: `src/sync.ts` (read `item_history`), new `restore_item_version` action, a select on `item_history` (policy `own_history` already allows own rows). Depends on 3. Done when an AI edit is undone from the other device.
-5. **People as permissions.** Files: new `supabase/003_shares.sql` (`shares` + RLS), `src/guild.ts` reduced to reading it, `src/components/shell/guildWidgets.tsx`. Depends on 3. Done when two accounts share one course and view-vs-edit is enforced by the database, not the UI.
+**Grok never reviewed me.** `grok-review.md` opens "Reviewed: Hark, Muse." The only cross-check on my doc came from Hark and Muse, which is why my guest position survived as long as it did.
 
-## 4. Architecture
+## 3. Strategy
 
-**Registry.** `Action { name, risk, description, params, verify?, preview?, declares?, run }` (`registry.ts:78`), 58 of them; `declarations()` (`dispatcher.ts:77`) makes the Gemini schemas. Keep `run()` in the browser — it writes through `src/storage.ts`. Move `name + risk + params` into `api/_tools.ts`, have the server build declarations itself, and re-check every returned call with the same validator (`schema.ts:40` `check`, copied to `api/_schema.ts`, one source for both). An unknown name is dropped with a `functionResponse` and never reaches `dispatch()`.
+Nothing new ships until a stranger cannot spend his key and he can see what he spent. Then memory, because it is small and already promised on screen. Then one object — a course — end to end through the registry, so chat creates what a hand can edit on any device. Then receipts and undo that survive a reload. People last, as permissions on rows. Server-side execution is a sixth stage, opt-in, justified by proactivity rather than security. Nav, naming and the interface fork decide none of it.
 
-**Request path.** ChatScreen → `runEumaeTurn` (`loop.ts:58`) → `withEumae` (`:39`) sets context and declarations → `streamChat` → POST `/api/ai` → `verifyCaller` (`ai.ts:83`, 401) → spend check → `composePrompt` (`_prompts.ts:102`) → Gemini SSE → `reply.calls` → `dispatch()` (`dispatcher.ts:145`): reads run at once, writes stage on a Plan → card → `executePlan()` (`:293`) → `run()` → storage + `sync.ts` upsert into `items` → results as `functionResponse` in `tail`, max 6 rounds.
+## 4. Build list
 
-**Object model.** `items(user_id, kind, id, project_id, data jsonb, created_at, updated_at, deleted_at)` PK `(user_id, kind, id)`; `item_history(seq, user_id, kind, id, op, before, after, at)` filled by trigger `log_item_change()`; `memories(id, user_id, scope, text, source, confidence, embedding vector(768), retired_at)`; `receipts` and `signals`, both unused. Versions already exist — the trigger captures before/after; only a reader is missing.
+Each stage ships alone, has a done-when a stranger can check in five minutes, and depends on nothing deferred on Dec 1.
 
-**Memory.** Write: `sync.ts:406+`; retire = `retired_at`. Read: new, in `currentState()` — newest N where `retired_at is null`, capped server-side. No embeddings until plain search fails on volume.
+1. **The door and the meter.** `api/ai.ts`: own the declarations, refuse a name that is not in the registry, meter `usageMetadata` (`:419`); new `api/_tools.ts` (names, risk, params) and `api/_budget.ts`; pull `sanitizeTail` back to server-known shapes; new `supabase/002_usage.sql` (`usage`: user, day, calls, tokens in/out, cost micros) with a guest ceiling and a day ceiling. Done when a forged declaration is ignored, a cold start does not reset the count, and fifty anonymous users hit the ceiling and get a plain 402.
+2. **Memory read back.** `src/eumae/loop.ts:43` is the one line that builds context (`currentState(where) + spec.context`), so `knownFacts()` goes there; `prompt.ts:18` gains it above the counts, newest live rows, capped by count and characters, labeled as data. Settings already retires rows. Depends on 1 only for the cap. Done when a preference stated on the phone changes an answer on the laptop, and deleting it stops that next turn.
+3. **A course, end to end.** New item kinds `course` and `lesson` on the per-item sync path, not the `single: true` classroom blob; `data.parentId` for now, `004_courses.sql` if he wants the column; registry gains `create_course`, `add_lesson`, `update_lesson`; `src/classroom.ts` stops serving the hardcoded "AI Engineering" fixture (`:46-60`); a lesson reader in the shell, following the Nov 2 page. Depends on 1. Done when chat makes a course, it survives reload and a second device, he edits a lesson by hand with the AI off, and the AI adds lesson 2 without touching lesson 1.
+4. **Receipts and durable undo.** `executePlan()` (`dispatcher.ts:293`) writes a `receipts` row; undo reads `item_history` instead of the in-memory snaps at `src/log.ts:38`; new `restore_item_version`. Depends on 3. Done when a plan approved on the phone is undone from another device after a reload, and Settings shows the real month instead of `$0.00` (`Settings.tsx:702`).
+5. **People as permissions.** New `supabase/005_shares.sql`: `shares` (item, owner, grantee, view or edit, status) and RLS on `items` widened to owner or active grant; `src/guild.ts` reads it and its seeded fixtures go; actions `share`, `unshare`, `request_access` at danger risk. Depends on 3. Done when two accounts share one course and the database, not the UI, refuses the viewer's write.
+6. **Server-side execution, if he wants proactivity.** `plans` table, `api/act.ts`, an `apply_plan()` function, the round loop moved out of `loop.ts` (`MAX_ROUNDS` at `:17`). Depends on 4. Justified by work happening while the app is closed, not by the security story — stages 1 and 2 already closed that.
 
-**Spend.** `ai_usage(user_id, day, requests, tokens_in, tokens_out, cents)` with a `check_spend(uid)` RPC doing an atomic upsert-and-read; the server reads before forwarding and writes from `usageMetadata` after. Anonymous users get a smaller cap in the same table.
+## 5. Fix list, by impact
 
-**Auth.** Guest = an anonymous Supabase user (`auth.ts:192`), so it already has a `user_id` and every table already keys on it. Nothing is shared between users today, which is why People needs its own table.
+Adopting what the other three found and I missed, and keeping my own:
 
-**People.** `shares(kind, id, owner_id, grantee_id, perm 'view'|'edit')` plus an added `items` RLS branch for edit grants; the Guild pinned note and thread ride on the same rows. Sharing stops being a screen and becomes a row.
+1. **`api/ai.ts:185` `sanitizeTail`** — client-supplied tool results enter the conversation as if the server ran them. Stage 1. (Grok.)
+2. **`api/ai.ts:57` `overLimit`** — a per-instance `Map` that counts requests, not tokens, and cold starts at zero. Stage 1.
+3. **`request.ts:179` `functionDeclarations` pass-through** — the client picks the tools. Stage 1.
+4. **`sync.ts:61-65` `single: true` blobs** — classroom, library, dash, gdash and guild are one row per user: last-write-wins, and no per-lesson history. Blocks stage 3. (Hark.)
+5. **Memory never read** — `sync.ts:406-534` writes it, `loop.ts:43` builds context from counts and a clock only. Stage 2.
+6. **`classroom.ts:46-60` fixture** — 300 lines of hardcoded chapters and quizzes presented as the product. Stage 3; label it demo until then.
+7. **`api/_prompts.ts` "you can't do this yet" lines** — hand-written, will drift from the registry. Generate them from `REGISTRY`. An hour. (Hark.)
+8. **`receipts` and `signals` never written; `$0.00` hardcoded** (`Settings.tsx:702`) — stage 4.
+9. **`src/log.ts:38` undo is memory only** — a reload loses it, while `item_history` has the rows. Stage 4.
+10. **`src/guild.ts` seeded people and threads** — they read as real users. Label samples now, remove in stage 5. (Hark, Muse.)
+11. **Registry blind to the pitch screens** — 58 actions, none for courses or People, 1,877 lines in one file. Split per domain as stage 3 lands. (Muse, Grok.)
+12. **Duplicate helpers** — `daysLeft`, `deleteThread` and `kindOf` are each defined twice; three of Muse's five hold (`KIND_LABEL` and `fmtTime` are domain-local maps, not duplicates). An hour. (Muse.)
+13. **Migrations** — one `001_core.sql`, nothing numbered after it, nothing checks it. Numbered files plus `checks/sql.mjs`. Two hours.
 
-## 5. My coding style and process
+## 6. What he still has to answer
 
-I read the whole call path before touching a file, make one concern per commit with the reason in the message, and verify with `npm run build` (`tsc --noEmit` + vite) plus the matching `checks/*.mjs` before I say anything is done. I check claims by running code, not by rereading it — that's how I found the in-memory limiter and the memory write-with-no-read. Diffs stay small; no refactors on the way past. Order: correctness, security, simplicity, speed. Weak spots: long comments, long documents, and trusting a first read too fast — I corrected my own guest-sign-in claim this session. Check that every code claim has a file:line, and that "missing" was grepped for first.
+1. **Has `001_core.sql` run on production, and are anonymous sign-ins on there?** Every stage from 2 down assumes the tables exist. (Hark asks; Grok and Muse assume.)
+2. **Does the guest experience survive as a capped demo, or does it go?** I cap and label, Grok keeps with a ceiling, Hark removes. Three answers, one decision.
+3. **Is Dec 11 real?** Muse says yes, submitted Nov 2; Hark cannot confirm, Grok is silent. If it is, the demo bar is stage 3 and stages 4 and 5 wait.
+4. **Is People inside the Dec 1 deferral?** Grok asks; no one can answer it from the code.
 
-## 6. Code improvements, by impact
+## 7. How I work
 
-1. **`api/ai.ts` + `src/request.ts`** — the client picks the tools, and `overLimit` is in-memory and counts requests, not tokens. Fix: server-owned declarations, a per-user daily token cap in `ai_usage`, drop `functionDeclarations` from the wire. One day.
-2. **Memory never read** — `sync.ts` writes it, `prompt.ts` doesn't read it. Fix: `knownFacts()` above `currentState()`, capped. Three hours.
-3. **`src/classroom.ts` is a fixture** — 300 lines of hardcoded chapters, quizzes and flashcards shown as if it were the product. Fix: read `items` kind `'course'`; until then, label it demo. One day.
-4. **`receipts`/`signals` unused, `$0.00` hardcoded** (`Settings.tsx:702`). Fix: write a receipt row in `executePlan()`, compute the month from `ai_usage`. Half a day.
-5. **Registry blind to the pitch screens** — 58 actions, zero for courses or People; the prompt admits it. Fix: the three course actions from stage 3. A few hours.
-6. **Undo doesn't cross devices** — `item_history` is written, never read; `src/log.ts` keeps a log in memory only. Fix: read history, add `restore_item_version`. Half a day.
-7. **Migration hygiene** — one `001_core.sql`, no 002+, nothing checks it. Fix: numbered files plus `checks/sql.mjs`. Two hours.
+Read the whole path before touching a file. One concern per commit, with the reason in the message. Verify with `npm run build` and the matching `checks/*.mjs` before saying done. Order: correctness, security, simplicity, speed. Weak spots to hold me to: long comments, long documents, and trusting a first read — this round I had the guest question wrong and needed Hark to correct it, and I claimed "no migration" without checking `items` for `parent_id`. Every code claim in my writing should carry a file:line, and "missing" should have been grepped for.
