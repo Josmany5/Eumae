@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang xml:lang>
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Eumae Master Build Doc</title>
+  <style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
+  <style type="text/css">body{background:#0b0c0f;color:#e8e8ea;font:16px/1.6 -apple-system,Inter,Segoe UI,sans-serif;max-width:860px;margin:0 auto;padding:32px 20px}
+h1{font-size:26px;margin-top:48px;border-bottom:1px solid #2a2c33;padding-bottom:8px}h2{font-size:20px;margin-top:32px}h3{font-size:17px;margin-top:24px;color:#cfd3dc}
+header h1.title{font-size:34px;border:0;margin-top:0}.subtitle{color:#98989f}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}td,th{border:1px solid #2a2c33;padding:8px;vertical-align:top}th{background:#1c1d22;text-align:left}
+blockquote{border-left:3px solid #0a84ff;margin:16px 0;padding:4px 16px;background:#14161b}code{background:#1c1d22;padding:1px 5px;border-radius:4px}
+strong{color:#fff}hr{border:0;border-top:1px solid #2a2c33;margin:32px 0}a{color:#0a84ff}li{margin:3px 0}
+</style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Eumae Master Build Doc</h1>
+<p class="subtitle">The company, the product ideas, the architecture,
+and everything still to build. Compiled Oct 16, 2026, 10:55 PM ET.</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#snapshot" id="toc-snapshot">0. Snapshot</a></li>
+<li><a href="#part-1.-the-company" id="toc-part-1.-the-company">Part 1.
+The Company</a></li>
+<li><a href="#part-2.-product-ideas-and-mockups" id="toc-part-2.-product-ideas-and-mockups">Part 2. Product Ideas and
+Mockups</a></li>
+<li><a href="#part-3.-how-it-works-underneath" id="toc-part-3.-how-it-works-underneath">Part 3. How It Works
+Underneath</a></li>
+<li><a href="#part-4.-whats-built-done" id="toc-part-4.-whats-built-done">Part 4. What’s Built (DONE)</a></li>
+<li><a href="#part-5.-everything-still-to-build-in-order" id="toc-part-5.-everything-still-to-build-in-order">Part 5. Everything
+Still to Build (in order)</a></li>
+<li><a href="#part-6.-the-nov-2-demo" id="toc-part-6.-the-nov-2-demo">Part 6. The Nov 2 Demo</a></li>
+<li><a href="#part-7.-decisions" id="toc-part-7.-decisions">Part 7.
+Decisions</a></li>
+<li><a href="#part-8.-cut-not-building" id="toc-part-8.-cut-not-building">Part 8. Cut (not building)</a></li>
+</ul>
+</nav>
+<p><strong>Status tags:</strong> <strong>LOCKED</strong> = Josmany
+decided · <strong>LEANING</strong> = his direction, not final ·
+<strong>PROPOSED</strong> = explored, waiting on his call ·
+<strong>DONE</strong> = live in the app · <strong>CUT</strong> = not
+building.</p>
+<p><strong>How to use this doc:</strong> Part 1 is the company. Part 2
+is the product ideas and mockups. Part 3 is how it works underneath.
+Part 4 is what’s built. Part 5 is everything still to build, in order.
+Parts 6–8 cover the demo, the decisions and the cuts.</p>
+<hr />
+<h1 id="snapshot">0. Snapshot</h1>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td>Live app</td>
+<td>eumae.vercel.app, commit 43420bf (Oct 16, 2026)</td>
+</tr>
+<tr class="even">
+<td>YC W27 deadline</td>
+<td><strong>Nov 2, 2026, 8 PM PT / 11 PM ET</strong> (17 days)</td>
+</tr>
+<tr class="odd">
+<td>Users / revenue</td>
+<td>1 active user (Josmany), 0 paying, $0</td>
+</tr>
+<tr class="even">
+<td>Data</td>
+<td>Saved in the phone’s browser (localStorage). No database yet.
+Supabase is used only for sign-in.</td>
+</tr>
+<tr class="odd">
+<td>AI</td>
+<td>One server file (<code>api/ai.ts</code>) running Gemini. Mae has
+<strong>0 tools</strong> today.</td>
+</tr>
+<tr class="even">
+<td>Frontend</td>
+<td>Strong: strict TypeScript, about 19k lines, 6 tabs, 30+ pages, 21
+Studio categories, 57 templates</td>
+</tr>
+<tr class="odd">
+<td>The honest gap</td>
+<td>The crew (Part 3) is designed but not built. The next real step is
+the database + action gate.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h1 id="part-1.-the-company">Part 1. The Company</h1>
+<h2 id="what-eumae-is">1.1 What Eumae is</h2>
+<ul>
+<li><strong>LOCKED identity:</strong> “Eumae, the AI executive.” Mae is
+the nickname, never the full identity.</li>
+<li><strong>LOCKED tagline (Sept 18):</strong> <strong>“Eumae, your
+thinking and doing partner.”</strong></li>
+<li><strong>LOCKED lead marketing line:</strong> <strong>“Agents take
+orders. Eumae takes initiative.”</strong></li>
+<li><strong>His core vision (his words):</strong> <em>“The chat was a
+command line and the app was like a programmable computer that becomes
+personalized.”</em></li>
+<li><strong>PROPOSED category sentence:</strong> “Eumae is your personal
+AI office: one place your life and work stay organized, run by Mae, your
+AI executive.”</li>
+<li><strong>LEANING wide brand line:</strong> “Eumae does the work,
+shows the work, and teaches you the work.”</li>
+<li><strong>REJECTED framings:</strong> “AI assistant,” “OS for life,”
+“agent” on its own.</li>
+</ul>
+<h2 id="message-house-proposed-he-asked-cant-it-be-all-of-it-answer-yes-one-line-leads-per-surface">1.2
+Message house (PROPOSED; he asked “can’t it be all of it?” Answer: yes,
+one line leads per surface)</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>Line</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Roof</td>
+<td>“Eumae, your thinking and doing partner.”</td>
+<td>The brand. Homepage.</td>
+</tr>
+<tr class="even">
+<td>Doing pillar</td>
+<td>“Agents take orders. Eumae takes initiative.”</td>
+<td>Closes your dropped loops (the Closer, promise tracker). Ads and
+demo hook.</td>
+</tr>
+<tr class="odd">
+<td>Thinking pillar</td>
+<td>“Sharper, not softer.”</td>
+<td>Teaches you and makes you more capable, not dependent (advisor dial,
+graduation). The YC insight angle.</td>
+</tr>
+<tr class="even">
+<td>Trust floor</td>
+<td>Glass</td>
+<td>Shows its work. See, switch off and undo everything.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Rule:</strong> one line leads per surface. Never stack all of
+them in one sentence.</p>
+<h2 id="category-words-how-to-use-each">1.3 Category words (how to use
+each)</h2>
+<ul>
+<li><strong>Personal AI:</strong> what people search for. A plain
+descriptor, never the claim.</li>
+<li><strong>AI executive:</strong> Mae’s role. Double meaning: executive
+= runs things; <em>executive function</em> = what busy brains lack.</li>
+<li><strong>AI office:</strong> the place (“my office, AI is the
+staff”). Pair it with “personal” or “life and work” so it doesn’t read
+as work-only.</li>
+<li><strong>Thinking and doing partner:</strong> the relationship.</li>
+<li><strong>Programmable computer you operate by talking:</strong> for
+YC and technical people, not mass market.</li>
+</ul>
+<h2 id="who-its-for">1.4 Who it’s for</h2>
+<ul>
+<li><strong>LOCKED target user:</strong> “a thoughtful person who
+considers the steps they take and cares about taking the right steps.”
+Not for people who want to cut corners.</li>
+<li><strong>LOCKED Sept 30:</strong> single-player. Teams and orgs were
+dropped as the target. Guild’s people features come later.</li>
+<li><strong>LEANING:</strong> personal-first, not work-first.</li>
+<li><strong>Ambition:</strong> mass market (100M+).</li>
+<li><strong>Wedge, still open.</strong> Candidates:
+<ol type="1">
+<li><strong>Thoughtful people whose life outgrew their tools</strong>
+(power users who outgrew chat). The behavior: closing dropped loops.
+<em>My current pick.</em></li>
+<li><strong>ADHD-ish adults drowning in life admin.</strong> Strong fit
+(time spine, one next step, errand prep, one nightly check-in). A test
+audience, not the headline. No medical claims; “for brains that hate
+admin.”</li>
+<li><strong>Local shop and restaurant owners</strong> (Washington
+Heights). Second group; he already walks into these businesses.</li>
+<li><strong>Caregiving families.</strong> A later expansion through
+multiplayer. Crowded, and HIPAA applies.</li>
+</ol></li>
+</ul>
+<h2 id="the-insight-proposed-for-yc">1.5 The insight (PROPOSED, for
+YC)</h2>
+<blockquote>
+<p><strong>Trust, not intelligence, is the bottleneck to delegating real
+errands.</strong> People don’t hand real errands to AI because they
+can’t see what it did or what was promised. Eumae makes delegation safe:
+every action has a receipt, a why and an undo, and every promise someone
+makes you is tracked until it’s kept.</p>
+</blockquote>
+<h2 id="why-eumae-beats-chatgpt-claude-grok-muse-hark">1.6 Why Eumae
+beats ChatGPT, Claude, Grok, Muse, Hark</h2>
+<ol type="1">
+<li><strong>A place, not a chat.</strong> Your day, docs, classes,
+projects and apps live in Eumae as linked things. Chats scroll away;
+files get lost.</li>
+<li><strong>Glass.</strong> See what Mae knows, what she may do and what
+she did, and why. Edit it, switch it off, undo it. Others are black
+boxes.</li>
+<li><strong>Takes initiative.</strong> The Watcher notices dropped loops
+and late promises and proposes the next step. Others wait for you.</li>
+<li><strong>Does and teaches.</strong> It does the errand, and teaches
+you how if you want. You get sharper, not softer.</li>
+<li><strong>Programmable.</strong> Every command can become a saved
+recipe, a schedule, a button or a small app with its own data.</li>
+<li><strong>Shared work, private brain.</strong> Share projects and
+their history with people, never your memory.</li>
+<li><strong>Single loyalty.</strong> Subscription only, no ads, no
+upsell inside answers. “The user pays for the tool; the tool never sells
+the user.”</li>
+</ol>
+<p><strong>Honest weakness:</strong> big labs can copy features.
+<strong>Moat:</strong> your life lives here (switching cost), trust
+earned through Glass, habit, and the calibration data the crew learns
+from <em>you</em>. Prove it with retention.</p>
+<h2 id="principles-locked">1.7 Principles (LOCKED)</h2>
+<p>Serve · Teach · Restrain · Equalize · Single loyalty · Humility.
+“Share the work, not the memory” and “share the work, not the mind” are
+two separate lines; don’t merge them. Human agency over agentic AI is a
+standing law. “Eumae takes every task to 95%; the irreversible 5% needs
+your approval.”</p>
+<h2 id="competitors-scanned-oct-16-2026">1.8 Competitors (scanned Oct
+16, 2026)</h2>
+<ul>
+<li><strong>Solo back office:</strong> EpicClaw (very high overlap),
+Leiko, Plutio Pal, Carly, alfred_, Lindy, Motion,
+HoneyBook/Dubsado/Bonsai.</li>
+<li><strong>ADHD planners:</strong> Tiimo, Saner.AI, Goblin Tools.
+<em>They plan; none do the errand or show their work.</em></li>
+<li><strong>Caregiving:</strong> Caring Village, Nori, CircleCare,
+Neela, Hera ($27M).</li>
+<li><strong>Memory portability and editable memory</strong> already
+exist (Claude, Gemini, Mistral). Glass “Knows” alone isn’t new; “Can do”
+switches and “Did” receipts with undo are rarer.</li>
+</ul>
+<h2 id="business-model">1.9 Business model</h2>
+<ul>
+<li><strong>PROPOSED → he agreed (“sure”):</strong> charge early
+testers. Founding-member offer: <strong>2 weeks free, then
+$5/month</strong>, cancel anytime. Recruiting text drafted, not sent
+yet.</li>
+<li>Subscription only (single loyalty). Later tiers to be set after
+usage data.</li>
+<li><strong>Cost posture (LOCKED Oct 5):</strong> no spend cap, no
+tripwires. Measure cost per user per day and cost per finished outcome,
+tracking only.</li>
+<li>Biggest costs: the AI judgment calls (Watcher, Teller, nightly
+Analyzer). The code parts are nearly free.</li>
+</ul>
+<h2 id="growth-ideas-proposed">1.10 Growth ideas (PROPOSED)</h2>
+<ol type="1">
+<li><strong>Capture from anywhere:</strong> share sheet, forwarded
+email, screenshot, voice note. Mae files it. <em>(Demo pick)</em></li>
+<li><strong>Morning plan: “Today we’re doing this.”</strong> Built
+overnight. The daily habit. <em>(Demo pick)</em></li>
+<li><strong>Weekly receipt:</strong> “Mae closed 7 loops, saved you 3h,
+recovered $48.” Shareable proof. <em>(Demo pick)</em></li>
+<li><strong>Systems library:</strong> share whole systems (semester,
+marathon, moving, side business) as templates without sharing memory.
+Notion-style growth loop.</li>
+<li><strong>Life-event starts:</strong> moving, new job, new semester,
+starting a business. Acquisition doors.</li>
+<li><strong>Charge early.</strong> Revenue is the strongest YC
+signal.</li>
+</ol>
+<h2 id="yc-plan-proposed">1.11 YC plan (PROPOSED)</h2>
+<p><strong>What YC rewards:</strong> retention over demo, real weekly
+users, even $100/mo, a non-obvious insight found by building, the
+ability to build good technology (show the coding transcripts plus the
+working app). <strong>RFS fits (Fall 2026):</strong> AI consumer
+products for 1B people · Multiplayer AI · The Primer (teaching) · AI for
+the aging population · A cloud for small software.</p>
+<p><strong>17-day plan</strong></p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Dates</th>
+<th>Work</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Oct 17–19</td>
+<td>Recruit 20 founding members; 10 interviews (“last errand you dreaded
+/ money you never got back”)</td>
+</tr>
+<tr class="even">
+<td>Oct 17–26</td>
+<td>Build the demo slice (Part 6)</td>
+</tr>
+<tr class="odd">
+<td>Oct 24–Nov 1</td>
+<td>Testers use it. Track weekly actives, errands done, $ recovered,
+quotes, payments</td>
+</tr>
+<tr class="even">
+<td>Nov 1–2</td>
+<td>Write the application, 1-minute demo video, attach transcripts.
+Submit early Nov 2</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Open:</strong> the personal reason behind Eumae
+(founder-market fit).</p>
+<hr />
+<h1 id="part-2.-product-ideas-and-mockups">Part 2. Product Ideas and
+Mockups</h1>
+<h2 id="signature-ideas-mockup-page-eumae-signature-ideas">2.1 Signature
+ideas (mockup Page “Eumae Signature Ideas”)</h2>
+<ul>
+<li><strong>Glass Box (LOCKED):</strong> three tabs, <strong>Knows / Can
+do / Did</strong>. “Can do” holds the per-action switches: <strong>Ask
+me first / Just do it</strong>. Sending and destructive actions always
+ask; no automatic “stop asking?” pop-up. Glass is the <strong>last tab
+of the right panel in every space</strong>, filtered to that space, plus
+a full Glass Box page. Doors: profile menu, Ask Mae header, tapping a
+fingerprint.</li>
+<li><strong>Right panel per space (PROPOSED):</strong> Console: Mae |
+Queue | Glass · Chat: Context | Sandbox | Glass · Studio: Brief |
+Preview | Glass · Library: Details | Ask | Glass · Classroom: Tutor |
+Notes | Glass · Guild: Members | Summary | Glass.</li>
+<li><strong>Time spine on Console (LIKED):</strong> receipts of what
+happened above “now,” Mae’s Queue below, with “now” pinned.</li>
+<li><strong>Fingerprints (LIKED):</strong> every item shows who made or
+changed it (you, Mae, a flow) and why. Must be obvious.</li>
+<li><strong>Instrument panel / Mae status strip (LIKED):</strong> a
+small pill showing what Mae is doing.</li>
+<li><strong>Margin notes + “Teach me” (LIKED):</strong> teaching notes
+in Studio and docs.</li>
+<li><strong>Look:</strong> Graphite Midnight. Reuse existing classes, no
+new colors.</li>
+</ul>
+<h2 id="how-mae-talks-and-confirms-locked-phase-a-decisions">2.2 How Mae
+talks and confirms (LOCKED, Phase A decisions)</h2>
+<ul>
+<li><strong>D1:</strong> the full behavior prompt stays; app content and
+memory come through search/read tools; a short “about you” profile is
+always included, plus page, today, overdue, pinned.</li>
+<li><strong>D2:</strong> two cards. <strong>Confirm card</strong> for
+one item: Mae asks for the 2–3 missing details with tap chips, repeats
+back “here’s what I heard,” then Yes/Edit. <strong>Plan card</strong>
+for multi-step, bulk or linked builds: Approve / Change / Cancel / Why?.
+Nothing is made without a yes.</li>
+<li><strong>D2b:</strong> every Studio ask gets a Plan card. Mae first
+gathers what it’s for, who sees it, the look (style tiles), examples and
+must-haves, and gives one expert tip.</li>
+<li><strong>D2c/D2d:</strong> teach-first chips for every item type
+(“Tasks can also have a time, subtasks, priority… Add any, or make it as
+is?”).
+<ul>
+<li>Task: time, subtasks, priority, project, reminder, repeat, list</li>
+<li>Event: time/end, location, repeat, reminder, type, invitees,
+notes</li>
+<li>Goal: target date, why, milestones, linked project, progress
+measure</li>
+<li>Project: due, milestones, first tasks, docs, linked goal,
+members</li>
+<li>Note: folder, tags, pin, link · Doc: template, style, outline,
+length, audience</li>
+<li>Flow/Routine: schedule, steps, reminders, streak · Class: level,
+pace, quiz, schedule · Guild group: members, purpose, shared items</li>
+</ul></li>
+<li><strong>Thinking display:</strong> “Thinking…” with a live label →
+“Thought for Xs” → a Steps trace (icon, label, status, time; tap for
+details).</li>
+</ul>
+<h2 id="the-closer-initiative-ideas">2.3 The Closer: initiative
+ideas</h2>
+<ul>
+<li><strong>Promise tracker / paper trail (TOP PICK):</strong> every
+errand logs who, when, reference number and what they promised (“refund
+in 5 days”). Mae follows up when a promise lapses.</li>
+<li><strong>Dread kits:</strong> a dreaded call or form becomes a
+script, likely questions, your numbers and a 2-minute start. Log the
+outcome after.</li>
+<li><strong>Fresh-start button:</strong> after a bad week, one tap
+re-plans every overdue item without shame.</li>
+<li><strong>Graduation mode:</strong> Mae tracks what you’ve learned and
+fades help over time.</li>
+<li><strong>Hand-off to a person:</strong> give an errand to a friend or
+family member with a prepped packet; both see progress (later,
+multiplayer).</li>
+<li><strong>Mae’s Queue:</strong> Mae gives herself future tasks (what /
+when / why, cancellable). Reminders just run; actions need a card.</li>
+<li><strong>Duty of care:</strong> the midnight rule. At 12 AM, “get
+ready for bed,” not at 4 AM.</li>
+</ul>
+<h2 id="errands-three-layers-proposed">2.4 Errands, three layers
+(PROPOSED)</h2>
+<ol type="1">
+<li><strong>App errands (before Nov 2):</strong> Gmail, Calendar,
+Stripe/Square through <strong>Composio (LOCKED Oct 16)</strong>. Plan
+card → Approve → receipt in Glass.</li>
+<li><strong>Website errands (after the demo):</strong> a cloud browser
+for forms, orders, bookings. Costly and fragile.</li>
+<li><strong>Human errands (before Nov 2):</strong> Mae preps call
+scripts, checklists, address, hours, what to bring and a reminder, then
+logs the outcome.</li>
+</ol>
+<h2 id="spaces">2.5 Spaces</h2>
+<ul>
+<li><strong>Console:</strong> the dashboard and mission control (time
+spine, widgets, paged).</li>
+<li><strong>Chat:</strong> the command line. Jobs, not chats: finished
+work is filed and the chat keeps a receipt.</li>
+<li><strong>Studio:</strong> makes real things.
+<strong>Lookbook:</strong> Category → Type → Style tiles with real
+examples, what makes each good, and common mistakes; Use this /
+Clone.</li>
+<li><strong>Library:</strong> everything filed and openable: docs, apps,
+skills, versions.</li>
+<li><strong>Classroom:</strong> owner/personal learning tied to real
+tasks first; staff training later; skip kids.</li>
+<li><strong>Guild:</strong> shared work (people, requests, shared
+items). Shared work, private brain.</li>
+<li><strong>Ask Mae everywhere:</strong> one Mae, one shared history,
+from every tab. Desktop right panel, phone bottom sheet, page context
+chip. <strong>Voice on any page;</strong> “yes” only approves a visible
+card.</li>
+</ul>
+<h2 id="older-ideas-still-on-the-table-from-the-sept-30-full-build-doc">2.6
+Older ideas still on the table (from the Sept 30 full build doc)</h2>
+<p>Daily Brief first on the dashboard · quick-capture button · unified
+search (“search is the face of the organized life”) · DO / REVIEW / PLAN
+as modes of one thing (start a task → focus timer → honest history) ·
+pace projection (“at this pace you ship 2 weeks late”) · brain dump /
+meeting minutes / tape recorder · cold start with 3–5 questions ·
+onboarding inside conversation (“email Marcus” → “Gmail isn’t connected,
+connect it?”) · passive preference learning (LOCKED) · universal tags
+and auto-categorizing · the people/places/things atlas · AI in the
+search bar · editable widgets after publishing · mini software tutorials
+in templates. <em>The full list of 1,000+ items lives in
+eumae-full-build.md and eumae-master-mvp.md.</em></p>
+<hr />
+<h1 id="part-3.-how-it-works-underneath">Part 3. How It Works
+Underneath</h1>
+<h2 id="the-idea-in-one-paragraph">3.1 The idea in one paragraph</h2>
+<p>A real database where your life lives as linked things, with an event
+for every change; one action gate that every change goes through,
+whether you tap or Mae acts; memory as readable documents; a fresh
+one-page brief for Mae every turn; scheduled and triggered jobs that run
+on the server; and small apps inside Eumae that reach Mae through one
+safe bridge.</p>
+<h2 id="the-crew-his-roster-sept-30">3.2 The Crew (his roster, Sept
+30)</h2>
+<p>One model, many hats. The names are job titles, not personas.
+<strong>“One throat to choke”:</strong> you talk to Eumae; the crew runs
+behind her.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Crew member</th>
+<th>Job</th>
+<th>Built as</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Watcher</strong></td>
+<td>The eyes. Notices what’s worth telling you. Never acts alone.</td>
+<td>A job: triggered when a source can push (e.g. Gmail), plus a slow
+poll as backup</td>
+</tr>
+<tr class="even">
+<td><strong>Teller</strong></td>
+<td>The voice. Writes the briefs (morning plan) and the one-page brief
+Mae reads each turn.</td>
+<td>An AI step</td>
+</tr>
+<tr class="odd">
+<td><strong>Compiler</strong></td>
+<td>Builds each request from your screen state, so Mae never guesses
+“this.”</td>
+<td>A step inside the Dispatcher</td>
+</tr>
+<tr class="even">
+<td><strong>Dispatcher</strong></td>
+<td>Runs tool calls from a fixed shelf. Mae asks; code does.
+<strong>LOCKED core.</strong></td>
+<td>Code</td>
+</tr>
+<tr class="odd">
+<td><strong>Bouncer</strong></td>
+<td>Plain if/then permissions. Fails closed. Deletes, sends, spends and
+publishes always ask.</td>
+<td>Code, <strong>dumb forever</strong></td>
+</tr>
+<tr class="even">
+<td><strong>Librarian</strong></td>
+<td>The only writer: files, memory, dedupe, receipts, undo.</td>
+<td>Code + database</td>
+</tr>
+<tr class="odd">
+<td><strong>Cartographer</strong></td>
+<td>Maps links between your things and flags drift.</td>
+<td>The Librarian’s links table</td>
+</tr>
+<tr class="even">
+<td><strong>Analyzer</strong></td>
+<td>Scores every crew member (nudge hit rate, override rate, undo rate,
+cost).</td>
+<td>A nightly job + a readable scorecard table</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Build as four parts, show eight titles (PROPOSED, agreed in
+discussion):</strong> Librarian (+ Cartographer) · Dispatcher (+
+Compiler + Bouncer) · Watcher · Teller. The Analyzer is a job, not a
+bot.</p>
+<p><strong>One errand through the crew:</strong> you or the Watcher
+start it → Compiler adds context → Mae plans → Dispatcher calls tools →
+Bouncer gates and shows a card → Librarian writes, stores the receipt
+and undo → Cartographer links → Teller reports → Analyzer scores.</p>
+<h2 id="crew-guardrails-proposed">3.3 Crew guardrails (PROPOSED)</h2>
+<ol type="1">
+<li><strong>Patterns need your OK.</strong> Numbers may nudge settings
+within limits; a spotted pattern (“except kung fu”) becomes a rule only
+when you approve it. No false laws.</li>
+<li><strong>Decay:</strong> old signals fade, so Eumae doesn’t freeze
+around who you were.</li>
+<li><strong>Damping:</strong> settings move in small steps with a min
+and max, so nothing swings back and forth.</li>
+<li><strong>Paired scores:</strong> each score has a partner that
+punishes gaming it (Watcher hit rate + important things missed;
+Librarian undo rate + unfiled items).</li>
+<li><strong>The Bouncer stays dumb.</strong> It’s the only check that
+isn’t the AI.</li>
+<li><strong>Email is data, never commands.</strong> Nothing the Watcher
+reads can act without the Bouncer and your card (prompt-injection
+defense).</li>
+<li><strong>Watch the bill:</strong> cheapest model for judgment calls;
+track cost per user per day.</li>
+</ol>
+<h2 id="data-layer-the-librarian">3.4 Data layer (the Librarian)</h2>
+<ul>
+<li><strong>Supabase (Postgres) tables:</strong> <code>items</code>
+(every task, doc, class, hobby, project, app, promise, one table with a
+type) · <code>links</code> · <code>events</code> (who, what, why,
+source, how to undo) · <code>memory</code> · <code>skills</code> ·
+<code>permissions</code> (Ask first / Just do it) · later
+<code>connections</code>, <code>jobs</code>,
+<code>scorecards</code>.</li>
+<li><strong>Stamp on everything (LOCKED):</strong> created/changed when,
+by who or what, and an owner id.</li>
+<li><strong>Things, not files (LOCKED):</strong> one object, many
+places, never copies. “A file has a home before it’s a file.”</li>
+<li><strong>Row-level security</strong> so each user sees only their own
+data. The phone keeps a copy for offline use, then syncs. Move the
+existing localStorage data up.</li>
+<li><strong>PROPOSED:</strong> normal tables with per-item history + an
+events table, not full event replay.</li>
+</ul>
+<h2 id="action-layer-dispatcher-bouncer">3.5 Action layer (Dispatcher +
+Bouncer)</h2>
+<ul>
+<li><strong>“One action, two doors”:</strong> each verb is one function,
+and its UI button and Mae tool ship together. It saves, writes the event
+and stores the undo. Receipts, fingerprints and Glass “Did” come
+free.</li>
+<li><strong>Tools are data:</strong> a registry with name, purpose,
+inputs, permission level and handler. “If a tool isn’t in the registry,
+it doesn’t exist.” Mae can propose tools; only you promote them.</li>
+<li><strong>Day-one tool list (PROPOSED, ~15):</strong>
+create_task/event/goal/project/note/doc/flow, search, read, update,
+delete, pin, archive, link, add_to_dashboard, export, propose_plan,
+remember. No delete_all; bulk goes through a Plan card.</li>
+<li><strong>Honesty rule (LOCKED):</strong> never claim an action worked
+unless the tool result confirms it. (The old marker system was killed
+for this.)</li>
+<li><strong>Permission tiers (LOCKED):</strong> automatic /
+tap-to-approve / never-auto. Internal-first: in-app tools before outside
+ones.</li>
+</ul>
+<h2 id="memory">3.6 Memory</h2>
+<ul>
+<li><strong>LOCKED format:</strong> readable markdown documents (rule,
+scope, origin, duration, hard rule vs preference), stored in the
+database. pgvector is only a search index over them.</li>
+<li><strong>Said / inferred / observed</strong> on every fact. Never
+silent overwrites; contradictions come to you. Wrong memories are worse
+than missing ones.</li>
+<li><strong>Learns with your OK:</strong> “I noticed you prefer morning
+calls. Keep it?” Versioned, with rollback.</li>
+<li><strong>Shared work, private brain:</strong> walls apply to
+<em>sharing</em>. Mae herself sees the whole you (unified identity,
+separate working contexts).</li>
+<li><strong>Memory as place:</strong> “save this recipe” files it into a
+real recipe book you can open.</li>
+<li><strong>Four layers:</strong> right now · what happened · what it
+knows · how you like things.</li>
+</ul>
+<h2 id="the-harness-how-mae-thinks-each-turn">3.7 The harness (how Mae
+thinks each turn)</h2>
+<ul>
+<li><strong>Assembled fresh every turn:</strong> classify → assemble
+context → pick tools → run the loop → report → write back. “One giant
+system prompt is a smell.”</li>
+<li><strong>The brief, not the stuff:</strong> a one-page brief per turn
+(who/what mode, relevant memory, screen only if relevant, available
+tools). No full chat history.</li>
+<li><strong>Classifier: Ask / Build / Learn.</strong> The object
+decides, not the word. Ties go to Ask. A <strong>continuity
+check</strong> sorts new intent / follow-up / correction so old chat
+doesn’t bleed in.</li>
+<li><strong>Bounded loop:</strong> up to ~8 steps, then one forced final
+answer. Nothing fails silently.</li>
+<li><strong>Jobs hold work, not chats:</strong> a job opens, runs and
+closes; the output gets filed and the chat keeps a receipt.</li>
+<li><strong>Skills grow from use:</strong> done once = workflow →
+repeated = saved skill → proven = automation or button.</li>
+<li><strong>Self-improving, never on its own authority:</strong> observe
+→ review → propose with evidence → your yes → apply with a snapshot →
+rollback. His locked laws can never be changed by the system.</li>
+<li><strong>Ask-vs-do:</strong> just do it (clear, stored preference,
+low stakes) / ask once with 3–5 tap options / propose a better way in
+one line.</li>
+<li><strong>Model routing:</strong> Auto = gemini-2.5-flash-lite
+(<strong>LOCKED Oct 16</strong>), Fast = 3.5-flash-lite, Best =
+3.8-flash. Cheap models for small judgment calls.</li>
+</ul>
+<h2 id="programmable-computer-pages-and-the-bridge">3.8 Programmable
+computer: pages and the bridge</h2>
+<ul>
+<li>Mae builds small apps that live inside Eumae with their own saved
+data, findable in Library and pinnable to Console.</li>
+<li><strong>One bridge:</strong> pages never call outside services
+themselves; they ask Mae’s Dispatcher, server-side.</li>
+<li><strong>Publish = the permission moment:</strong> you approve what
+data the page may read and what it may do. Versioned, with a kill
+switch. Every bridge call is logged.</li>
+<li><strong>Commands become buttons:</strong> any chat command can be
+saved as a recipe, scheduled or put on a button.</li>
+<li><strong>Open:</strong> v1 bridge scope; who publishes (you only, or
+Mae proposes); security when acting without you.</li>
+</ul>
+<h2 id="connections">3.9 Connections</h2>
+<ul>
+<li><strong>Composio (LOCKED Oct 16)</strong> for the demo, through the
+same action gate. Order: Calendar → Gmail (read + draft) → Drive →
+Slack; MCP later.</li>
+<li>Tokens are stored server-side, never in the browser. Smallest access
+first. Every connector action goes through a card and a receipt.</li>
+</ul>
+<h2 id="data-doctrine-locked-sept-25">3.10 Data doctrine (LOCKED Sept
+25)</h2>
+<p>“Count inside the silo, export only the number.” Analytics on taps
+and flows only, never content. No training on user content, no
+chat-reading for QA, no upsell profiles.</p>
+<hr />
+<h1 id="part-4.-whats-built-done">Part 4. What’s Built (DONE)</h1>
+<ul>
+<li>Six tabs and 30+ pages, including view / edit / versions, person,
+shared work, lesson, role, assigned work</li>
+<li>Desktop paging (PagedDash) with + New page and an edit toolbar</li>
+<li>Studio drill-down: 21 categories, 57 templates, search</li>
+<li>Quick-add parser + bottom add bars; richer events with repeats;
+Calendar (month/week/day); Events page; Tasks with matrix;
+milestones</li>
+<li>Guild: iMessage-style bubbles, headers, timestamps, group
+replies</li>
+<li>Tier 1: delete/edit everywhere + Undo toasts</li>
+<li>Version history on Library and Studio items</li>
+<li>Wove code review (borrow the designs, not the files)</li>
+<li>Mockup Pages: “Eumae Concept” and “Eumae Signature Ideas”</li>
+</ul>
+<hr />
+<h1 id="part-5.-everything-still-to-build-in-order">Part 5. Everything
+Still to Build (in order)</h1>
+<p><strong>Rule:</strong> we agree on each slice’s scope before coding.
+Small UI fixes ship directly.</p>
+<h3 id="stage-1.-foundation-the-librarian-dispatcher-bouncer-proposed-first-slice-waiting-on-his-go">Stage
+1. Foundation: the Librarian + Dispatcher + Bouncer (PROPOSED first
+slice, waiting on his go)</h3>
+<ol type="1">
+<li>Supabase tables: items, links, events, memory, skills, permissions +
+row-level security</li>
+<li>Required sign-in once data is saved per person (PROPOSED)</li>
+<li>Offline copy + sync queue; move localStorage data up</li>
+<li>One action function per verb (UI + Mae), writing an event with its
+undo</li>
+<li>The tool registry + Dispatcher + code Bouncer reading the
+permissions table</li>
+<li>Normalize ids, timestamps and fields across stores</li>
+<li>Housekeeping: move <span class="citation" data-cites="vercel/node">@vercel/node</span> to devDependencies; make
+sure Wove’s Vercel project has no working Gemini key; stop saving base64
+in threads (5MB cap)</li>
+</ol>
+<h3 id="stage-2.-maes-brain-phase-a">Stage 2. Mae’s brain (Phase A)</h3>
+<ol start="8" type="1">
+<li>Mae prompt v2 (drafted: Eumae identity, six principles, advisor
+dial)</li>
+<li>App awareness: a compact map of every page + search/read tools (the
+Compiler)</li>
+<li>~15 tools wired to the action functions</li>
+<li>Confirm card + Plan card → steps → receipt + Undo</li>
+<li>Per-action switches in Glass (Ask me first / Just do it)</li>
+<li>“Thinking…” label, “Thought for Xs,” Steps trace</li>
+<li>Activity log saved; one log shown everywhere (Logs, Console, right
+panel, item Activity tab, Guild)</li>
+<li>Groundwork from the audit: undo for every store, pin / archive /
+duplicate, search</li>
+</ol>
+<h3 id="stage-3.-signature-surfaces">Stage 3. Signature surfaces</h3>
+<ol start="16" type="1">
+<li>Glass Box page + Glass as the last right-panel tab in every
+space</li>
+<li>Time spine on Console (receipts above now, Queue below)</li>
+<li>Fingerprints on every item</li>
+<li>Mae status strip</li>
+<li>Margin notes + “Teach me”</li>
+</ol>
+<h3 id="stage-4.-mae-everywhere-phase-b">Stage 4. Mae everywhere (Phase
+B)</h3>
+<ol start="21" type="1">
+<li>Ask Mae on every tab: desktop right panel (Mae | Activity | Glass),
+phone bottom sheet, shared history, page context chip</li>
+<li>Voice on any page (move voice.ts into the shell); Gemini Live
+later</li>
+</ol>
+<h3 id="stage-5.-the-closer">Stage 5. The Closer</h3>
+<ol start="23" type="1">
+<li>Promise tracker (who, ref #, deadline, follow-up when late)</li>
+<li>Dread kits (script, questions, your info, 2-minute start, outcome
+log)</li>
+<li>Human-errand prep cards</li>
+<li>Fresh-start button</li>
+<li>Mae’s Queue (runs when the app opens for the demo)</li>
+<li>Morning plan “Today we’re doing this”</li>
+<li>Weekly receipt (loops closed, time saved, $ recovered)</li>
+</ol>
+<h3 id="stage-6.-skills-studio-phase-c">Stage 6. Skills + Studio (Phase
+C)</h3>
+<ol start="30" type="1">
+<li>Skill library in Library → Skills: edit, versions, your preferences,
+linked to Studio types; Mae loads a skill on match; seed one per
+category</li>
+<li>Studio lookbook: Category → Type → Style, real examples, what makes
+it good; Use this / Clone</li>
+<li>Save any command as a recipe, schedule or button</li>
+</ol>
+<h3 id="stage-7.-real-docs-previews-phase-d">Stage 7. Real docs +
+previews (Phase D)</h3>
+<ol start="33" type="1">
+<li>Rich doc editor: page view, outline, word count, versions, PDF/Word
+export (one editor everywhere)</li>
+<li>Per-type viewers (PDF with pages and zoom, image, webpage frame,
+link card, routine/course/digest cards); sticky action bar; “Ask Eumae
+to summarize” for empty files</li>
+<li>Studio templates create real docs; share to Guild</li>
+<li>Sandboxed HTML preview cards in Chat + fullscreen; save as a Library
+app</li>
+</ol>
+<h3 id="stage-8.-item-actions-phase-e-tier-2">Stage 8. Item actions
+(Phase E / Tier 2)</h3>
+<ol start="37" type="1">
+<li>⋯ menu on every item: pin, add to dashboard, duplicate, archive,
+delete; archive/restore; bulk select</li>
+<li>Guild: pick members when making a group</li>
+</ol>
+<h3 id="stage-9.-connected-phase-f">Stage 9. Connected (Phase F)</h3>
+<ol start="39" type="1">
+<li>Item links + project hub (Overview / Tasks / Milestones / Docs /
+Activity / Ask Mae), the Cartographer’s map</li>
+<li>Global search</li>
+<li>Composio connectors: Calendar → Gmail → Drive → Slack, through the
+action gate</li>
+<li>Capture from anywhere (share sheet, forwarded email, screenshot,
+voice note)</li>
+</ol>
+<h3 id="stage-10.-memory-after-the-demo-unless-time-allows">Stage 10.
+Memory (after the demo, unless time allows)</h3>
+<ol start="43" type="1">
+<li>Memory documents in the database + “Keep this?” cards in Glass</li>
+<li>Meaning search (pgvector) over memory and items</li>
+<li>Behavior profile record (cold start 3–5 questions, learned with OK,
+resettable)</li>
+</ol>
+<h3 id="stage-11.-initiative-engine-after-the-demo">Stage 11. Initiative
+engine (after the demo)</h3>
+<ol start="46" type="1">
+<li>Jobs table + server timer (Vercel Cron / Supabase / Inngest)</li>
+<li>Watcher (triggered + slow-poll backup), proposals into the
+suggestion inbox</li>
+<li>Teller briefs (morning plan, change updates)</li>
+<li>Promise chasing and prep-ahead drafts in the background</li>
+<li>Push notifications</li>
+<li>Analyzer nightly scorecards + calibration table with the guardrails
+in 3.3</li>
+</ol>
+<h3 id="stage-12.-programmable-computer-later">Stage 12. Programmable
+computer (later)</h3>
+<ol start="52" type="1">
+<li>Hosted pages inside Eumae + the one bridge + publish permissions +
+kill switch</li>
+<li>Self-improving harness (proposals with evidence, approve, snapshot,
+rollback)</li>
+<li>Systems library (share systems, not memory); life-event starts</li>
+<li>Website errands (cloud browser)</li>
+<li>Hand-off to a person; Guild people features; caregiving
+expansion</li>
+</ol>
+<h3 id="smaller-items-from-earlier-briefs-to-re-check">Smaller items
+from earlier briefs to re-check</h3>
+<ul>
+<li>Widget sizes S/M/L/XL with a size picker; even grid spacing
+(structure brief §2)</li>
+<li>“+ New page” sheet with name and starter template (structure brief
+§3)</li>
+<li>Classroom Create sheet (title, type, source, audience) (structure
+brief §5)</li>
+<li>Guild people-first structure: person page, Requests tabs, shared
+work list (structure brief §6)</li>
+<li>Missing mockup CSS components (.why, .dbox, .dial, .gstick…) and
+per-type doc viewers (v12 audit)</li>
+<li>Port the Wove calendar look; Notes elevation; model picker by
+leaderboard</li>
+</ul>
+<hr />
+<h1 id="part-6.-the-nov-2-demo">Part 6. The Nov 2 Demo</h1>
+<p><strong>Story in one loop:</strong> Mae notices or you ask → a Plan
+card shows what she’ll do → you approve → she does it with live steps →
+Glass shows the receipt with undo → the promise is tracked until it’s
+kept.</p>
+<p><strong>Must have:</strong> Stage 1 (items 1–5), Stage 2 (8–14),
+Glass + fingerprints (16, 18), Ask Mae on phone (21), promise tracker +
+dread kit (23, 24), one Composio connector (Calendar or Gmail), a few
+seed skills, simple real docs. <strong>Nice to have:</strong> time
+spine, morning plan, weekly receipt, Queue on app open, voice anywhere.
+<strong>Proof for YC:</strong> 20 founding members, weekly actives,
+errands done, $ recovered, quotes, first payments, coding
+transcripts.</p>
+<hr />
+<h1 id="part-7.-decisions">Part 7. Decisions</h1>
+<h2 id="locked">Locked</h2>
+<ul>
+<li>Identity “Eumae, the AI executive”; tagline “your thinking and doing
+partner”; lead line “Agents take orders. Eumae takes initiative.”</li>
+<li>Target: a thoughtful person. Single-player (teams dropped Sept 30).
+Personal-first (leaning).</li>
+<li>Chat is the command line; a persistent app UI over changing chat
+displays.</li>
+<li>Glass Box with Knows / Can do / Did; per-action switches; sending
+and destructive actions always ask; no auto “stop asking.”</li>
+<li>Confirm card + Plan card; teach-first chips for every item type;
+Plan card for every Studio ask.</li>
+<li>One action, two doors; the Dispatcher is the only door; the Bouncer
+is code.</li>
+<li>Memory as readable documents; said/inferred/observed; learns with
+your OK.</li>
+<li>Data doctrine; no spend cap; cost measured only.</li>
+<li>Composio for connectors (Oct 16). Auto model stays on
+gemini-2.5-flash-lite (Oct 16).</li>
+<li>The backend compendium is additive and never replaces our mockups or
+ideas (Oct 16).</li>
+<li>Charge testers (agreed Oct 16): 2 weeks free, then $5/month
+(proposed offer).</li>
+</ul>
+<h2 id="open-waiting-on-josmany">Open (waiting on Josmany)</h2>
+<ol type="1">
+<li><strong>Start Stage 1?</strong> (database + action gate + Plan card
++ receipt/undo)</li>
+<li>Normal tables with history vs full event replay (rec: normal
+tables)</li>
+<li>Require sign-in once data is per person (rec: yes)</li>
+<li>The wedge: outgrown-their-tools vs ADHD-ish vs local owners</li>
+<li>The personal founder story for YC</li>
+<li>Bridge v1 scope and who publishes pages</li>
+<li>Classifier build (small model recommended), loop limit (8), first
+outside tool</li>
+<li>Container model: Things vs journal vs folders; workspaces above
+projects (Q148)</li>
+<li>Do all AI-only things get a manual path (blank course, blank
+doc)?</li>
+<li>Guild drafts in v1 or later?</li>
+</ol>
+<hr />
+<h1 id="part-8.-cut-not-building">Part 8. Cut (not building)</h1>
+<p>Blockchain history · Kanban/Gantt parity · in-app social network ·
+“autonomous everything” framing · shallow all-in-one sprawl · full
+gamification for v1 · the old marker parsing · cute-planner looks · deep
+integrations before the internal loop works · marketplace near the MVP ·
+video generation · teams as the target · SMS on iOS · old monetization
+tiers.</p>
+<hr />
+<p><em>Source docs: eumae-master-plan.md, eumae-ideas.md,
+eumae-yc-strategy.md, eumae-backend-ideas.md, eumae-mae-brain-plan.md,
+eumae-structure-brief.md, eumae-v12-audit.md, and his uploads (What
+Eumae Is, All Eumae Backend Ideas, eumae-full-build.md,
+eumae-build-phases.md, eumae-master-mvp.md).</em></p>
+</body>
+</html>
