@@ -41,6 +41,13 @@ import type { AuthError, Session, SupabaseClient } from '@supabase/supabase-js';
  *    that the *first paint* never waits for 228kB of auth library to be parsed,
  *    and that a failure to fetch it is handled rather than fatal (`auth` below).
  *    The `import type` at the top is erased at build time and costs nothing.
+ *
+ *  No guests since 2026-12-16 (Josmany's call: YC is over). The app opens on a
+ *  sign-in screen (`src/components/SignIn.tsx`, mounted by the gate in App.tsx)
+ *  and creates no anonymous users anywhere. A session that is anonymous or has
+ *  no email is not a signed-in person: `apply` says so, `begin` and `accessToken`
+ *  sign out one left behind by the build that made them, and `api/ai.ts` refuses
+ *  its token with the same 401 as no token at all.
  */
 
 /** What the app can be told about who is using it.
@@ -55,16 +62,6 @@ export type AuthStatus = 'unconfigured' | 'checking' | 'signed-out' | 'signed-in
 export interface AuthState {
   status: AuthStatus;
   email: string | null;
-  /** True when the session is an anonymous one — a real Supabase user with a
-   *  real id and a real token, but no email and nothing to sign back in with.
-   *
-   *  This is a separate flag rather than "signed in but no email" because a
-   *  session without an email used to mean *signed out* (`apply` below derived
-   *  the state from `session.user.email`), and that made the guest door
-   *  impossible: the person would sign in and the screen would say they had
-   *  not. The server never cared — it reads `user.id` (`api/ai.ts:91-93`) — so
-   *  the only thing that had to change was this file's idea of who is here. */
-  guest: boolean;
 }
 
 /* Read once at module load: Vite replaces these with string literals when it
@@ -74,17 +71,12 @@ const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const configured = Boolean(URL_ && KEY);
 
 let state: AuthState = configured
-  ? { status: 'checking', email: null, guest: false }
-  : { status: 'unconfigured', email: null, guest: false };
+  ? { status: 'checking', email: null }
+  : { status: 'unconfigured', email: null };
 
 const listeners = new Set<() => void>();
 let loading: Promise<SupabaseClient | null> | null = null;
 let started = false;
-
-/* Guest state for this page load. See `guestSession` for what each one stops. */
-let guestRefused = false;
-let guestTried = false;
-let guestPending: Promise<Session | null> | null = null;
 
 function snapshot(): AuthState {
   return state;
@@ -102,24 +94,31 @@ function set(next: AuthState): void {
   listeners.forEach((fn) => fn());
 }
 
+/** Whether a session is something other than a real, signed-in person.
+ *
+ *  `is_anonymous` is the library's own word for a guest and is preferred when
+ *  present; the email check is the fallback, so an older session shape cannot
+ *  pass for a real one. There are no guests any more (2026-12-16), so this is
+ *  only ever true of a session left behind by a build that made them. */
+function isGuest(session: Session | null | undefined): boolean {
+  const user = session?.user as { email?: string | null; is_anonymous?: boolean } | undefined;
+  return !user || user.is_anonymous === true || !user.email;
+}
+
 /** Settle the state from a session, or from the absence of one.
  *
  *  `unconfigured` is never overwritten: with no project to sign in to,
  *  "signed out" would be a wrong answer to the question being asked.
  *
- *  A session with a user and no email is a guest, not a signed-out person —
- *  see `AuthState.guest`. `is_anonymous` is the library's own word for it and
- *  is preferred when present; the email check is the fallback, so an older
- *  session shape cannot be mistaken for an empty one. */
+ *  A guest session is not a signed-in person — see `isGuest` — so it settles as
+ *  signed out, and the gate shows the sign-in screen. */
 function apply(session: Session | null): void {
   if (!configured) return;
-  if (!session?.user) {
-    set({ status: 'signed-out', email: null, guest: false });
+  if (isGuest(session)) {
+    set({ status: 'signed-out', email: null });
     return;
   }
-  const email = session.user.email ?? null;
-  const anon = (session.user as { is_anonymous?: boolean }).is_anonymous === true;
-  set({ status: 'signed-in', email, guest: anon || !email });
+  set({ status: 'signed-in', email: session?.user.email ?? null });
 }
 
 /** The one client, made on first use rather than at import — a server render
@@ -154,69 +153,33 @@ async function auth(): Promise<SupabaseClient | null> {
   return loading;
 }
 
-/** Is this page load arriving from an emailed link — or from a failed one?
+/** Sign out a guest session left behind by an older build.
  *
- *  Supabase reads a session out of the URL itself (`detectSessionInUrl`), and
- *  that read is not finished at the moment this file asks. Creating a guest
- *  then would put a brand-new account on top of the one the link is carrying,
- *  so a URL with auth parameters in it is never a moment to make one. */
-function fromAuthLink(): boolean {
-  /* No `window` is the §5 server render: there is nobody to be. */
-  if (typeof window === 'undefined') return true;
-  const url = window.location.search + window.location.hash;
-  return /(access_token|refresh_token|error_description|error=|code=)/.test(url);
-}
-
-/** A guest session, made without being asked for.
- *
- *  This app has no sign-in page and no sign-up page: it opens and it works. The
- *  door is `signInAnonymously`, so the first person to load the build already
- *  has a real Supabase user and a real token by the time they type anything —
- *  which is what `api/ai.ts:91-93` asks for and the only thing it asks for. The
- *  Settings pane's "Continue as guest" button stays as the manual version of
- *  this, for the one moment this helper declines.
- *
- *  Three things stop it, and each one is a wrong answer it would otherwise give:
- *
- *  - `guestRefused`, set by `signOutUser`. Signing out and being handed a new
- *    guest a millisecond later would make the button a lie. It lives for this
- *    page load only: a reload — which is how the app comes back after Delete
- *    everything — is a fresh start, and a fresh guest.
- *  - `fromAuthLink`, above.
- *  - `guestTried`, so a project with anonymous sign-ins switched off is asked
- *    once rather than on every request. The Settings pane names that case.
- *
- *  `guestPending` is the dedupe: chat and read-aloud both ask for a token, and
- *  two calls in flight would otherwise create two anonymous users with the
- *  second silently replacing the first. */
-async function guestSession(supabase: SupabaseClient): Promise<Session | null> {
-  if (guestRefused || fromAuthLink()) return null;
-  if (!guestPending && !guestTried) {
-    guestTried = true;
-    guestPending = supabase.auth
-      .signInAnonymously()
-      .then(({ data, error }) => {
-        if (error || !data.session) return null;
-        apply(data.session);
-        return data.session;
-      })
-      .catch(() => null)
-      .finally(() => {
-        guestPending = null;
-      });
+ *  Builds up to this one created an anonymous user on every open, and those
+ *  sessions still sit in some visitors' localStorage. Without this, the library
+ *  would keep handing one back and the person would look signed in to the
+ *  server's `getUser`. Signing out clears the stored session; what they made on
+ *  this device is in `eumae:` keys and is untouched — it syncs to whichever
+ *  real account signs in next, exactly as a fresh device would. */
+async function evictGuest(supabase: SupabaseClient, session: Session): Promise<void> {
+  if (!isGuest(session)) return;
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    /* Could not clear it — `isGuest` refuses it next time and api/ai.ts refuses
+       its token on the server, so the door stays shut either way. */
   }
-  return guestPending;
 }
 
 
-/** Read the stored session, once — and, when there is none, arrive as a guest.
- *  Called from `useAuth`'s effect, never at import.
+/** Read the stored session, once. Called from `useAuth`'s effect, never at
+ *  import.
  *
- *  Settings mounts with the shell, so this runs shortly after the app's first
- *  paint: a returning person is signed in (or still the same guest) before they
- *  can reach a text box, and a new one is a guest before they type. Nothing has
- *  to wait for it — `accessToken` makes the same call if a request gets there
- *  first. */
+ *  The gate in App.tsx mounts with the app, so this runs on every load: a
+ *  returning person is signed in before the shell exists, and anyone else is on
+ *  the sign-in screen. A leftover guest session is signed out rather than
+ *  believed — see `evictGuest`. Nothing has to wait for this — `accessToken`
+ *  makes the same call if a request gets there first. */
 async function begin(): Promise<void> {
   if (started) return;
   started = true;
@@ -224,15 +187,14 @@ async function begin(): Promise<void> {
   if (!supabase) return;
   try {
     const { data } = await supabase.auth.getSession();
-    if (data.session) {
+    if (data.session && !isGuest(data.session)) {
       /* Only if nothing has answered already — a sign-in that happened while
          this was in flight is newer news than what was stored. */
       if (state.status === 'checking') apply(data.session);
       return;
     }
-    const guest = await guestSession(supabase);
-    if (guest) apply(guest);
-    else if (state.status === 'checking') apply(null);
+    if (data.session) await evictGuest(supabase, data.session);
+    if (state.status === 'checking') apply(null);
   } catch {
     /* The session could not be read at all. That is not a signed-in person. */
     if (state.status === 'checking') apply(null);
@@ -285,56 +247,6 @@ export async function createAccount(email: string, password: string): Promise<st
   return null;
 }
 
-/** The front door for somebody who has not decided to make an account.
- *
- *  Anonymous sign-in is Supabase's own: the project issues a real user with a
- *  real id and a real token, stored and refreshed exactly like a password
- *  session, so nothing downstream — `accessToken`, the server's `getUser`
- *  check, the voice layer — needs to know the difference. What it is not is a
- *  way back in: no email, no password, so the browser holding the session is
- *  the whole account until `keepAccount` below gives it one.
- *
- *  It has to be switched on per project (Authentication → Providers →
- *  Anonymous sign-ins). A project with it off answers with its own sentence
- *  about anonymous sign-ins, which is not a wrong password and not a network
- *  failure — so it gets named rather than passed through as a mystery. */
-export async function signInGuest(): Promise<string | null> {
-  const supabase = await auth();
-  if (!supabase) return 'This build has no sign-in configured.';
-  const { data, error } = await supabase.auth.signInAnonymously();
-  if (error) {
-    if (/anonymous/i.test(error.message)) {
-      return 'Guest sign-in is switched off for this project. Turn on anonymous sign-ins in Supabase, then try again.';
-    }
-    return message(error);
-  }
-  if (!data.session) return 'No session came back. Try again.';
-  apply(data.session);
-  return null;
-}
-
-/** Give a guest a way back in, without making them start over.
- *
- *  Supabase links the email and password onto the *same* user the guest
- *  session already belongs to, which is the point: the id the server sees does
- *  not change, so nothing they made as a guest is orphaned. With confirmation
- *  on — the default — the address is not confirmed yet, and saying "you have an
- *  account" then would be a lie the next sign-in would expose. So the answer is
- *  keyed on what the session actually holds afterwards, not on the request
- *  having been accepted. */
-export async function keepAccount(email: string, password: string): Promise<string | null> {
-  const supabase = await auth();
-  if (!supabase) return 'This build has no sign-in configured.';
-  const { error } = await supabase.auth.updateUser({ email: email.trim(), password });
-  if (error) return message(error);
-  const { data } = await supabase.auth.getSession();
-  apply(data.session);
-  const user = data.session?.user;
-  if (user?.email && user.email_confirmed_at) return null;
-  return 'Check your email to confirm the address. Until you do, this is still a guest account and the work still lives on this device.';
-}
-
-
 /** Email a sign-in link instead of using a password. The redirect has to be this
  *  page's own address, so it is read from `window` here rather than configured
  *  somewhere else — the link must come back to wherever the app is served. */
@@ -350,13 +262,10 @@ export async function emailLink(email: string): Promise<string | null> {
 }
 
 /** Sign out. Awaited rather than fired and forgotten, because the caller says
- *  what happened next and "signed out" has to be true by then.
- *
- *  `guestRefused` is the rest of that sentence: the app makes a guest on open,
- *  and it must not make one the moment somebody says they want out. It lasts
- *  for this page load, so a reload arrives as a new guest — see `guestSession`. */
+ *  what happened next and "signed out" has to be true by then. Nothing makes a
+ *  new session afterwards: the gate in App.tsx sees `signed-out` and shows the
+ *  sign-in screen. */
 export async function signOutUser(): Promise<void> {
-  guestRefused = true;
   const supabase = await auth();
   if (supabase) await supabase.auth.signOut();
   apply(null);
@@ -368,20 +277,19 @@ export async function signOutUser(): Promise<void> {
  *  library does that in the background too, so a copy kept in this file would be
  *  a copy that goes stale exactly when it matters.
  *
- *  No session is not a dead end any more: a request that arrives before `begin`
- *  has finished — the first message sent the instant the app opens — asks for a
- *  guest itself, so the failure mode is a sign-in that takes a moment rather
- *  than a send that 401s for a reason the person cannot act on. */
+ *  Signed out — or holding only a leftover guest session, which is signed out
+ *  here — there is no token, and the server's 401 is the answer. Nothing creates
+ *  a session to paper over it: the sign-in screen is how a person becomes
+ *  somebody the server will answer. */
 export async function accessToken(): Promise<string | null> {
   const supabase = await auth();
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
-  if (data.session) {
+  if (data.session && !isGuest(data.session)) {
     apply(data.session);
     return data.session.access_token;
   }
-  const guest = await guestSession(supabase);
-  if (guest) return guest.access_token;
+  if (data.session) await evictGuest(supabase, data.session);
   apply(null);
   return null;
 }
