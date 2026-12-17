@@ -171,7 +171,6 @@ async function evictGuest(supabase: SupabaseClient, session: Session): Promise<v
   }
 }
 
-
 /** Read the stored session, once. Called from `useAuth`'s effect, never at
  *  import.
  *
@@ -200,7 +199,6 @@ async function begin(): Promise<void> {
     if (state.status === 'checking') apply(null);
   }
 }
-
 
 /** Supabase's own sentence, passed through.
  *
