@@ -7,17 +7,20 @@ import { useMedia } from '../../useMedia';
 import { speak, voiceLangChanged } from '../../voice';
 import { DEFAULT_SPEED, DEFAULT_VOICE, SPEEDS, VOICES, voiceById } from '../../voices';
 import { DEFAULT_VOICE_LANG, VOICE_LANGS, voiceLangByCode } from '../../voiceLang';
-import { createAccount, emailLink, keepAccount, signIn, signInGuest, signOutUser, useAuth } from '../../auth';
+import { signOutUser, useAuth } from '../../auth';
 import { onSyncStatus, syncStatus } from '../../sync';
 import { ItemMenu, ConfirmDialog } from '../ItemMenu';
 import type { NotifyOpts } from '../../nav';
 
-// Who the cards show when nobody is signed in. The placeholder is deliberate: this
-// file is public and the app is deployed, so a real name or address must never be
-// written here — and now that `src/auth.ts` exists, the signed-in address is the one
-// Supabase holds rather than a value typed into this file. The avatar derives from
-// whichever name is in use, so the rail card and the phone card cannot drift apart.
-const ACCOUNT = { name: 'Guest', email: 'Not signed in — this device only' };
+// Who the cards show before there is an address to show. The placeholder is
+// deliberate: this file is public and the app is deployed, so a real name or
+// address must never be written here — the signed-in address is the one Supabase
+// holds rather than a value typed into this file. Since 2026-12-16 there are no
+// guests: Settings mounts only with the shell, behind the sign-in screen, so this
+// covers just the moment a session exists without an email. The avatar derives
+// from whichever name is in use, so the rail card and the phone card cannot
+// drift apart.
+const ACCOUNT = { name: 'Account', email: 'No email on this account' };
 
 /* What the Voice pane's sample says. The mockup's button exists (613, 692) but
    only toasts "Playing sample…" — the one thing a sample button must not do. The
@@ -225,10 +228,6 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
         : sync.status === 'idle'
           ? `Your account${sync.lastAt ? ` — saved ${new Date(sync.lastAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}`
           : 'Local only';
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
 
   // Mobile: a full-page sheet opened from the list. Desktop: a modal whose left
   // rail *is* the list, so it opens on the first section instead.
@@ -294,26 +293,13 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
   const onBackdrop = (e: React.MouseEvent) => {
     if (isDesktop && e.target === e.currentTarget) onClose();
   };
-  /* Signing out is real as of the sign-in screen. It is deliberately not written
-     to the activity log: every area in `src/log.ts` belongs to a tab, and an
-     account is not one — a row about credentials does not belong in a log about
-     conversations. */
+  /* Signing out is real: the gate in App.tsx sees `signed-out` and the app
+     becomes the sign-in screen. It is deliberately not written to the activity
+     log: every area in `src/log.ts` belongs to a tab, and an account is not one
+     — a row about credentials does not belong in a log about conversations. */
   const signOut = async () => {
     await signOutUser();
     notify('Signed out');
-  };
-
-  /* One runner for the three things this pane can do. Each answers `null` for
-     success and one sentence otherwise (src/auth.ts), and the sentence is shown
-     in the pane rather than in a toast: a toast is gone in two seconds and a
-     wrong password is worth being able to read twice. */
-  const attempt = async (what: () => Promise<string | null>, done: string) => {
-    if (busy) return;
-    setBusy(true);
-    setNote(null);
-    const problem = await what();
-    setBusy(false);
-    setNote(problem ?? done);
   };
 
   // One source for both the mobile list and the desktop rail.
@@ -375,14 +361,10 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
   ];
 
   /* What both cards show. The signed-in address is whatever Supabase holds; the
-     placeholder only covers the state before there is one. */
+     placeholder only covers the moment a session exists without an email. */
   const accountName = account.email ? account.email.split('@')[0] || account.email : ACCOUNT.name;
-  /* A guest is signed in and has no address, so the card says the true thing
-     rather than the placeholder it used to show for somebody with no session at
-     all — "Not signed in" would be wrong about a guest in both halves. */
-  const accountEmail = account.email ?? (account.guest ? 'Guest — this device only' : ACCOUNT.email);
+  const accountEmail = account.email ?? ACCOUNT.email;
   const accountInitial = accountName.slice(0, 1).toUpperCase();
-  const signedIn = account.status === 'signed-in';
 
   return (
     <div className={`settings${open ? ' open' : ''}`} onClick={onBackdrop}>
@@ -414,14 +396,11 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                 </div>
               ))}
             </div>
-            {/* The rail's foot button says what it will actually do. It used to
-                offer "Sign out" to somebody who had never signed in. */}
+            {/* The rail's foot button. It used to offer "Sign out" to somebody
+                who had never signed in; since 2026-12-16 nobody reaches the
+                rail without a session, so there is nothing to branch on. */}
             <div className="stFoot">
-              {signedIn ? (
-                <button className="stab danger" onClick={signOut}>Sign out</button>
-              ) : (
-                <button className="stab" onClick={() => setView('security')}>Sign in</button>
-              )}
+              <button className="stab danger" onClick={signOut}>Sign out</button>
             </div>
           </aside>
         )}
@@ -440,12 +419,10 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                 <div className="card acctCard">
                   <div className="fi av">{accountInitial}</div>
                   <div className="g"><b>{accountName}</b><div className="xs m">{accountEmail}</div></div>
-                  {/* The card's own door. The mockup's opened a profile editor;
-                      with no account there is nothing to edit, so it opens the
-                      sign-in screen instead — the one thing in this app that
-                      turns the AI on (src/auth.ts). */}
+                  {/* The card's own door: the Account section (Security).
+                      There is no signed-out label to branch on any more. */}
                   <button className="fb" onClick={() => setView('security')}>
-                    {signedIn ? 'Account' : 'Sign in'}
+                    Account
                   </button>
                 </div>
                 {sections.map((s) => (
@@ -456,11 +433,7 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                   </Group>
                 ))}
                 <div className="btns">
-                  {signedIn ? (
-                    <button className="gho danger" onClick={signOut}>Sign out</button>
-                  ) : (
-                    <button className="pri" onClick={() => setView('security')}>Sign in</button>
-                  )}
+                  <button className="gho danger" onClick={signOut}>Sign out</button>
                 </div>
               </>
             )}
@@ -856,15 +829,7 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
             <div className="card cardPad">
               <div className="kv">
                 <span className="m">Signed in as</span>
-                <span>
-                  {signedIn
-                    ? account.email ?? 'Guest — no account yet'
-                    : account.status === 'checking'
-                      ? 'Checking…'
-                      : account.status === 'unconfigured'
-                        ? 'Nothing to sign in to'
-                        : 'No one yet'}
-                </span>
+                <span>{account.email ?? ACCOUNT.email}</span>
               </div>
               <div className="kv"><span className="m">Where your work lives</span><span>{syncText}</span></div>
             </div>
@@ -872,164 +837,17 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
             {/* The mockup's Security page invents a password, a passkey and two
                 active sessions (1039). This is the same pane without the fiction:
                 the state that is actually true, and the one control this app has
-                that a person needs — the door itself. */}
-            {account.status === 'unconfigured' ? (
-              <div className="s m">
-                This build has no sign-in configured, so it cannot reach its own server. It was built
-                without VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY — both belong in the
-                deployment's environment, and a build reads them as it is built.
-              </div>
-            ) : signedIn && account.guest ? (
-              /* A guest is signed in — the AI answers — and has no way back in.
-                 So this pane is not "sign out" with a footnote: it offers the
-                 one thing that turns a guest into an account, on the same user
-                 id, with nothing already made being orphaned. */
-              <>
-                <div className="card">
-                  <b>Keep this work</b>
-                  <div className="s m" style={{ marginTop: 4, marginBottom: 8 }}>
-                    You are here as a guest: Eumae answers, and everything you make lives in this
-                    browser. Add an email and a password and it becomes an account — same work, and a
-                    way back in from anywhere.
-                  </div>
-                  <input
-                    className="sinput"
-                    type="email"
-                    id="guest-email"
-                    name="email"
-                    value={email}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    aria-label="Email"
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                  <input
-                    className="sinput"
-                    type="password"
-                    id="guest-password"
-                    name="password"
-                    value={password}
-                    placeholder="Choose a password"
-                    autoComplete="new-password"
-                    aria-label="Choose a password"
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <div className="btns">
-                    <button
-                      className="pri"
-                      disabled={busy || !email.trim() || password.length < 6}
-                      onClick={() => attempt(() => keepAccount(email, password), 'That is your account now')}
-                    >
-                      Keep my account
-                    </button>
-                  </div>
-                  {note ? <div className="s m">{note}</div> : null}
-                </div>
-                <div className="btns">
-                  <button className="gho danger" onClick={signOut}>Sign out</button>
-                </div>
-                <div className="s m">
-                  Signing out leaves the work on this device but ends the guest session, and a new guest
-                  session is a new account — so keep the account first if you want to come back to it.
-                  Password resets, two-factor and a list of active sessions are not built yet.
-                </div>
-              </>
-            ) : signedIn ? (
-              <>
-                <div className="btns">
-                  <button className="gho danger" onClick={signOut}>Sign out</button>
-                </div>
-                {/* The guest pane's success sentence lands here: keeping the
-                    account ends the guest state, so the branch that renders
-                    that note has just been replaced by this one. */}
-                {note ? <div className="s m">{note}</div> : null}
-                <div className="s m">
-                  Resetting a password by email, two-factor and a list of active sessions are not
-                  built yet. No password is stored on this device: the session is kept by Supabase in
-                  this browser, and signing out is the only way to end it here.
-                </div>
-              </>
-            ) : (
-              <>
-                {/* Eumae opens as a guest by itself (src/auth.ts
-                    `guestSession`), so this pane is what you see after saying
-                    no to that — or in a project where anonymous sign-ins are
-                    switched off. Both are the same sentence: here is the guest
-                    door again, and here is a real account. */}
-                <div className="card">
-                  <b>Who is using Eumae?</b>
-                  <div className="s m" style={{ marginTop: 4, marginBottom: 8 }}>
-                    Eumae opens as a guest, with no account and everything you make staying in this
-                    browser. Come back as a guest here, or sign in below to keep the work somewhere
-                    you can reach it from any device.
-                  </div>
-                  <div className="btns">
-                    <button
-                      className="pri"
-                      disabled={busy}
-                      onClick={() => attempt(() => signInGuest(), 'Signed in as a guest')}
-                    >
-                      Continue as guest
-                    </button>
-                  </div>
-                </div>
-                {note ? <div className="s m">{note}</div> : null}
-                <div className="card">
-                  <input
-                    className="sinput"
-                    type="email"
-                    id="email"
-                    name="email"
-                    value={email}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    aria-label="Email"
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                  <input
-                    className="sinput"
-                    type="password"
-                    id="password"
-                    name="password"
-                    value={password}
-                    placeholder="Password"
-                    autoComplete="current-password"
-                    aria-label="Password"
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <div className="btns">
-                    <button
-                      className="pri"
-                      disabled={busy || !email.trim() || !password}
-                      onClick={() => attempt(() => signIn(email, password), 'Signed in')}
-                    >
-                      Sign in
-                    </button>
-                    <button
-                      disabled={busy || !email.trim() || !password}
-                      onClick={() => attempt(() => createAccount(email, password), 'Account created — you are signed in')}
-                    >
-                      Create account
-                    </button>
-                  </div>
-                  <div className="btns">
-                    <button
-                      className="gho"
-                      disabled={busy || !email.trim()}
-                      onClick={() => attempt(() => emailLink(email), 'Check your email for the link')}
-                    >
-                      Email me a link instead
-                    </button>
-                  </div>
-                </div>
-                <div className="s m">
-                  Eumae's server answers a signed-in person and nobody else — that check is the first
-                  thing it does, before it reads any key. So this is the one screen that turns the AI
-                  on, for chat and for read aloud both. Passwords are Supabase's; nothing here stores
-                  one.
-                </div>
-              </>
-            )}
+                that a person needs — the door out. There is no guest branch any
+                more (2026-12-16): a signed-out person never reaches Settings, so
+                the sign-in form lives in SignIn.tsx and not here. */}
+            <div className="btns">
+              <button className="gho danger" onClick={signOut}>Sign out</button>
+            </div>
+            <div className="s m">
+              Resetting a password by email, two-factor and a list of active sessions are not
+              built yet. No password is stored on this device: the session is kept by Supabase in
+              this browser, and signing out is the only way to end it here.
+            </div>
           </>
         )}
 
