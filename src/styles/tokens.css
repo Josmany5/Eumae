@@ -2640,3 +2640,13 @@ select.itIn{ text-align-last:right; padding-right:8px; }
 .scLine.m{ color:var(--mut); }
 .scVer{ display:flex; justify-content:space-between; gap:10px; width:100%; text-align:left; padding:8px 0; color:var(--tx); }
 .scVer.on{ color:var(--ac); font-weight:600; }
+
+/* The sign-in door (src/components/SignIn.tsx). It replaces the whole app for
+   a signed-out visitor — the gate in App.tsx mounts nothing else — so it is its
+   own full-height screen rather than a panel: centred, the app's own
+   background, one card. No guests since 2026-12-16. */
+.gate{ height:100%; height:100dvh; overflow:auto; display:flex; align-items:center; justify-content:center;
+  padding:24px 16px calc(24px + env(safe-area-inset-bottom)); background:var(--bg); }
+.gateCard{ width:100%; max-width:380px; }
+.gateCard .card{ margin:0; padding:16px; }
+.gateBrand{ font-weight:700; font-size:calc(26px + var(--fsUp, 0px)); letter-spacing:.01em; margin-bottom:10px; }

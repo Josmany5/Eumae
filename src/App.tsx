@@ -7,6 +7,7 @@ import Drawer from './components/shell/Drawer';
 import AddSheet from './components/shell/AddSheet';
 import Toast from './components/shell/Toast';
 import Settings from './components/settings/Settings';
+import SignIn from './components/SignIn';
 import Sidebar from './components/shell/Sidebar';
 import Office from './components/shell/Office';
 import { Icon } from './components/shell/icons';
@@ -26,6 +27,7 @@ import {
   type Thread,
 } from './threads';
 import { boot, saveNav } from './boot';
+import { useAuth } from './auth';
 import { startSync } from './sync';
 import { logEv } from './log';
 import { saveUpload, uploadData } from './uploads';
@@ -100,7 +102,20 @@ function useKeyboardOpen(): boolean {
   return open;
 }
 
+/* The door. Nothing else mounts until a real person is signed in: boot, the
+   stores, sync and every screen live in Shell below, so a signed-out visitor
+   never reaches them — or starts a sync under a session that is not theirs.
+   `useAuth` is the only thing this component reads (src/auth.ts refuses a
+   leftover guest session and settles it as signed out), and SignIn is
+   everything it renders while the answer is not `signed-in`. The server
+   enforces the same rule on its own, with a 401 (api/ai.ts). */
 export default function App() {
+  const account = useAuth();
+  if (account.status !== 'signed-in') return <SignIn account={account} />;
+  return <Shell />;
+}
+
+function Shell() {
   /* One boot, before first paint: thread id + messages + list + the
      reload-keeps / reopen-fresh rule, computed once and memoized inside
      boot.ts (StrictMode double-invokes initializers — without the memo a
