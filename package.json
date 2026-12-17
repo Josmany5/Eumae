@@ -52,6 +52,7 @@
     "check:eumae": "node checks/eumae.mjs",
     "check:prompt": "node checks/prompt.mjs",
     "check:sync": "node checks/sync.mjs",
+    "check:door": "node checks/door.mjs",
     "check:all": "node checks/all.mjs"
   },
   "type": "module",
