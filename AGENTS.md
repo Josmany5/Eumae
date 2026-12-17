@@ -27,8 +27,20 @@ was counted Oct 23 and says 30,928 lines). For the current truth read, in order:
 skipped without a Google key). Eumae has 58 tools (`src/eumae/registry.ts`):
 tasks, events, goals, projects, notes, lists, subtasks, chats, Library. It cannot
 yet act on Flows, Console layout, Studio, Classroom, Guild or settings.
-Sync to Supabase is live for 16 kinds + memories (`src/sync.ts`); guests sign in
-anonymously (`0149b2f`).
+Sync to Supabase is live for 16 kinds + memories (`src/sync.ts`); guests signed in
+anonymously (`0149b2f`) until 2026-12-16.
+
+**Changed since `4ef1b4a` — no guests (2026-12-16, `5d96be7`).** Josmany's call:
+the door is a sign-in screen. `src/components/SignIn.tsx` (107 lines) is the whole
+of what a signed-out visitor sees; `App` in `src/App.tsx` renders `<Shell />` —
+boot, the stores, `startSync`, every screen — only when `useAuth()` says
+`signed-in`. `src/auth.ts` creates no anonymous users and signs out a guest session
+left behind by an older build (`isGuest`, `evictGuest`); `api/ai.ts`'s
+`verifyCaller` refuses an anonymous user or one with no email with the same 401 it
+sends to no token at all; Settings → Security keeps only who is signed in and Sign
+out. `checks/door.mjs` (`npm run check:door`, 29 verdicts) holds all four shut.
+Checks: **28** (27 + `check:door`); `npm run build` green. `pre-signin` tags the
+commit before the change (`466ffba`).
 
 **Next, in this order (from AUDIT + STANDARD + VISION):**
 1. Memory read path (VISION §11.8): `/api/ai` fetches the person's own memory by
@@ -540,16 +552,29 @@ breaking the line).
 voices itself (§5 check 9). One thing is deliberately left open, in §7: the lock,
 which nothing on this machine can test.
 
-### Signing in — `src/auth.ts` (242) + Settings' Security pane
+### Signing in — `src/components/SignIn.tsx` (107) + `src/auth.ts` (310) + the gate in `App.tsx`
 
-The last pane that was still pretending, and the thing the server had been waiting
-for since the AI layer landed: `api/ai.ts:158` — "every action requires a signed-in
-caller" — with no way to become one. **There is no design source for this screen**,
-and that is written into the file rather than worked around: the mockup has no
-sign-in anywhere, and its Security page invents a password, a passkey and two
-active sessions (1039). Its Account group has exactly two rows, and this added no
-third — the pane *is* the screen, so §5 check 1's numbers (22 rows ↔ 23 titles ↔
-23 panes) still hold, which was the deciding argument.
+**The door, since 2026-12-16 (`5d96be7`).** There are no guests any more. `App.tsx`
+is two components: `App` reads `useAuth()` and renders `<SignIn account={…} />`
+for every status but `signed-in`, and `Shell` is everything else — boot, the
+stores, `startSync`, every screen — so a signed-out visitor mounts none of it. A
+guest session left behind by an older build is signed out rather than believed
+(`isGuest` treats `is_anonymous === true` or a missing email as a guest; `evictGuest`
+clears it, and `accessToken` refuses it and settles as signed out). `api/ai.ts`'s
+`verifyCaller` refuses an anonymous user or one with no email with the same 401 it
+sends to no token at all. Settings → Security is the who-is-signed-in card and Sign
+out; the form moved out of the pane and onto the door.
+
+The history, because it explains the shape: this was the last pane that was still
+pretending, and the thing the server had been waiting for since the AI layer
+landed: `api/ai.ts:158` — "every action requires a signed-in caller" — with no way
+to become one. **There is no design source for this screen**, and that is written
+into the file rather than worked around: the mockup has no sign-in anywhere, and
+its Security page invents a password, a passkey and two active sessions (1039).
+Its Account group has exactly two rows, and this added no third — the pane *was*
+the screen while the form lived there, and §5 check 1's numbers (22 rows ↔ 23
+titles ↔ 23 panes) still hold: the Security pane kept its row and its title when
+the form left it.
 
 - **Supabase, because the check is already Supabase's.** The server reads
   `Authorization: Bearer <token>` and calls `supabase.auth.getUser(token)`
@@ -569,8 +594,8 @@ third — the pane *is* the screen, so §5 check 1's numbers (22 rows ↔ 23 tit
   Export skips it — which is why Delete everything now signs out explicitly.
   "Everything" has to mean everything.
 - **`unconfigured` is a state, not an error.** A build made without those two
-  variables cannot sign anyone in, so the pane says exactly that rather than showing
-  a form that can only fail.
+  variables cannot sign anyone in, so the door screen says exactly that rather than
+  showing a form that can only fail.
 - **Supabase's own sentences are passed through** — "Invalid login credentials",
   "Email not confirmed" — because they are addressed to the person typing, which is
   the opposite of why Google's error body never reaches a reply (ai.ts:4-11). One
@@ -579,11 +604,12 @@ third — the pane *is* the screen, so §5 check 1's numbers (22 rows ↔ 23 tit
   the rule and the exception were checked in a browser rather than assumed.
 
 Where it is wired: both account cards show the address Supabase holds (the
-`ACCOUNT` constant covers only the signed-out state, and a real name or address
-never goes into this public file); the two "Sign out" buttons that offered to sign
-out somebody who had never signed in now say "Sign in" and open this pane; and
-`src/voice.ts` asks for the token on every read-aloud request, which is what makes
-the cloud voice audible to a signed-in person.
+`ACCOUNT` constant covers only the moment a session exists without an email, and a
+real name or address never goes into this public file); the rail's foot and the
+phone list now carry only "Sign out", because nobody reaches Settings without a
+session (`SignIn.tsx` is what a signed-out person sees instead); and `src/voice.ts`
+asks for the token on every read-aloud request, which is what makes the cloud voice
+audible to a signed-in person.
 
 ### Settings — `src/components/settings/Settings.tsx` (844)
 
@@ -608,7 +634,7 @@ What is real versus named-out-loud-gap:
 | --- | --- |
 | Appearance, Voice, Notifications, Language, Accessibility, Personalization | genuinely write state; Voice also carries a **Play sample** that really speaks, through the voice layer (§3) |
 | Billing | "No charge today"; Model spend lives in Usage, shown never blocking |
-| Security | real as of the sign-in screen: who is signed in, the form, and Sign out |
+| Security | who is signed in and Sign out; the sign-in form is the door screen (`src/components/SignIn.tsx`), not this pane |
 | Data controls | really downloads the JSON as one file (Export my data); Restore notifies "arrives in a later stage"; Delete everything wipes and reloads |
 | **Logs** | real: the seven `LOG_AREAS` pills filter `src/log.ts`, newest first. Each row is a status dot, the sentence, then `area · time`. Empty until something happens, and the pane says so in its own words |
 | Legal | three rows, each notifying "publishes with the first release" |
@@ -680,11 +706,12 @@ Phase 4 rebuilt this file — the readings changed, the pill row survived.
 
 One default-exported handler: `OPTIONS` → CORS preflight, anything but `POST` →
 rejected, and the caller is authenticated (Supabase URL + anon key) *before*
-`GEMINI_API_KEY` / `GOOGLE_CLOUD_TTS_KEY` are read. **The UI now calls it for
-exactly one action** — `speak`, from the voice layer's read aloud (§3) — and even
-that comes back **401**, because there is no auth screen: the lock is checked
-before any key is read, so a missing screen rather than a missing key is what
-stands in the way.
+`GEMINI_API_KEY` / `GOOGLE_CLOUD_TTS_KEY` are read. **Since 2026-12-16 a guest is
+refused here too:** `verifyCaller` returns `null` for `is_anonymous === true` or a
+user with no email, and the endpoint answers its existing **401** (`Sign in
+required`) before any key is read (see §3, "Signing in"). History, kept for
+context: when the lock first landed the UI called one action, `speak`, and there
+was no sign-in screen, so every request came back 401.
 
 - **No live voice.** A `mintLiveToken` action used to sit here, minting a Gemini
   Live session token. Nothing called it and the design source never had one — its
@@ -1031,6 +1058,25 @@ the repo, under `checks/`.
     dropped, grounding dropped, the function renamed, the sentence const deleted)
     plus a comment-only change that must not raise an alarm. Run it when the frame
     shapes change, or when `api/ai.ts` learns a sixth one.
+
+11. **The door** (added 2026-12-16, with the guest removal). `npm run check:door`
+    reads the four places the no-guest rule lives — `src/auth.ts`, the gate in
+    `App.tsx`, `api/ai.ts` and Settings' Security pane — with comments stripped
+    first, and then *runs* the real `src/auth.ts`: the file is bundled with the
+    project's own esbuild against stubs for `react` and `@supabase/supabase-js`, so
+    the state machine itself is what answers and no network is touched. Twenty-nine
+    verdicts: no anonymous sign-in in the source and no guest API left in auth; the
+    server refusing an anonymous or email-less token with its 401; the gate rendering
+    only `SignIn` below `signed-in` and `Shell` behind it; Settings holding no guest
+    affordance and still signing out; and, through the real state machine —
+    `unconfigured` saying so, `checking` at the start, no session settling as signed
+    out with no token, a leftover guest session evicted, a stored real session
+    signing in and handing its token over, a guest token and an emailless user
+    refused and signed out, an auth callback with a guest settling as signed out and
+    with a real user as signed in, the three ways in (`signIn`, `createAccount` with
+    and without a confirmation to wait for, `emailLink`'s origin) each answering
+    `null` or one sentence, and sign-out ending signed out. Exit **1** if any verdict
+    fails, **0** if all hold. Run it after any change to who may open Eumae.
 
 **Never claim a UI behaviour works because it typechecks.** Build it, and open
 `dist/index.html` or `npm run preview` when the claim is visual.

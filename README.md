@@ -14,7 +14,9 @@ milestones, Projects, Notes) with create/view/edit/delete, Undo and the office
 panel. Mae can act through tools (`src/mae/`). Data lives on the device: threads
 and items in `localStorage`, uploads in IndexedDB. Not real yet: cloud sync,
 memory beyond the chat window, Studio artifacts, the marketplace, a native app.
-CI runs the build and checks on every push to `main` (`.github/workflows/ci.yml`).
+**There is no guest mode since 2026-12-16:** a signed-out visitor sees only the
+sign-in screen, and `/api/ai` refuses an anonymous token. CI runs the build and
+checks on every push to `main` (`.github/workflows/ci.yml`).
 
 ## Quick start
 
@@ -155,13 +157,16 @@ IDEAS.md                   the owner's idea queue — tracked, not committed
   The mic is live today, and read aloud is reachable from Settings → Voice → **Play
   sample** — its other door is a reply to read, and nothing replies yet. Both go
   through `/api/ai`, which answers a signed-in caller and nobody else.
-- **Signing in is real, and it is the switch for the AI.** `src/auth.ts` (Supabase)
-  plus Settings → Account → Security: email and password, create an account, or an
-  emailed link. The pane is the screen — no new rail row — and both account cards
-  show the address Supabase holds. What it turns on: read aloud sends the token
-  with every request, so a signed-in person hears Google's voice instead of the
-  browser's. Chat posts to `/api/ai` and streams the reply. A deployment needs the `VITE_SUPABASE_*` pair as its own variables,
-  or the screen says the build has no sign-in configured (`AGENTS.md` §3, §7).
+- **Signing in is the door, and there are no guests.** `src/components/SignIn.tsx`
+  is the whole of what a signed-out visitor sees — `App.tsx` mounts nothing else
+  until `useAuth()` says `signed-in`. The same three ways in that used to sit in
+  Settings → Account → Security: email and password, create an account, or an
+  emailed link. Both account cards show the address Supabase holds, and Security
+  keeps only who is signed in and Sign out. `/api/ai` answers a signed-in,
+  non-anonymous person and nobody else, so read aloud still sends the token with
+  every request, and chat posts and streams the reply. A deployment needs the
+  `VITE_SUPABASE_*` pair as its own variables, or the screen says the build has no
+  sign-in configured (`AGENTS.md` §3, §7).
 - **Honesty rule.** Where the mockup invents data — a password, active sessions, a
   spend figure, fake log rows — this codebase shows the real state and names the
   gap instead. Keep it that way.
