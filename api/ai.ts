@@ -80,6 +80,13 @@ function overLimit(id: string): boolean {
   return list.length > LIMIT;
 }
 
+/* The caller check. A Supabase token is the only credential this server takes,
+ * and since 2026-12-16 (no guests; Josmany's call) it has to belong to a real
+ * person: an anonymous user — `is_anonymous`, or any user with no email, which
+ * is the same thing in this project's sign-ins — is refused with the same 401
+ * as no token at all, before the Gemini key is touched. The browser refuses a
+ * guest session too (src/auth.ts), but this is the half that does not depend on
+ * which build the browser is running. */
 async function verifyCaller(req: VercelRequest): Promise<string | null> {
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
@@ -90,7 +97,9 @@ async function verifyCaller(req: VercelRequest): Promise<string | null> {
   const supabase = createClient(url, anonKey);
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user) return null;
-  return data.user.id;
+  const user = data.user as { id: string; email?: string | null; is_anonymous?: boolean };
+  if (user.is_anonymous === true || !user.email) return null;
+  return user.id;
 }
 
 /* The three models this server can send to, and the reason for each.
@@ -320,8 +329,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(413).json({ error: 'That request is too large.' });
   }
 
-  // The lock: every action requires a signed-in caller. Unsigned calls are
-  // rejected before the API key is ever touched.
+  // The lock: every action requires a signed-in person. Unsigned calls, and
+  // anonymous guests left over from the old build, are rejected before the API
+  // key is ever touched.
   let callerId: string | null;
   try {
     callerId = await verifyCaller(req);
