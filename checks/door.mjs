@@ -4,7 +4,7 @@
  * The rule is one sentence: only a real, signed-in person gets into Eumae.
  * Since 2026-12-16 (Josmany's call: YC is over) it is enforced in four places
  * that share no code — the state machine in src/auth.ts, the gate in
- * src/App.tsx, verifyCaller in api/ai.ts, and the absence of every guest
+ * src/App.tsx, verifyCaller in api/_caller.ts, and the absence of every guest
  * affordance in Settings — so each one is checked here, in the source it is
  * written in, and the parts that can be run are run.
  *
@@ -28,6 +28,10 @@ const appSrc = read('../src/App.tsx');
 const signInSrc = read('../src/components/SignIn.tsx');
 const settingsSrc = read('../src/components/settings/Settings.tsx');
 const apiSrc = read('../api/ai.ts');
+/* verifyCaller moved out of api/ai.ts on 2026-12-16, when /api/usage needed
+   the same door. The verdict reads it where it lives now; api/ai.ts still
+   holds the 401 it becomes. */
+const callerSrc = read('../api/_caller.ts');
 
 const failures = [];
 let ran = 0;
@@ -94,7 +98,7 @@ const sliceFn = (text, start) => {
 {
   // 5. The server: verifyCaller refuses an anonymous token and one with no
   //    email, with the same null that becomes the existing 401.
-  const fn = sliceFn(apiSrc, 'async function verifyCaller');
+  const fn = sliceFn(callerSrc, 'async function verifyCaller');
   check(
     'server-refuses-a-guest',
     fn !== null &&

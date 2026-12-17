@@ -10,6 +10,10 @@ export interface Msg extends ThreadTurn {
   body?: ApiChatBody;
   streaming?: boolean;
   note?: string;
+  /** The server's machine-readable reason for a refused reply — today only
+   *  'usage_exhausted', which the bubble draws as the out-of-usage card with
+   *  its two doors. Kept on the message so the card survives a reload. */
+  code?: string;
   sources?: { uri: string; title: string }[];
   attachments?: { label: string; icon: string; uploadId?: string; url?: string }[];
   ts: number;
@@ -204,6 +208,7 @@ function isMsg(m: unknown): m is Msg {
   if (typeof o.ts !== 'number' || !Number.isFinite(o.ts)) return false;
   if (o.streaming !== undefined && typeof o.streaming !== 'boolean') return false;
   if (o.note !== undefined && typeof o.note !== 'string') return false;
+  if (o.code !== undefined && typeof o.code !== 'string') return false;
   if (o.sources !== undefined) {
     if (!Array.isArray(o.sources)) return false;
     for (const s of o.sources) {

@@ -669,6 +669,12 @@ input[type=checkbox]{ accent-color:var(--ac); }
 .chatFoot::before{ content:""; position:absolute; left:0; right:0; top:-30px; height:30px;
   background:linear-gradient(to bottom, transparent, var(--bg)); pointer-events:none; }
 .chatFoot .cmpWrap{ max-width:720px; margin-left:auto; margin-right:auto; }
+/* The slim usage line under the composer (src/components/shell/UsageLine.tsx):
+   one muted sentence, percentage only — there are no dollars in the browser to
+   print. Warned and used-up states change the ink, nothing else. */
+.usageLine{ max-width:720px; margin:6px auto 0; text-align:center; font-size:calc(12px + var(--fsUp, 0px)); color:var(--mut); }
+.usageLine.warn{ color:var(--ac); }
+.usageLine.out{ color:var(--rd); }
 /* Down to the newest line. A circle + arrow, centered, floating just above
    the composer — small (36px, under the composer's 40px buttons) so it never
    reads as a second send. Hidden at the floor (where it would cover the reply

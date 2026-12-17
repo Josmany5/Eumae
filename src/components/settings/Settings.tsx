@@ -11,6 +11,7 @@ import { signOutUser, useAuth } from '../../auth';
 import { onSyncStatus, syncStatus } from '../../sync';
 import { ItemMenu, ConfirmDialog } from '../ItemMenu';
 import type { NotifyOpts } from '../../nav';
+import { refillLabel, refreshUsage, usageWarn, useUsage, useUsageWarn } from '../../usage';
 
 // Who the cards show before there is an address to show. The placeholder is
 // deliberate: this file is public and the app is deployed, so a real name or
@@ -219,6 +220,11 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
      account cards and the Security pane — which is why that state lives in its
      own module instead of here. */
   const account = useAuth();
+  /* The month's AI usage (src/usage.ts): the server's percentage and the refill
+     date, and the person's own warning line — saved on this device only, which
+     the row below says in words rather than implying otherwise. */
+  const usage = useUsage();
+  const warnAt = useUsageWarn();
   const sync = useSyncExternalStore(onSyncStatus, syncStatus, syncStatus);
   const syncText =
     sync.status === 'syncing'
@@ -238,6 +244,14 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
     if (known(viewProp)) return;
     setView(isDesktop ? 'personalization' : 'main');
   }, [open, isDesktop]);
+
+  /* Opening the Usage pane reads the meter fresh: the snapshot in memory can be
+     minutes old (another tab, another device), and a stale percentage is the
+     one thing this pane must not show. A failed read leaves the last known
+     value, or the "can't be read right now" card when there is none. */
+  useEffect(() => {
+    if (open && view === 'usage') void refreshUsage();
+  }, [open, view]);
 
   useEffect(() => {
     if (!open) return;
@@ -341,7 +355,7 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
     {
       group: 'Data',
       items: [
-        { key: 'usage', icon: 'zap', title: 'Usage', value: '$0.00' },
+        { key: 'usage', icon: 'zap', title: 'Usage', value: usage ? `${usage.usedPct}%` : '' },
         { key: 'logs', icon: 'clk', title: 'Logs' },
         { key: 'datacontrols', icon: 'db', title: 'Data controls' },
         { key: 'storage', icon: 'fol', title: 'Storage' },
@@ -671,14 +685,74 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
         )}
 
         {view === 'usage' && (
-          <div className="card">
-            <div className="row"><div className="g"><b>This month</b><div className="xs m">Cheap prompts, full receipts.</div></div><b>$0.00</b></div>
-            <div className="bar"><i style={{ width: '0%' }} /></div>
-            <div className="xs m">$20.00 typical — transparency only, never blocking.</div>
-            <div className="btns">
-              <button className="gho soon" onClick={() => notify('Receipts arrive in a later stage')}>Export receipts</button>
+          <>
+            {/* The month's AI usage, as a percentage and nothing else (his rule,
+                2026-12-16: the app never shows money). The dollar figure exists
+                in one place on the server, api/_usage.ts, and the table behind
+                it cannot be read with the public key — so there is no amount
+                for this pane, or a console, to show. When the month is used up
+                the two doors below appear; both are "coming soon" notes while
+                everything is free. */}
+            {usage ? (
+              <div className="card">
+                <div className="row">
+                  <div className="g">
+                    <b>This month</b>
+                    <div className="xs m">
+                      {usage.usedPct >= 100
+                        ? 'You’ve used all of this month’s AI usage.'
+                        : 'Your AI usage this month.'}
+                    </div>
+                  </div>
+                  <b>{usage.usedPct}%</b>
+                </div>
+                <div className="bar"><i style={{ width: `${usage.usedPct}%` }} /></div>
+                <div className="xs m">Refills {refillLabel(usage.refillsAt)}</div>
+                <div className="btns">
+                  <button
+                    className="pri"
+                    onClick={() => notify('More usage can be added at launch. Everything is free while we build.')}
+                  >
+                    Add more usage
+                  </button>
+                  <button
+                    className="gho"
+                    onClick={() => notify('Upgrading comes at launch. Everything is free while we build.')}
+                  >
+                    Upgrade membership
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="card">
+                <div className="xs m">Usage can’t be read right now. Check the connection and try again.</div>
+              </div>
+            )}
+
+            <h3 className="sec">Personal warning</h3>
+            <div className="card cardPad">
+              <div className="row">
+                <div className="g">
+                  <b>Warn me near the limit</b>
+                  <div className="xs m">Saved on this device only, for now.</div>
+                </div>
+                <select
+                  className="selIn"
+                  value={String(warnAt)}
+                  aria-label="Warn me near the limit"
+                  onChange={(e) => {
+                    usageWarn.write(Number(e.target.value));
+                    notify(Number(e.target.value) > 0 ? `You’ll be warned at ${e.target.value}%.` : 'Warning off.');
+                  }}
+                >
+                  <option value="0">Off</option>
+                  <option value="50">50%</option>
+                  <option value="75">75%</option>
+                  <option value="90">90%</option>
+                </select>
+              </div>
             </div>
-          </div>
+          </>
         )}
 
         {/* The mockup settles this one: both its rows call goPage('sDat') — the
@@ -814,10 +888,13 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
           <div className="card">
             <div className="row">
               <div className="g"><b>Eumae Free</b><div className="xs m">Everything on while we build.</div></div>
-              <b>$0</b>
+              <b>Free</b>
             </div>
             <div className="bar"><i style={{ width: '0%' }} /></div>
-            <div className="xs m">No charge today. Model spend lives in Usage — shown, never blocking.</div>
+            <div className="xs m">
+              No charge today. Each month comes with a free AI allowance; Usage shows how much of it is left, and
+              when the month’s is used up answers pause until it refills.
+            </div>
             <div className="btns">
               <button className="pri soon" onClick={() => notify('Upgrading comes at launch. Everything is free while we build.')}>Upgrade at launch</button>
             </div>

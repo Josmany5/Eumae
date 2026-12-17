@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createClient } from '@supabase/supabase-js';
+import { verifyCaller } from './_caller.js';
 import { composePrompt } from './_prompts.js';
+import { FREE_ALLOWANCE_USD, monthSpend, nextMonthStart, recordUsage } from './_usage.js';
 
 /* Google's Chirp 3: HD locales (cloud.google.com/text-to-speech/docs/chirp3-hd,
    read 2026-10-20). The client's list is src/voiceLang.ts. */
@@ -43,63 +44,37 @@ function sanitizeAttachments(attachments: unknown): { inlineData: { mimeType: st
   return parts;
 }
 
-/* Per-account usage cap. Each server instance counts requests per signed-in
-   account over a rolling window. Generous on purpose: normal use never meets
-   it. A shared, database-backed count comes with the database (STANDARD.md 3.2).
+/* The request meter used to live here: an in-memory count of 120 requests per
+   ten minutes per account, per server instance (STANDARD.md 3.2). It is gone
+   as of 2026-12-16. What replaces it is the real thing it was standing in for:
+   every successful call writes a row to public.ai_usage with what Google
+   charged for it (api/_usage.ts, supabase/002_usage.sql), and an account whose
+   month has spent the $2 allowance is answered 429 `usage_exhausted` until the
+   first of the next month. One count, shared by every instance, because it is
+   a sum in the database and not a map in one process.
 
-   The map used to be emptied wholesale once it passed 5000 callers — so at that
-   size the limiter wiped itself and handed everybody a fresh allowance, which is
-   the one moment it mattered most. Now stale callers are dropped first, and only
-   if the map is still full do the oldest quiet ones go. */
-const LIMIT = 120;
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_CALLERS = 5000;
-const hits = new Map<string, number[]>();
+   verifyCaller lives in api/_caller.ts since the same day — /api/usage needs
+   the same door and two copies of "who is this?" is two places to forget the
+   no-guests rule in. */
 
-function prune(now: number): void {
-  for (const [key, times] of hits) {
-    const live = times.filter((t) => now - t < WINDOW_MS);
-    if (!live.length) hits.delete(key);
-    else if (live.length !== times.length) hits.set(key, live);
-    if (hits.size <= MAX_CALLERS) return;
-  }
-  /* Still full of callers who are all inside their window: give up the oldest
-     counters, not every counter. */
-  for (const key of hits.keys()) {
-    if (hits.size <= MAX_CALLERS) break;
-    hits.delete(key);
-  }
-}
+/* The voice `speak` sends to, and the key its price sits under in
+   api/_usage.ts. Google bills Chirp 3: HD per character of input text. */
+const SPEAK_MODEL = 'chirp3-hd';
 
-function overLimit(id: string): boolean {
-  const now = Date.now();
-  const list = (hits.get(id) ?? []).filter((t) => now - t < WINDOW_MS);
-  list.push(now);
-  hits.set(id, list);
-  if (hits.size > MAX_CALLERS) prune(now);
-  return list.length > LIMIT;
-}
+/* When the month's allowance comes back, in the three letters a person reads:
+   "Jan 1". Always UTC, because that is when the month really turns over here
+   (api/_usage.ts monthStart). */
+const REFILL_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-/* The caller check. A Supabase token is the only credential this server takes,
- * and since 2026-12-16 (no guests; Josmany's call) it has to belong to a real
- * person: an anonymous user — `is_anonymous`, or any user with no email, which
- * is the same thing in this project's sign-ins — is refused with the same 401
- * as no token at all, before the Gemini key is touched. The browser refuses a
- * guest session too (src/auth.ts), but this is the half that does not depend on
- * which build the browser is running. */
-async function verifyCaller(req: VercelRequest): Promise<string | null> {
-  const url = process.env.SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY;
-  if (!url || !anonKey) throw new Error('Supabase is not configured');
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  if (!token) return null;
-  const supabase = createClient(url, anonKey);
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user) return null;
-  const user = data.user as { id: string; email?: string | null; is_anonymous?: boolean };
-  if (user.is_anonymous === true || !user.email) return null;
-  return user.id;
+/* Whether Google grounded this answer in a web search — the thing Google bills
+   as a "search request". A reply that never searched costs no search fee; one
+   with grounding chunks or queries cost one request (a grounded request is one
+   unit however many queries ran inside it). */
+function searchRequests(grounding: unknown): number {
+  const g = grounding as { webSearchQueries?: unknown; groundingChunks?: unknown } | null | undefined;
+  if (!g || typeof g !== 'object') return 0;
+  const used = (v: unknown) => Array.isArray(v) && v.length > 0;
+  return used(g.webSearchQueries) || used(g.groundingChunks) ? 1 : 0;
 }
 
 /* The three models this server can send to, and the reason for each.
@@ -342,9 +317,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Sign in required' });
   }
 
-  // The meter: no one account can flood the AI (Oct 26).
-  if (overLimit(callerId)) {
-    return res.status(429).json({ error: 'Too many requests. Wait a few minutes and try again.' });
+  /* The allowance: $2 of real AI spend a month per signed-in person
+     (2026-12-16). Read from the usage table before any provider key is used.
+     The read failing is not "no usage" — it is an answer we cannot give
+     honestly, so the request stops with 503 rather than run unmetered. */
+  let spentUsd: number;
+  try {
+    spentUsd = await monthSpend(callerId);
+  } catch (e) {
+    console.error('Usage check failed:', e instanceof Error ? e.message : e);
+    return res.status(503).json({ error: 'Usage can’t be checked right now. Try again in a moment.' });
+  }
+  if (spentUsd >= FREE_ALLOWANCE_USD) {
+    const refill = nextMonthStart(new Date());
+    return res.status(429).json({
+      error: `You’ve used all of this month’s AI usage. It refills ${REFILL_DAY.format(refill)}.`,
+      code: 'usage_exhausted',
+      refillsAt: refill.toISOString(),
+    });
   }
 
   const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -418,7 +408,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const result = (await response.json()) as {
         candidates?: { content?: { parts?: { text?: string; functionCall?: { name: string; args: unknown } }[] }; groundingMetadata?: unknown }[];
-        usageMetadata?: { cachedContentTokenCount?: number; promptTokenCount?: number };
+        usageMetadata?: { cachedContentTokenCount?: number; promptTokenCount?: number; candidatesTokenCount?: number };
       };
       const parts = (result.candidates?.[0]?.content?.parts) || [];
       const aiResponse = parts.map((p) => p?.text || '').join('');
@@ -428,12 +418,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const usage = result.usageMetadata || {};
       const grounding = result.candidates?.[0]?.groundingMetadata || null;
+      /* The bill, one row: Google's own token counts and whether it searched. */
+      await recordUsage(callerId, {
+        action: 'chat',
+        model: modelId,
+        inputTokens: usage.promptTokenCount || 0,
+        outputTokens: usage.candidatesTokenCount || 0,
+        cachedTokens: usage.cachedContentTokenCount || 0,
+        searches: searchRequests(grounding),
+      });
       return res.status(200).json({
         response: aiResponse,
         functionCalls,
         usage: {
           cachedTokens: usage.cachedContentTokenCount || 0,
           inputTokens: usage.promptTokenCount || 0,
+          outputTokens: usage.candidatesTokenCount || 0,
         },
         grounding: cleanGrounding(grounding),
       });
@@ -509,6 +509,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         res.write(`data: ${JSON.stringify({ text })}\n\n`);
       };
       let streamGrounding: unknown = null;
+      /* The last chunk Gemini sends carries the whole stream's token totals.
+         This used to be ignored entirely, which is why a streamed reply had no
+         receipt at all (2026-12-16): the bill is written from these numbers. */
+      let streamUsage: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number } | null = null;
       /* Each functionCall part Gemini streams is one whole call. They used to be
          merged when two in a row shared a name — which turned "create_tasks" twice
          into one call with the second list written over the first. Now every
@@ -529,6 +533,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let chunk: {
           error?: { message?: string; status?: string };
           candidates?: { content?: { parts?: { text?: string; thoughtSignature?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }[] }; groundingMetadata?: unknown }[];
+          usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number };
         };
         try {
           chunk = JSON.parse(payload);
@@ -545,6 +550,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           streamError = UPSTREAM_ERROR;
           return;
         }
+        if (chunk.usageMetadata) streamUsage = chunk.usageMetadata;
         const c = chunk?.candidates?.[0];
         const parts = c?.content?.parts || [];
         if (c?.groundingMetadata) streamGrounding = c.groundingMetadata;
@@ -608,6 +614,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
          silent success either. */
       if (!emittedAnything && !streamError) streamError = EMPTY_REPLY;
       if (streamError) res.write(`data: ${JSON.stringify({ error: { message: streamError } })}\n\n`);
+      /* The bill, one row: Google's own totals from the last chunk, and whether
+         it grounded the answer. Written for a stream that finished, and also for
+         one that broke *after* Google sent totals — that answer was produced and
+         billed, whatever the relay managed to pass on. A stream that broke with
+         no totals at all (refused, or cut off early) writes nothing, and a
+         finished stream with no totals is recorded as zero tokens and said out
+         loud in the log, so the gap is findable. */
+      if (!streamError || streamUsage) {
+        if (!streamUsage) console.error('chatStream: Google sent no usage totals; recorded as zero tokens');
+        const totals: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number } =
+          streamUsage || {};
+        await recordUsage(callerId, {
+          action: 'chatStream',
+          model: modelId,
+          inputTokens: totals.promptTokenCount || 0,
+          outputTokens: totals.candidatesTokenCount || 0,
+          cachedTokens: totals.cachedContentTokenCount || 0,
+          searches: searchRequests(streamGrounding),
+        });
+      }
       if (streamGrounding) {
         /* Resolve redirect URIs to real page URLs before relaying, so chips
            open and show the page — never the redirect host. One HEAD per
@@ -716,6 +742,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (ttsResponse.ok) {
           const result = (await ttsResponse.json()) as { audioContent?: string };
           if (result.audioContent) {
+            /* The bill: Chirp 3: HD prices the text sent, character for
+               character — the cleaned text is exactly what went to Google. */
+            await recordUsage(callerId, {
+              action: 'speak',
+              model: SPEAK_MODEL,
+              audioChars: cleanedText.length,
+            });
             return res.status(200).json({
               audio: result.audioContent,
               mimeType: 'audio/mpeg',
@@ -792,6 +825,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const imgResult = (await imgRes.json()) as {
         candidates?: { content?: { parts?: { text?: string; inlineData?: { mimeType?: string; data?: string } }[] } }[];
+        usageMetadata?: {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+          candidatesTokensDetails?: { modality?: string; tokenCount?: number }[];
+        };
       };
       const imgParts = imgResult.candidates?.[0]?.content?.parts || [];
       const imgPart = imgParts.find(
@@ -805,6 +843,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             : 'The image model returned no image.',
         });
       }
+      /* The bill: the image model prices image output tokens apart from text
+         ones ($30 vs $1.50 per 1M, api/_usage.ts), and Google says which is
+         which in candidatesTokensDetails. Without that breakdown every output
+         token is priced at the image rate — the careful side of an unknown. */
+      const imgUsage = imgResult.usageMetadata || {};
+      const outputTokens = imgUsage.candidatesTokenCount || 0;
+      const details = Array.isArray(imgUsage.candidatesTokensDetails) ? imgUsage.candidatesTokensDetails : [];
+      let imageTokens = 0;
+      if (details.length) {
+        for (const d of details) {
+          if (d && typeof d.modality === 'string' && d.modality.toUpperCase() === 'IMAGE') {
+            imageTokens += typeof d.tokenCount === 'number' && d.tokenCount > 0 ? d.tokenCount : 0;
+          }
+        }
+      } else {
+        imageTokens = outputTokens;
+      }
+      await recordUsage(callerId, {
+        action: 'generateImage',
+        model: 'gemini-3.1-flash-lite-image',
+        inputTokens: imgUsage.promptTokenCount || 0,
+        outputTokens,
+        imageTokens,
+        images: 1,
+      });
       return res.status(200).json({
         image: {
           mimeType: imgPart.inlineData.mimeType || 'image/png',

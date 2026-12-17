@@ -40,10 +40,10 @@ whether the model IDs in `api/ai.ts` are still ones it serves, exits 2 without a
 `GEMINI_API_KEY` and 1 if an ID cannot answer; the selftest above covers its logic
 with neither key nor network.
 
-No environment variables are needed to run the UI. `api/ai.ts` reads four — and
+No environment variables are needed to run the UI. `api/ai.ts` reads five — and
 `vite dev` does **not** serve that file, so the AI path currently runs only under
 `vercel dev` or on Vercel. The browser reads two more of its own, for signing in.
-`.env.example` names all six; copy it to `.env.local` (git-ignored) or let
+`.env.example` names all seven; copy it to `.env.local` (git-ignored) or let
 `vercel env pull .env.local` write it.
 
 | Variable | Used for |
@@ -52,6 +52,7 @@ No environment variables are needed to run the UI. `api/ai.ts` reads four — an
 | `GOOGLE_CLOUD_TTS_KEY` | voice |
 | `SUPABASE_URL` | session / account lookup |
 | `SUPABASE_ANON_KEY` | the same, as the client key |
+| `SUPABASE_SERVICE_ROLE_KEY` | the usage meter's table (`public.ai_usage`) — server only, never in the browser |
 | `VITE_SUPABASE_URL` | the same project again, for the sign-in screen |
 | `VITE_SUPABASE_ANON_KEY` | the same, as the browser key |
 
@@ -64,7 +65,13 @@ than failing obscurely, and nothing secret may ever carry that prefix.
 ## Layout
 
 ```
-api/ai.ts                  the only server code (a Vercel function)
+api/ai.ts                  the AI endpoint (a Vercel function): chat, chatStream,
+                           speak, generateImage — and the $2/month allowance gate
+api/_caller.ts             verifyCaller — who is this? (signed-in people only)
+api/_usage.ts              the price book + cost math + public.ai_usage writes
+api/usage.ts               GET /api/usage — { usedPct, refillsAt }, nothing else
+supabase/001_core.sql      core tables; 002_usage.sql = the usage meter table
+src/usage.ts               the meter in the browser (percentage + refill date)
 index.html                 shell HTML + the pre-paint theme boot script
 src/main.tsx               mounts App
 src/App.tsx                the shell: tab, page stack, panel, drawers
@@ -93,6 +100,7 @@ src/styles/tokens.css      design tokens + every component's styles
 checks/*.mjs               ~25 checks; CI runs most of them (models.mjs needs a key)
 checks/models.mjs          are the model IDs still served? (asks Google; needs a key)
 checks/models.selftest.mjs nine cases over that check, no key
+checks/usage.mjs           does every AI call write its bill, and is the price math right?
 checks/voice.mjs           do the voice's two pure functions still behave? no key
 checks/voice.selftest.mjs  eleven cases over that check, ten deliberate breaks
 AGENTS.md                  the handoff — read it first: state, decisions, next steps

@@ -134,6 +134,14 @@ export interface Reply {
   text: string;
   /** One sentence for the person when `ok` is false, else null. */
   error: string | null;
+  /** Machine-readable reason, when the server sent one. Today the only code is
+   *  `'usage_exhausted'`: the month's AI allowance is used up, and the screen
+   *  draws a friendly card (with the add-usage / upgrade doors) instead of a
+   *  red note. It is carried by the streaming path too, straight from the
+   *  server's 429 (api/ai.ts). */
+  code?: string;
+  /** When the usage refills, ISO — sent beside `usage_exhausted`. */
+  refillsAt?: string;
   /** A tool the model asked for before finishing, if it asked for one. */
   call: { name: string; args: Record<string, unknown> } | null;
   /** Every tool call in the reply, in order, each with its thought signature. */
@@ -148,19 +156,32 @@ export interface Reply {
  *  account on this device is not signed in any more, and the door back is the
  *  sign-in form. Everything else is the server's own sentence, passed through as
  *  written. */
-async function refusal(response: Response): Promise<string> {
+interface Refusal {
+  error: string;
+  code?: string;
+  refillsAt?: string;
+}
+
+async function refusal(response: Response): Promise<Refusal> {
   let said = '';
+  let code: string | undefined;
+  let refillsAt: string | undefined;
   try {
     const body: unknown = await response.json();
-    const error = (body as { error?: unknown } | null)?.error;
-    if (typeof error === 'string') said = error;
+    const o = body as { error?: unknown; code?: unknown; refillsAt?: unknown } | null;
+    if (typeof o?.error === 'string') said = o.error;
+    if (typeof o?.code === 'string') code = o.code;
+    if (typeof o?.refillsAt === 'string') refillsAt = o.refillsAt;
   } catch {
     /* Not JSON — a proxy's error page, or no body at all. */
   }
-  if (response.status === 401) return SIGNED_OUT;
-  if (said) return said;
-  if (response.status === 404) return NO_SERVER;
-  return UNKNOWN_FAILURE;
+  if (response.status === 401) return { error: SIGNED_OUT };
+  /* The code and refill moment ride along only when the server sent them: a
+     429 `usage_exhausted` is a different screen than a failed reply, and the
+     reader (src/screens/ChatScreen.tsx) branches on the code. */
+  if (said) return { error: said, ...(code ? { code } : {}), ...(refillsAt ? { refillsAt } : {}) };
+  if (response.status === 404) return { error: NO_SERVER };
+  return { error: UNKNOWN_FAILURE };
 }
 
 /** Post one turn, and call `onText` with the reply so far as each piece lands.
@@ -237,7 +258,7 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
   }
 
   if (!response.ok || !response.body) {
-    return { ok: false, text: '', error: await refusal(response), call: null, sources: [] };
+    return { ok: false, text: '', ...(await refusal(response)), call: null, sources: [] };
   }
 
   const reader = response.body.getReader();

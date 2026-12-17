@@ -42,6 +42,40 @@ out. `checks/door.mjs` (`npm run check:door`, 29 verdicts) holds all four shut.
 Checks: **28** (27 + `check:door`); `npm run build` green. `pre-signin` tags the
 commit before the change (`466ffba`).
 
+**Changed since then — the usage meter (2026-12-16, tag `pre-meter`).** The
+in-memory 120-requests/10-minutes limiter is gone from `api/ai.ts`
+(STANDARD.md 3.2 is closed): every AI call that succeeds now writes one row to
+`public.ai_usage` — who, when, action, model, tokens / image tokens / chars /
+ground searches, and `cost_usd` — priced in **one** place, `api/_usage.ts`, from
+Google's list prices read 2026-12-16 (per 1M tokens; Chirp 3: HD $30 per 1M
+characters; a grounded search is $14/1,000 after 5,000 free a month on 3.x, or
+$35/1,000 after 1,500 free a day on 2.5 — the free pool is counted across the
+whole account so users are never charged for a free search; Best doubles on
+2027-01-01 and the table is dated so a call's own day picks its row). Each
+signed-in person gets **$2/month** of real spend: `api/ai.ts` reads the month's
+sum before any key is used, answers **503** when the sum can't be read (never
+runs unmetered) and **429 `{ code: 'usage_exhausted', refillsAt }`** once spent
+≥ $2. `verifyCaller` moved to `api/_caller.ts` (shared with the new
+`GET /api/usage`, which answers only `{ usedPct, refillsAt }`).
+**No dollars reach the browser, and can't be pulled from Supabase either:**
+`supabase/002_usage.sql` turns RLS on with *no policies* and revokes
+public/anon/authenticated; only `SUPABASE_SERVICE_ROLE_KEY` (new, server-only
+Vercel env var) reads or writes the table. The app shows a percentage: Settings →
+Usage (bar, refill date, Add more usage / Upgrade membership — both "coming
+soon" toasts for now, a personal warning line saved **on the device only**) and
+a slim line under the composer (`src/components/shell/UsageLine.tsx`:
+"42% used · Refills Jan 1"); running out shows a friendly card in the chat with
+the same two doors, and logs a plain row (not a red one). `checks/usage.mjs`
+(`check:usage`, 49 verdicts, part of `check:all`/CI) runs the real cost math via
+esbuild with Supabase stubbed, fails if any `action === '…'` branch skips
+`recordUsage` (detector self-tested on a broken sample), if any model lacks a
+price, wrong arithmetic, or if the no-dollars / locked-table rules are broken.
+**Two owner clicks needed before this works live:** run `supabase/002_usage.sql`
+in the Supabase SQL editor, and add `SUPABASE_SERVICE_ROLE_KEY` (Project
+Settings → API → service_role secret) to the Vercel env. Until both are done,
+AI calls answer 503 "Usage can't be checked right now". Could not be tested from
+this machine: real Supabase sign-in + real Google calls (no keys locally).
+
 **Next, in this order (from AUDIT + STANDARD + VISION):**
 1. Memory read path (VISION §11.8): `/api/ai` fetches the person's own memory by
    token and appends a fenced ≤2k block; add `remember` / `forget` tools with
@@ -707,9 +741,16 @@ Phase 4 rebuilt this file — the readings changed, the pill row survived.
 One default-exported handler: `OPTIONS` → CORS preflight, anything but `POST` →
 rejected, and the caller is authenticated (Supabase URL + anon key) *before*
 `GEMINI_API_KEY` / `GOOGLE_CLOUD_TTS_KEY` are read. **Since 2026-12-16 a guest is
-refused here too:** `verifyCaller` returns `null` for `is_anonymous === true` or a
+refused here too:** `verifyCaller` (now in `api/_caller.ts` since /api/usage
+needs the same door) returns `null` for `is_anonymous === true` or a
 user with no email, and the endpoint answers its existing **401** (`Sign in
-required`) before any key is read (see §3, "Signing in"). History, kept for
+required`) before any key is read (see §3, "Signing in"). **The same day the
+meter replaced the in-memory limiter:** after the door, `monthSpend` (service
+key, `ai_usage_month_cost`) is read — a failed read is a 503, spent ≥ $2 is a
+429 `usage_exhausted` with a refill date — and each action records one row
+after it succeeds (`recordUsage`, `api/_usage.ts`); `chatStream` now keeps the
+last chunk's `usageMetadata`, and `generateImage` reads its
+`candidatesTokensDetails` for image vs text tokens. History, kept for
 context: when the lock first landed the UI called one action, `speak`, and there
 was no sign-in screen, so every request came back 401.
 
@@ -1077,6 +1118,26 @@ the repo, under `checks/`.
     and without a confirmation to wait for, `emailLink`'s origin) each answering
     `null` or one sentence, and sign-out ending signed out. Exit **1** if any verdict
     fails, **0** if all hold. Run it after any change to who may open Eumae.
+
+12. **The usage meter** (added 2026-12-16, with `supabase/002_usage.sql`). `npm
+    run check:usage` — 49 verdicts, no key, no network. Source side: the in-memory
+    limiter is gone from `api/ai.ts`, the allowance gate reads `monthSpend` and
+    answers 503 on a failed read, **every** `action === '…'` branch calls
+    `recordUsage` (and the detector that says so is itself run on a broken sample
+    that must be reported), the table is locked (RLS on, no `create policy`,
+    anon/authenticated revoked, service key granted), the usage module never
+    mentions the anon key, the endpoint answers `meter(callerId)` with no dollar
+    word in its code, the Usage pane is a percentage plus the two doors and says
+    the warning is device-only, and the rail shows `%`. Run side: `api/_usage.ts`
+    is bundled with esbuild (Supabase stubbed) and executed — every model the
+    server can send to has a price, and the arithmetic is checked line by line:
+    per-1M input/output, a cached token charged once at the cached rate, Best at
+    $0.75→$1.50 / $3.75→$7.50 / $0.075→$0.15 across 2026-12-31↔2027-01-01, image
+    tokens at $30 vs text at $1.50 per 1M, speech at $30 per 1M characters, search
+    free inside the pool then $14/1,000 (3.x) and $35/1,000 (2.5), an unpriced
+    model throwing rather than costing $0, `meterView` returning exactly
+    `usedPct` + `refillsAt` and clamping at 100, and the UTC month / day pool
+    boundaries. Run it after touching prices, models, or the meter.
 
 **Never claim a UI behaviour works because it typechecks.** Build it, and open
 `dist/index.html` or `npm run preview` when the claim is visual.

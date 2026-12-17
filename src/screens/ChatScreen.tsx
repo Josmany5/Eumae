@@ -20,6 +20,7 @@ import { setFocus } from '../focus';
 import { extractHtml, hideHtmlWhileStreaming, addFromReply, sandboxContext, openSbx, wantsAThing, thingHint, saidNoHint } from '../sandbox';
 import { SbxRow } from '../components/SandboxView';
 import { useMedia } from '../useMedia';
+import { refreshUsage, usageMeter, usageWarn } from '../usage';
 
 /** History as Eumae should read it: each reply that carried a plan says what
  *  became of it, so she never guesses whether something was made. */
@@ -589,6 +590,21 @@ export default function ChatScreen() {
       if (byVoice) feedVoiceReply(voiceId, full);
     }, openMsg?.plan).then((reply) => {
       streamDone();
+      /* The meter moved by one reply: read it again, and say so once when the
+         reply crossed the person's own warning line (src/usage.ts). Both sides
+         of the comparison come from the meter, so the toast fires on the one
+         reply that crosses, not on every reply after it. */
+      const wasPct = usageMeter()?.usedPct ?? 0;
+      void refreshUsage().then((next) => {
+        const warnAt = usageWarn.read();
+        if (next && warnAt > 0 && wasPct < warnAt && next.usedPct >= warnAt) {
+          notify(
+            next.usedPct >= 100
+              ? 'You’ve used all of this month’s AI usage.'
+              : `You’ve used ${next.usedPct}% of this month’s AI usage.`,
+          );
+        }
+      });
       /* You left for another chat while this was answering: the words are kept
          in the chat they belong to, and nothing else happens (no voice, no
          Sandbox, no office). */
@@ -596,7 +612,9 @@ export default function ChatScreen() {
         if (sentIn) {
           saveNow(
             messagesFor(sentIn).map((x) =>
-              x.id === replyId ? { ...x, streaming: false, text: reply.text, note: reply.error ?? undefined } : x,
+              x.id === replyId
+                ? { ...x, streaming: false, text: reply.text, note: reply.error ?? undefined, code: reply.code }
+                : x,
             ),
           );
         }
@@ -631,6 +649,7 @@ export default function ChatScreen() {
                 streaming: false,
                 text: reply.text,
                 note: reply.error ?? undefined,
+                code: reply.code,
                 sources: reply.sources,
                 ...(plan ? { plan } : {}),
                 ...(reply.steps.length ? { steps: reply.steps } : {}),
@@ -651,7 +670,13 @@ export default function ChatScreen() {
          (`LogStatus`, log.ts:18), so Logs shows a failed ask without having to
          read the sentence. */
       if (!reply.ok) {
-        logEv({ area: 'Chat', text: `No reply: ${reply.error}`, status: 'bad' });
+        /* Running out of usage is not a failure — it is the month's allowance
+           doing its job — so it gets a plain row, not a red one. */
+        logEv({
+          area: 'Chat',
+          text: `No reply: ${reply.error}`,
+          status: reply.code === 'usage_exhausted' ? 'warn' : 'bad',
+        });
       }
       if (reply.open) setFocus({ k: reply.open.k, id: reply.open.id });
       /* Search grounded this reply — an action worth a row. The query is the
@@ -875,6 +900,31 @@ export default function ChatScreen() {
                             m.text
                           )}
                           {m.note ? <div className="bubbleNote">{m.note}</div> : null}
+                          {/* Out of usage is not an error: the person used the
+                              whole month's allowance, so the reply says when it
+                              comes back and offers the two doors — the same two
+                              Settings shows (Add more usage / Upgrade), both a
+                              "coming soon" note while everything is free. */}
+                          {m.code === 'usage_exhausted' ? (
+                            <div className="btns">
+                              <button
+                                className="pri"
+                                onClick={() =>
+                                  notify('More usage can be added at launch. Everything is free while we build.')
+                                }
+                              >
+                                Add more usage
+                              </button>
+                              <button
+                                className="gho"
+                                onClick={() =>
+                                  notify('Upgrading comes at launch. Everything is free while we build.')
+                                }
+                              >
+                                Upgrade membership
+                              </button>
+                            </div>
+                          ) : null}
                           {m.sources && m.sources.length > 0 ? (
                             <SourcesPill sources={m.sources} />
                           ) : null}

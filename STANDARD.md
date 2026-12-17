@@ -156,6 +156,7 @@ stranger who finds the URL can still make an account and spend your key — with
 Eumae's own instructions now, but on your bill.
 
 ### 3.2 The spending limit is a decoy
+- [x] **Fixed 2026-12-16** — the count is a sum in `public.ai_usage`, shared by every instance
 - [ ] **Half fixed, 2026-10-29** — it no longer wipes itself; it is still per-instance
 
 **What it is.** The limiter keeps its counts in each server instance's memory. On
@@ -173,6 +174,20 @@ first now, and only after that the oldest quiet ones. That closes the *self-wipe
 It does not close the real gap: each server instance still counts alone, so the
 honest ceiling is still 120 requests times however many instances exist. A count
 that everyone shares needs a table, and tables are Stage 2 (4.3). Still open.
+
+**What changed, 2026-12-16 (tag `pre-meter`).** Both halves are closed, and the
+limiter itself is deleted rather than fixed: the in-memory map is gone from
+`api/ai.ts`. Instead every call that succeeds writes one row to
+`public.ai_usage` with its real cost (`api/_usage.ts`), and before any provider
+key is touched the month's sum is read — from the database, with the service
+role key, so every server instance sees the same number. An account at or over
+its **$2 monthly allowance** is answered `429 { code: 'usage_exhausted',
+refillsAt }` until the first of the next month; a read that fails is a 503,
+never an unmetered run. Emptying the counter is deleting rows in the table.
+The count is per person rather than per ten minutes, which is what the
+allowance was always asking for. `checks/usage.mjs` proves every action branch
+writes its row and that the price arithmetic is right.
+<sub>`api/ai.ts:320-340`, `api/_usage.ts`, `supabase/002_usage.sql`</sub>
 
 ### 3.3 After 8pm the dashboard forgets today
 - [x] **Fixed 2026-10-29**
