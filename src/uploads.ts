@@ -185,6 +185,34 @@ async function dropBytes(id: string): Promise<void> {
   db.close();
 }
 
+/** Delete the whole upload database — every file's bytes. What sign-out and
+ *  Delete everything use (src/wipe.ts). Rejects when the browser could not
+ *  remove it, so the caller stops instead of calling the device clean when
+ *  the photos are still on it. */
+export function clearUploads(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      resolve();
+      return;
+    }
+    const req = indexedDB.deleteDatabase(DB_NAME);
+    let blocked: ReturnType<typeof setTimeout> | null = null;
+    req.onsuccess = () => {
+      if (blocked) clearTimeout(blocked);
+      resolve();
+    };
+    req.onerror = () => {
+      if (blocked) clearTimeout(blocked);
+      reject(req.error ?? new Error('Could not clear uploads.'));
+    };
+    /* Another tab still holding the database open keeps the delete waiting;
+       give it a moment to close, then say it did not happen. */
+    req.onblocked = () => {
+      blocked = setTimeout(() => reject(new Error('Could not clear uploads.')), 1500);
+    };
+  });
+}
+
 /** Drop an upload from the index and the database. */
 export async function deleteUpload(id: string): Promise<void> {
   writeIndex(readIndex().filter((u) => u.id !== id));

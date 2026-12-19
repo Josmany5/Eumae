@@ -7,7 +7,8 @@ import { useMedia } from '../../useMedia';
 import { speak, voiceLangChanged } from '../../voice';
 import { DEFAULT_SPEED, DEFAULT_VOICE, SPEEDS, VOICES, voiceById } from '../../voices';
 import { DEFAULT_VOICE_LANG, VOICE_LANGS, voiceLangByCode } from '../../voiceLang';
-import { signOutUser, useAuth } from '../../auth';
+import { useAuth } from '../../auth';
+import { eraseDevice, lossBody, signOutUser } from '../../signout';
 import { onSyncStatus, syncStatus } from '../../sync';
 import { ItemMenu, ConfirmDialog } from '../ItemMenu';
 import type { NotifyOpts } from '../../nav';
@@ -207,6 +208,13 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
   const [draft, setDraft] = useState('');
   const [report, setReport] = useState('');
   const [askWipe, setAskWipe] = useState(false);
+  /* The sign-out box: null while there is nothing to ask — the save went
+     through and nothing is at stake. `unsaved` is a save that could not
+     finish; `photos` is a finished save with uploads still on the device. */
+  const [signOutAsk, setSignOutAsk] = useState<{ reason: 'unsaved' | 'photos'; changes: number; photos: number } | null>(
+    null,
+  );
+  const [signingOut, setSigningOut] = useState(false);
   // The four accessibility switches. Only "Reduce motion" has a writer today:
   // the type scale is px-based, so larger/bold text are stored preferences the
   // pane admits are not applied yet, and voice answers wait on replies.
@@ -289,17 +297,18 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
     notify('Export ready');
   };
 
+  /* Delete everything: no save and no warning — the word is the consent. The
+     device is wiped (preferences, uploads and all) and the session ends;
+     failing to clear leaves everything as it was and says so. The session is
+     not an `eumae:` key — the library keeps it under its own name — so the
+     wipe alone would leave someone signed in with everything else gone;
+     eraseDevice ends it right after (src/signout.ts). */
   const wipeData = async () => {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('eumae:')) keys.push(k);
+    const done = await eraseDevice();
+    if (!done) {
+      notify('Could not clear this device. Nothing was deleted.');
+      return;
     }
-    keys.forEach((k) => localStorage.removeItem(k));
-    /* The session is not an `eumae:` key — the library keeps it under its own
-       name — so deleting the prefixed keys alone would leave someone signed in
-       with everything else gone. "Everything" has to mean everything. */
-    await signOutUser();
     location.reload();
   };
 
@@ -307,13 +316,35 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
   const onBackdrop = (e: React.MouseEvent) => {
     if (isDesktop && e.target === e.currentTarget) onClose();
   };
-  /* Signing out is real: the gate in App.tsx sees `signed-out` and the app
-     becomes the sign-in screen. It is deliberately not written to the activity
-     log: every area in `src/log.ts` belongs to a tab, and an account is not one
-     — a row about credentials does not belong in a log about conversations. */
-  const signOut = async () => {
-    await signOutUser();
-    notify('Signed out');
+  /* Signing out is real, and it saves first: src/signout.ts flushes what is
+     pending, then wipes the device back to default and ends the session, and
+     the reload lands on the sign-in screen with no store left holding the old
+     data. When something is at stake the flow comes back with numbers instead
+     and the box below asks before anything irreversible moves. It is
+     deliberately not written to the activity log: every area in `src/log.ts`
+     belongs to a tab, and an account is not one — a row about credentials
+     does not belong in a log about conversations. */
+  const runSignOut = async (anyway: boolean) => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const r = await signOutUser({ anyway });
+      if (r.done) {
+        location.reload();
+        return;
+      }
+      if (r.reason === 'clear-failed') {
+        notify('Could not clear this device. You are still signed in.');
+        return;
+      }
+      setSignOutAsk({ reason: r.reason, changes: r.changes, photos: r.photos });
+    } finally {
+      setSigningOut(false);
+    }
+  };
+  /* No parameters on purpose: the button passes its click event. */
+  const signOut = () => {
+    void runSignOut(false);
   };
 
   // One source for both the mobile list and the desktop rail.
@@ -414,7 +445,9 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                 who had never signed in; since 2026-12-16 nobody reaches the
                 rail without a session, so there is nothing to branch on. */}
             <div className="stFoot">
-              <button className="stab danger" onClick={signOut}>Sign out</button>
+              <button className="stab danger" onClick={signOut} disabled={signingOut}>
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
             </div>
           </aside>
         )}
@@ -447,7 +480,9 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                   </Group>
                 ))}
                 <div className="btns">
-                  <button className="gho danger" onClick={signOut}>Sign out</button>
+                  <button className="gho danger" onClick={signOut} disabled={signingOut}>
+                    {signingOut ? 'Signing out…' : 'Sign out'}
+                  </button>
                 </div>
               </>
             )}
@@ -918,7 +953,9 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                 more (2026-12-16): a signed-out person never reaches Settings, so
                 the sign-in form lives in SignIn.tsx and not here. */}
             <div className="btns">
-              <button className="gho danger" onClick={signOut}>Sign out</button>
+              <button className="gho danger" onClick={signOut} disabled={signingOut}>
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
             </div>
             <div className="s m">
               Resetting a password by email, two-factor and a list of active sessions are not
@@ -979,6 +1016,23 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
             <div className="s m">One window: Chat, Console, Studio, Library, Classroom and Guild — six views on one app.</div>
           </>
         )}
+
+        {/* The one box sign-out can raise, wherever the button was pressed. The
+            numbers come from src/signout.ts — what the account does not have
+            yet, counted after the save had its chance — so the sentence names
+            exactly what leaving will lose. */}
+        {signOutAsk ? (
+          <ConfirmDialog
+            title={signOutAsk.reason === 'unsaved' ? 'Sign out anyway?' : 'Sign out?'}
+            body={lossBody(signOutAsk.reason, signOutAsk.changes, signOutAsk.photos)}
+            ok={signOutAsk.reason === 'unsaved' ? 'Sign out anyway' : 'Sign out'}
+            onCancel={() => setSignOutAsk(null)}
+            onOk={() => {
+              setSignOutAsk(null);
+              void runSignOut(true);
+            }}
+          />
+        ) : null}
           </div>
         </div>
       </div>

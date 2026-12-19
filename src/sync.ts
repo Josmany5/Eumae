@@ -16,6 +16,7 @@ import { snapshotDash, restoreDash } from './dash';
 import { snapshotGuildDash, restoreGuildDash } from './gdash';
 import { snapshotGuild, restoreGuild } from './guild';
 import { snapshotClassroom, restoreClassroom } from './classroom';
+import { listUploads } from './uploads';
 
 /* Sync: the local stores stay the working copy (the app boots and runs from
  * the device, signed in or not); this module carries them to the `items`
@@ -247,19 +248,30 @@ function saveAllBase(all: AllBase): void {
 }
 
 let started = false;
+let stopped = false;
+/* Bumped by stopSync: an in-flight pass that wakes up after the bump sees it
+ * is stale and writes nothing — not a restore, not a base, not a row — so a
+ * slow save can never land on a device that was just wiped. */
+let epoch = 0;
 let client: SupabaseClient | null = null;
 let userId: string | null = null;
 let applying = false;
+let lastMemFailed = false;
 const dirty = new Set<string>();
+/* What each store held before sync touched it: the seeds this device shipped
+ * with. `unsyncedCounts` uses it to tell the person's rows from the
+ * scaffolding on a device that has never synced. */
+const seedHashes = new Map<string, Set<string>>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let flushing: Promise<void> | null = null;
 
 export async function startSync(): Promise<void> {
   if (started) return;
   started = true;
+  for (const def of KINDS) seedHashes.set(def.kind, new Set(def.read().map(hashOf)));
   onStoreWrite((key) => {
     const def = BY_KEY[key];
-    if (def && !applying) {
+    if (def && !applying && !stopped) {
       dirty.add(def.kind);
       scheduleFlush();
     }
@@ -267,7 +279,7 @@ export async function startSync(): Promise<void> {
   if (typeof window !== 'undefined') window.addEventListener('online', scheduleFlush);
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) void syncMemories().catch(() => setStatus('error'));
+      if (!document.hidden) void syncMemories(epoch).catch(() => setStatus('error'));
     });
   }
   await accessToken();
@@ -301,6 +313,7 @@ export async function startSync(): Promise<void> {
 
 function scheduleFlush(): void {
   if (flushTimer) clearTimeout(flushTimer);
+  if (stopped) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flush();
@@ -309,25 +322,31 @@ function scheduleFlush(): void {
 
 async function flush(): Promise<void> {
   if (flushing) return flushing;
-  if (!client || !userId || dirty.size === 0) return;
+  if (stopped || !client || !userId || dirty.size === 0) return;
+  const myEpoch = epoch;
   const kinds = [...dirty];
   dirty.clear();
   setStatus('syncing');
   flushing = (async () => {
     const failed: string[] = [];
     for (const kind of kinds) {
+      if (myEpoch !== epoch) return;
       try {
-        await syncKind(BY_KIND[kind]);
+        await syncKind(BY_KIND[kind], myEpoch);
       } catch {
         failed.push(kind);
       }
     }
     let memFailed = false;
-    try {
-      await syncMemories();
-    } catch {
-      memFailed = true;
+    if (myEpoch === epoch) {
+      try {
+        await syncMemories(myEpoch);
+      } catch {
+        memFailed = true;
+      }
     }
+    lastMemFailed = memFailed;
+    if (myEpoch !== epoch) return;
     for (const kind of failed) dirty.add(kind);
     setStatus(failed.length || memFailed ? 'error' : 'idle');
   })();
@@ -357,12 +376,13 @@ async function pullKind(kind: string): Promise<Map<string, RemoteItem>> {
   return rows;
 }
 
-async function syncKind(def: (typeof KINDS)[number]): Promise<void> {
+async function syncKind(def: (typeof KINDS)[number], myEpoch: number): Promise<void> {
   if (!client || !userId) return;
   const all = loadAllBase();
   const mine = all[userId] ?? {};
   const base = mine[def.kind] ?? {};
   const remote = await pullKind(def.kind);
+  if (myEpoch !== epoch) return;
   const merged = mergeKind(def, def.read(), remote, base);
 
   if (merged.localChanged) {
@@ -385,6 +405,7 @@ async function syncKind(def: (typeof KINDS)[number]): Promise<void> {
     }));
     const { error } = await client.from('items').upsert(rows, { onConflict: 'user_id,kind,id' });
     if (error) throw new Error(error.message);
+    if (myEpoch !== epoch) return;
   }
   if (merged.deletes.length) {
     const rows = merged.deletes.map((d) => ({
@@ -397,7 +418,9 @@ async function syncKind(def: (typeof KINDS)[number]): Promise<void> {
     }));
     const { error } = await client.from('items').upsert(rows, { onConflict: 'user_id,kind,id' });
     if (error) throw new Error(error.message);
+    if (myEpoch !== epoch) return;
   }
+  if (myEpoch !== epoch) return;
   mine[def.kind] = merged.base;
   all[userId] = mine;
   saveAllBase(all);
@@ -460,7 +483,7 @@ function saveMemBase(all: AllMemBase): void {
 }
 
 let memBusy = false;
-async function syncMemories(): Promise<void> {
+async function syncMemories(myEpoch: number): Promise<void> {
   if (!client || !userId || memBusy) return;
   memBusy = true;
   try {
@@ -477,6 +500,7 @@ async function syncMemories(): Promise<void> {
       for (const r of data ?? []) rows.push({ id: String(r.id), text: String(r.text) });
       if (!data || data.length < PAGE) break;
     }
+    if (myEpoch !== epoch) return;
     const byUuid = new Map(rows.map((r) => [r.id, r.text]));
     const byText = new Map<string, string>();
     for (const r of rows) if (!byText.has(r.text)) byText.set(r.text, r.id);
@@ -490,6 +514,7 @@ async function syncMemories(): Promise<void> {
     const now = new Date().toISOString();
 
     for (const m of mems) {
+      if (myEpoch !== epoch) return;
       const b = base[m.id];
       if (b) {
         const serverText = byUuid.get(b.uuid);
@@ -529,6 +554,7 @@ async function syncMemories(): Promise<void> {
       }
     }
     for (const [localId, b] of Object.entries(base)) {
+      if (myEpoch !== epoch) return;
       if (!localIds.has(localId)) {
         if (byUuid.has(b.uuid)) {
           const { error } = await client.from('memories').update({ retired_at: now }).eq('id', b.uuid);
@@ -545,10 +571,115 @@ async function syncMemories(): Promise<void> {
         memsChanged = true;
       }
     }
+    if (myEpoch !== epoch) return;
     if (memsChanged) writeMems(mems);
     all[userId] = base;
     saveMemBase(all);
   } finally {
     memBusy = false;
   }
+}
+
+/* ── Saving on demand, and counting what has not been saved ──────────
+ * Sign-out (src/signout.ts) has to finish the save before it wipes, and,
+ * when the save cannot finish, name exactly what is at stake. */
+
+/** Stop the engine for good: nothing new is scheduled and a pass already in
+ *  flight writes nothing more. Called when the device is about to be wiped;
+ *  the page reloads right after, so there is nothing to start again. */
+export function stopSync(): void {
+  stopped = true;
+  epoch += 1;
+  dirty.clear();
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  setStatus('off');
+}
+
+/** Save everything pending now and wait for it, bounded.
+ *
+ *  A pass that fails leaves its kinds in `dirty`, so `ok: false` is the
+ *  honest answer for "could not save". The wait is capped so a hanging
+ *  request cannot keep the sign-out button spinning; on a timeout the pass
+ *  goes on in the background and — if sign-out proceeds anyway — `stopSync`
+ *  makes sure whatever it does next lands nowhere. */
+const FLUSH_WAIT_MS = 8000;
+
+export async function flushNow(): Promise<{ ok: boolean }> {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (stopped || !client || !userId) return { ok: dirty.size === 0 && !lastMemFailed };
+  const pass = (async () => {
+    for (let round = 0; round < 2; round++) {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      await flush();
+      if (flushing) await flushing;
+      if (!dirty.size) break;
+    }
+  })();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const waited = await Promise.race([
+    pass.then(() => true),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), FLUSH_WAIT_MS);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  return { ok: waited && dirty.size === 0 && !lastMemFailed };
+}
+
+export interface PendingCounts {
+  changes: number;
+  photos: number;
+}
+
+/** What the account does not have yet, counted the way the sign-out box
+ *  says it: every row that differs from what this device last synced — new,
+ *  edited or deleted here — memories in the same state, and every upload,
+ *  because photos never sync. A device that has never synced counts only
+ *  what differs from the seeds it booted with, so the warning names the
+ *  person's own work and not the scaffolding. */
+export function unsyncedCounts(): PendingCounts {
+  /* Stopped means leaving: the device is already wiped (or being wiped), and
+   * what the stores would read now is fresh seed, not the person's work. */
+  if (stopped) return { changes: 0, photos: 0 };
+  const all = loadAllBase();
+  const mine = userId ? (all[userId] ?? {}) : {};
+  let changes = 0;
+  for (const def of KINDS) {
+    const base = mine[def.kind] ?? {};
+    const seeds = seedHashes.get(def.kind) ?? new Set<string>();
+    const local = new Map<string, string>();
+    for (const item of def.read()) local.set(def.idOf(item), hashOf(item));
+    for (const [id, h] of local) {
+      const b = base[id];
+      if (b) {
+        if (b.h !== h) changes += 1;
+      } else if (!seeds.has(h)) {
+        changes += 1;
+      }
+    }
+    for (const id of Object.keys(base)) if (!local.has(id)) changes += 1;
+  }
+  const memBase = (userId ? loadMemBase()[userId] : undefined) ?? {};
+  const mems = readMems();
+  const memIds = new Set<string>();
+  for (const m of mems) {
+    memIds.add(m.id);
+    const b = memBase[m.id];
+    if (!b || b.h !== hash(m.t)) changes += 1;
+  }
+  for (const id of Object.keys(memBase)) if (!memIds.has(id)) changes += 1;
+  return { changes, photos: listUploads().length };
 }

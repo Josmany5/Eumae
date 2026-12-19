@@ -259,13 +259,26 @@ export async function emailLink(email: string): Promise<string | null> {
   return null;
 }
 
-/** Sign out. Awaited rather than fired and forgotten, because the caller says
- *  what happened next and "signed out" has to be true by then. Nothing makes a
- *  new session afterwards: the gate in App.tsx sees `signed-out` and shows the
- *  sign-in screen. */
-export async function signOutUser(): Promise<void> {
+/** End the session this device holds: the identity half of leaving.
+ *
+ *  This is the identity half of leaving, and the last step of it: signing out
+ *  from Settings and Delete everything both save (or deliberately don't),
+ *  wipe the device and then come here (`src/signout.ts`). Awaited rather than
+ *  fired and forgotten, because "signed out" has to be true by the time the
+ *  caller reloads; the gate in App.tsx sees `signed-out` and shows the
+ *  sign-in screen. The library drops its own stored session even when the
+ *  server call fails, so the next load cannot find the session again. */
+export async function signOutSession(): Promise<void> {
   const supabase = await auth();
-  if (supabase) await supabase.auth.signOut();
+  if (supabase) {
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      /* The stored session is dropped by the library either way; nothing more
+         this side of the wire can do, and the state below is still the truth
+         of this page. */
+    }
+  }
   apply(null);
 }
 

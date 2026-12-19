@@ -418,6 +418,8 @@ const real = {
 }
 
 // 18. Sign out ends where the door is: signed out, no email, no token.
+//     `signOutSession` is the identity half of leaving — the whole flow (save,
+//     warn, wipe) is run in checks/server.mjs, which bundles it with sync.
 {
   freshDoor();
   DOOR.session = real;
@@ -426,7 +428,7 @@ const real = {
   DOOR.effect();
   await settle();
   const before = DOOR.snapshot().status;
-  await a.signOutUser();
+  await a.signOutSession();
   const after = DOOR.snapshot();
   check(
     'sign-out-ends-signed-out',

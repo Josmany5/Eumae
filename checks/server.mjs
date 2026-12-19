@@ -12,7 +12,7 @@
  *
  * Exit codes: 0 everything holds, 1 something does not.
  */
-import { buildSync } from 'esbuild';
+import { build } from 'esbuild';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -88,6 +88,370 @@ const FILES = srcFiles(root + 'src').map((p) => ({ path: p.slice(root.length), c
     'one-upload-database-named-eumae-uploads',
     names.length === 1 && names[0] === 'eumae-uploads',
     JSON.stringify(opens),
+  );
+}
+
+/* ── The leaving flow, run ───────────────────────────────────────────────── */
+
+/* The flow is bundled from the project's own modules — signout.ts pulls in
+ * sync.ts, wipe.ts, uploads.ts, storage.ts, auth.ts and every store — with
+ * the outside world stubbed: `@supabase/supabase-js` (a session can be
+ * dictated and a network failure switched on), `react` (so useAuth's store
+ * can be read), localStorage/sessionStorage (plain maps) and IndexedDB (a
+ * delete that succeeds or fails, recorded). No network is touched. */
+
+const S = {};
+globalThis.__srv = S;
+
+const REACT_STUB = `export function useSyncExternalStore(sub, get) { return get(); }
+export function useEffect() {}`;
+
+const SUPABASE_STUB = `export function createClient() {
+  const s = globalThis.__srv;
+  function table(name) {
+    const q = {
+      select() { return q; },
+      eq() { return q; },
+      is() { return q; },
+      range() { return q; },
+      insert() { return q; },
+      update() { return q; },
+      upsert() {
+        s.upserts += 1;
+        return Promise.resolve({ error: s.fail ? { message: 'offline' } : null });
+      },
+      single() {
+        s.memSeq += 1;
+        return Promise.resolve({ data: { id: 'mem-' + s.memSeq }, error: null });
+      },
+      then(onOk, onErr) {
+        const res = s.fail ? { data: null, error: { message: 'offline' } } : { data: [], error: null };
+        return Promise.resolve(res).then(onOk, onErr);
+      },
+    };
+    return q;
+  }
+  return {
+    from(name) { return table(name); },
+    auth: {
+      onAuthStateChange(cb) { s.onAuth = cb; return { data: { subscription: { unsubscribe() {} } } }; },
+      async getSession() { return { data: { session: s.session } }; },
+      async signOut() { s.signOuts += 1; return { error: null }; },
+    },
+  };
+}`;
+
+const stubs = {
+  name: 'stubs',
+  setup(b) {
+    b.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'stub' }));
+    b.onResolve({ filter: /^@supabase\/supabase-js$/ }, () => ({ path: 'supabase', namespace: 'stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({
+      contents: a.path === 'react' ? REACT_STUB : SUPABASE_STUB,
+      loader: 'js',
+    }));
+  },
+};
+
+const ENTRY = [
+  "export * from './src/signout';",
+  "export * from './src/sync';",
+  "export * from './src/wipe';",
+  "export * from './src/storage';",
+  "export * from './src/tasks';",
+  "export * from './src/uploads';",
+  "export * from './src/auth';",
+].join('\n');
+
+const BUNDLE = (
+  await build({
+    stdin: { contents: ENTRY, resolveDir: root, loader: 'ts' },
+    bundle: true,
+    format: 'cjs',
+    platform: 'node',
+    write: false,
+    logLevel: 'silent',
+    plugins: [stubs],
+    define: {
+      'import.meta.env': JSON.stringify({
+        VITE_SUPABASE_URL: 'https://stub.supabase.co',
+        VITE_SUPABASE_ANON_KEY: 'stub-key',
+      }),
+    },
+  })
+).outputFiles[0].text;
+
+/* A fresh copy of the module graph per scenario: state is module scope, and
+   the point of these tests is to start clean. */
+function load() {
+  const mod = { exports: {} };
+  new Function('module', 'exports', `${BUNDLE}\nreturn module.exports;`)(mod, mod.exports);
+  return mod.exports;
+}
+
+/* An in-memory Storage with the full surface. */
+function makeStorage(seed) {
+  const m = new Map(Object.entries(seed ?? {}));
+  return {
+    get length() {
+      return m.size;
+    },
+    key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => {
+      m.set(k, String(v));
+    },
+    removeItem: (k) => {
+      m.delete(k);
+    },
+    dump: () => Object.fromEntries(m),
+  };
+}
+
+function makeIdb(mode) {
+  const log = { deletes: [] };
+  globalThis.indexedDB = {
+    deleteDatabase(name) {
+      log.deletes.push(name);
+      const req = {};
+      setTimeout(() => {
+        if (mode === 'fail') {
+          req.error = new Error('denied');
+          if (req.onerror) req.onerror();
+        } else if (req.onsuccess) req.onsuccess();
+      }, 0);
+      return req;
+    },
+  };
+  return log;
+}
+
+const UPLOADS = [
+  { id: 'u1', name: 'one.png', mimeType: 'image/png', size: 10, createdAt: 1, action: 'upload', kind: 'image' },
+  { id: 'u2', name: 'two.jpg', mimeType: 'image/jpeg', size: 20, createdAt: 2, action: 'upload', kind: 'image' },
+  { id: 'u3', name: 'three.pdf', mimeType: 'application/pdf', size: 30, createdAt: 3, action: 'upload', kind: 'pdf' },
+];
+const REAL_TASK = { id: 'seeded', t: 'Seeded task', d: 0, createdAt: 1 };
+
+function freshSrv({ fail = false, seed = {}, idb = 'ok' } = {}) {
+  Object.assign(S, {
+    session: { access_token: 'tok-real', user: { id: 'u-real', email: 'real@example.com', is_anonymous: false } },
+    signOuts: 0,
+    upserts: 0,
+    memSeq: 0,
+    fail,
+    onAuth: null,
+  });
+  globalThis.localStorage = makeStorage(seed);
+  globalThis.sessionStorage = makeStorage();
+  return makeIdb(idb);
+}
+
+const eumaeKeys = (store) => Object.keys(store.dump()).filter((k) => k.startsWith('eumae:'));
+const isSignedOut = (m) => m.useAuth().status === 'signed-out';
+
+// 1. The words the box shows: exact counts, singulars, no zero.
+{
+  freshSrv();
+  const m = load();
+  check(
+    'loss-line-words',
+    m.lossLine(2, 3) === '2 changes and 3 photos' &&
+      m.lossLine(1, 1) === '1 change and 1 photo' &&
+      m.lossLine(2, 0) === '2 changes' &&
+      m.lossLine(0, 1) === '1 photo',
+    [m.lossLine(2, 3), m.lossLine(1, 1), m.lossLine(2, 0), m.lossLine(0, 1)].join(' | '),
+  );
+  const bUnsaved = m.lossBody('unsaved', 2, 3);
+  check('unsaved-body-exact', bUnsaved.startsWith('2 changes and 3 photos will be lost.'), bUnsaved);
+  const bChanges = m.lossBody('unsaved', 1, 0);
+  check('unsaved-body-changes-only', bChanges.startsWith('1 change will be lost.') && !/photo/.test(bChanges), bChanges);
+  const bPhotos = m.lossBody('photos', 0, 1);
+  check('photos-body-exact', bPhotos.startsWith('1 photo will be lost.') && !/\b0\b/.test(bPhotos), bPhotos);
+}
+
+// 2. A save that cannot finish: counted exactly, nothing moves, then "anyway" wipes.
+{
+  const idb = freshSrv({ fail: true, seed: { 'eumae:uploads': JSON.stringify(UPLOADS), 'sb-x-auth-token': 'keep-me' } });
+  const m = load();
+  await m.startSync();
+  m.createTask('one');
+  m.createTask('two');
+  const counts = m.unsyncedCounts();
+  check('unsaved-counts-exact', counts.changes === 2 && counts.photos === 3, JSON.stringify(counts));
+  const r = await m.signOutUser();
+  check('failed-save-asks-first', !r.done && r.reason === 'unsaved' && r.changes === 2 && r.photos === 3, JSON.stringify(r));
+  check(
+    'failed-save-nothing-wiped',
+    !!globalThis.localStorage.getItem('eumae:tasks') &&
+      !!globalThis.localStorage.getItem('eumae:uploads') &&
+      S.signOuts === 0 &&
+      idb.deletes.length === 0 &&
+      m.useAuth().status === 'signed-in',
+    `signOuts=${S.signOuts} deletes=${idb.deletes.length}`,
+  );
+  const upsBefore = S.upserts;
+  const w = await m.signOutUser({ anyway: true });
+  const left = Object.keys(globalThis.localStorage.dump());
+  check(
+    'anyway-wipes-and-signs-out',
+    w.done &&
+      eumaeKeys(globalThis.localStorage).length === 0 &&
+      eumaeKeys(globalThis.sessionStorage).length === 0 &&
+      idb.deletes.includes('eumae-uploads') &&
+      S.signOuts === 1 &&
+      isSignedOut(m),
+    JSON.stringify({ w, left, signOuts: S.signOuts }),
+  );
+  check('anyway-keeps-foreign-keys', globalThis.localStorage.getItem('sb-x-auth-token') === 'keep-me', JSON.stringify(left));
+  check('anyway-does-not-retry-the-save', S.upserts === upsBefore, `${upsBefore} → ${S.upserts}`);
+  check(
+    'after-wipe-nothing-counts',
+    JSON.stringify(m.unsyncedCounts()) === '{"changes":0,"photos":0}',
+    JSON.stringify(m.unsyncedCounts()),
+  );
+  m.stopSync();
+}
+
+// 3. A save that finishes: no change warning; photos still warn; the wipe resets the stores.
+{
+  const seed = {
+    'eumae:tasks': JSON.stringify([REAL_TASK]),
+    'eumae:uploads': JSON.stringify(UPLOADS),
+    'eumae:theme': JSON.stringify('dark'),
+    'sb-x-auth-token': 'keep-me',
+  };
+  const idb = freshSrv({ fail: false, seed });
+  globalThis.sessionStorage = makeStorage({ 'eumae:session': '1', foreign: 'y' });
+  const m = load();
+  await m.startSync();
+  const counts = m.unsyncedCounts();
+  check('saved-counts-photos-only', counts.changes === 0 && counts.photos === 3, JSON.stringify(counts));
+  const r = await m.signOutUser();
+  check('photos-ask-first', !r.done && r.reason === 'photos' && r.changes === 0 && r.photos === 3, JSON.stringify(r));
+  check(
+    'photos-ask-nothing-wiped',
+    !!globalThis.localStorage.getItem('eumae:uploads') && S.signOuts === 0 && idb.deletes.length === 0,
+    '',
+  );
+  const w = await m.signOutUser({ anyway: true });
+  check(
+    'photos-anyway-wipes-everything',
+    w.done &&
+      eumaeKeys(globalThis.localStorage).length === 0 &&
+      eumaeKeys(globalThis.sessionStorage).length === 0 &&
+      !globalThis.sessionStorage.getItem('eumae:session') &&
+      globalThis.sessionStorage.getItem('foreign') === 'y' &&
+      idb.deletes.includes('eumae-uploads') &&
+      S.signOuts === 1 &&
+      isSignedOut(m),
+    JSON.stringify({ w, left: Object.keys(globalThis.localStorage.dump()), signOuts: S.signOuts }),
+  );
+  check(
+    'wipe-resets-store-caches',
+    m.getTasks().every((t) => t.example === true) && m.listUploads().length === 0,
+    JSON.stringify(m.getTasks()),
+  );
+  m.stopSync();
+}
+
+// 4. A wipe that fails: the person stays signed in, the device is untouched, sync lives.
+{
+  const idb = freshSrv({ fail: false, idb: 'fail', seed: { 'eumae:tasks': JSON.stringify([REAL_TASK]) } });
+  const m = load();
+  await m.startSync();
+  const r = await m.signOutUser();
+  check(
+    'clear-failed-stays-signed-in',
+    !r.done && r.reason === 'clear-failed' && S.signOuts === 0 && m.useAuth().status === 'signed-in',
+    JSON.stringify(r),
+  );
+  check(
+    'clear-failed-device-untouched',
+    !!globalThis.localStorage.getItem('eumae:tasks') && idb.deletes.includes('eumae-uploads'),
+    '',
+  );
+  m.createTask('after the failure');
+  const f = await m.flushNow();
+  check('clear-failed-sync-still-works', f.ok === true, JSON.stringify(f));
+  m.stopSync();
+}
+
+// 5. Delete everything: no save, no warning, no network — wipe and sign out.
+{
+  const idb = freshSrv({ fail: true, seed: { 'eumae:uploads': JSON.stringify(UPLOADS) } });
+  const m = load();
+  await m.startSync();
+  m.createTask('one');
+  const upsBefore = S.upserts;
+  const ok = await m.eraseDevice();
+  check(
+    'erase-wipes-without-saving',
+    ok === true &&
+      S.upserts === upsBefore &&
+      eumaeKeys(globalThis.localStorage).length === 0 &&
+      idb.deletes.includes('eumae-uploads') &&
+      S.signOuts === 1 &&
+      isSignedOut(m),
+    JSON.stringify({ ok, ups: `${upsBefore} → ${S.upserts}`, signOuts: S.signOuts }),
+  );
+  m.stopSync();
+}
+
+// 6. A synced device, an offline edit: counts follow the base exactly.
+{
+  freshSrv({ fail: false });
+  const m = load();
+  await m.startSync();
+  S.fail = true;
+  const t = m.createTask('offline');
+  const c1 = m.unsyncedCounts();
+  check('offline-new-task-counts-one', c1.changes === 1 && c1.photos === 0, JSON.stringify(c1));
+  m.deleteTask(t.id);
+  const c0 = m.unsyncedCounts();
+  check('created-then-deleted-counts-zero', c0.changes === 0, JSON.stringify(c0));
+  m.createTask('offline two');
+  const f = await m.flushNow();
+  check('flush-now-reports-failure', f.ok === false && m.unsyncedCounts().changes === 1, JSON.stringify(f));
+  S.fail = false;
+  const f2 = await m.flushNow();
+  check('flush-now-saves-when-back', f2.ok === true && m.unsyncedCounts().changes === 0, JSON.stringify(f2));
+  const r = await m.signOutUser();
+  check('clean-signout-no-box', r.done === true && S.signOuts === 1 && isSignedOut(m), JSON.stringify(r));
+  m.stopSync();
+}
+
+// 7. wipeKeys alone: both storages, foreign keys kept, caches dropped.
+{
+  freshSrv({
+    seed: {
+      'eumae:tasks': JSON.stringify([REAL_TASK]),
+      'eumae:uploads': JSON.stringify(UPLOADS),
+      'other-app': 'x',
+      'sb-proj-auth-token': 'tok',
+    },
+  });
+  globalThis.sessionStorage = makeStorage({ 'eumae:session': '1', foreign: 'y' });
+  const m = load();
+  check('reads-before-wipe', m.getTasks().length === 1 && m.listUploads().length === 3, '');
+  m.wipeKeys();
+  check(
+    'wipe-keys-local',
+    !globalThis.localStorage.getItem('eumae:tasks') &&
+      !globalThis.localStorage.getItem('eumae:uploads') &&
+      globalThis.localStorage.getItem('other-app') === 'x' &&
+      globalThis.localStorage.getItem('sb-proj-auth-token') === 'tok',
+    JSON.stringify(globalThis.localStorage.dump()),
+  );
+  check(
+    'wipe-keys-session',
+    !globalThis.sessionStorage.getItem('eumae:session') && globalThis.sessionStorage.getItem('foreign') === 'y',
+    JSON.stringify(globalThis.sessionStorage.dump()),
+  );
+  check(
+    'wipe-keys-resets-caches',
+    m.getTasks().every((t) => t.example === true) && m.listUploads().length === 0,
+    JSON.stringify(m.getTasks()),
   );
 }
 
