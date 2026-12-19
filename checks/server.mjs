@@ -8,7 +8,14 @@
  * or a second database would survive sign-out silently, so both are gates.
  *
  * S1 adds the sign-out flow, run for real against the project's own modules
- * bundled with esbuild — localStorage, IndexedDB and Supabase stubbed.
+ * bundled with esbuild — localStorage, IndexedDB and Supabase stubbed. That
+ * half also holds two leaving rules: sign-out ends this device's session only
+ * (`scope: 'local'`), and a tab that sees the session end stops writing and
+ * reloads to the sign-in screen.
+ *
+ * S2 holds the price on the server: every built file in dist/assets is read
+ * and searched for a dollar rate, a per-million unit or the model price table
+ * (api/_usage.ts). The tool-text half of that check comes with S7.
  *
  * Exit codes: 0 everything holds, 1 something does not.
  */
@@ -134,9 +141,9 @@ const SUPABASE_STUB = `export function createClient() {
   return {
     from(name) { return table(name); },
     auth: {
-      onAuthStateChange(cb) { s.onAuth = cb; return { data: { subscription: { unsubscribe() {} } } }; },
+      onAuthStateChange(cb) { s.authCbs.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
       async getSession() { return { data: { session: s.session } }; },
-      async signOut() { s.signOuts += 1; return { error: null }; },
+      async signOut(opts) { s.signOuts += 1; s.signOutScopes.push(opts?.scope ?? 'global'); return { error: null }; },
     },
   };
 }`;
@@ -237,11 +244,14 @@ function freshSrv({ fail = false, seed = {}, idb = 'ok' } = {}) {
   Object.assign(S, {
     session: { access_token: 'tok-real', user: { id: 'u-real', email: 'real@example.com', is_anonymous: false } },
     signOuts: 0,
+    signOutScopes: [],
     upserts: 0,
     memSeq: 0,
     fail,
-    onAuth: null,
+    authCbs: [],
+    reloads: 0,
   });
+  globalThis.location = { reload: () => { S.reloads += 1; } };
   globalThis.localStorage = makeStorage(seed);
   globalThis.sessionStorage = makeStorage();
   return makeIdb(idb);
@@ -418,6 +428,7 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
   check('flush-now-saves-when-back', f2.ok === true && m.unsyncedCounts().changes === 0, JSON.stringify(f2));
   const r = await m.signOutUser();
   check('clean-signout-no-box', r.done === true && S.signOuts === 1 && isSignedOut(m), JSON.stringify(r));
+  check('sign-out-is-this-device-only', JSON.stringify(S.signOutScopes) === '["local"]', JSON.stringify(S.signOutScopes));
   m.stopSync();
 }
 
@@ -452,6 +463,95 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
     'wipe-keys-resets-caches',
     m.getTasks().every((t) => t.example === true) && m.listUploads().length === 0,
     JSON.stringify(m.getTasks()),
+  );
+}
+
+// 8. The session ends somewhere else: an open tab stops writing and reloads.
+{
+  freshSrv({ fail: false });
+  const m = load();
+  await m.startSync();
+  m.createTask('typed when the session ended');
+  S.session = null;
+  for (const cb of S.authCbs) cb('SIGNED_OUT', null);
+  check('session-end-reloads-once', S.reloads === 1, String(S.reloads));
+  check('session-end-status-off', m.syncStatus().status === 'off', m.syncStatus().status);
+  const ups = S.upserts;
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  check('session-end-writes-nothing-back', S.upserts === ups, `${ups} → ${S.upserts}`);
+  check(
+    'session-end-keeps-the-device',
+    m.getTasks().some((t) => t.t === 'typed when the session ended'),
+    JSON.stringify(m.getTasks().map((t) => t.t)),
+  );
+}
+
+/* ── S2: the price stays on the server ───────────────────────────────────── *
+ * The audit of src/ and api/ found the price book in one place, api/_usage.ts,
+ * and the browser told only a percentage, a refill date and its own warning
+ * threshold (api/usage.ts, src/usage.ts). This is the half that can be held
+ * from outside: anything that reached the browser arrived in dist/assets, so
+ * every built file is read and searched for the price book's own words. The
+ * tool-text half — what the model is told about prices — comes with S7. */
+
+{
+  const distDir = root + 'dist/assets';
+  let names = [];
+  try {
+    names = readdirSync(distDir);
+  } catch {
+    /* left empty: reported below as a failure, not a pass */
+  }
+  const built = names.map((name) => ({ name, text: readFileSync(distDir + '/' + name, 'utf8') }));
+  check('dist-is-built', built.length > 0, 'dist/assets is missing — run npm run build first');
+
+  const LEAKS = [
+    /* A dollar amount with cents — the rate scale ($0.10, $0.014). The design
+       template copy in the bundle has whole dollars only ($400, $185, …). */
+    ['dollar-cents', /\$\s?\d*\.\d+/g],
+    ['dollar-per-unit', /\$\s?\d[\d.,]*\s*(?:\/|per)\s*(?:1\s?M|million|thousand|1,?000|token|char)/gi],
+    ['per-million', /per\s*(?:1\s?M|million|thousand\b|1,?000)\b/gi],
+    ['price-book-words', /perMillionChars|perThousand|FREE_ALLOWANCE|ai_usage|cost_usd|imageOutput/g],
+    ['price-book-models', /gemini-[\d.]+-(?:flash|pro)[\w.-]*|chirp3-hd/g],
+    ['price-book-errors', /No (?:price|speech price|search price) for /g],
+  ];
+  const leaks = [];
+  for (const [name, re] of LEAKS) {
+    for (const f of built) {
+      for (const m of f.text.matchAll(re)) {
+        leaks.push(`${name} in ${f.name}: ${JSON.stringify(f.text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30))}`);
+      }
+    }
+  }
+  check('bundle-has-no-price', leaks.length === 0, leaks.join(' | '));
+
+  /* The patterns are only a gate if they catch a price, so one sample holding
+     every kind is run through each of them. */
+  const SAMPLE =
+    'gemini-3.8-flash costs $0.75 per 1M tokens and $14 per 1,000 searches; ' +
+    'perMillionChars perThousand FREE_ALLOWANCE ai_usage cost_usd imageOutput chirp3-hd; ' +
+    'No price for model gemini-9-nope';
+  check(
+    'price-patterns-catch-a-leak',
+    LEAKS.every(([, re]) => new RegExp(re.source, re.flags).test(SAMPLE)),
+    LEAKS.filter(([, re]) => !new RegExp(re.source, re.flags).test(SAMPLE))
+      .map(([name]) => name)
+      .join(', '),
+  );
+
+  /* The word "allowance" is allowed, once it is the sentence a person reads
+     in Settings ("Each month comes with a free AI allowance…"); anywhere else
+     — a constant, a figure, a second use — is a leak. */
+  const allowances = built.flatMap((f) =>
+    [...f.text.matchAll(/allowance/gi)].map((m) => ({
+      file: f.name,
+      around: f.text.slice(Math.max(0, m.index - 24), m.index + 24),
+    })),
+  );
+  check(
+    'bundle-allowance-only-in-the-copy',
+    allowances.every((a) => a.around.includes('free AI allowance')),
+    JSON.stringify(allowances),
   );
 }
 

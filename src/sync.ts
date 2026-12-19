@@ -298,8 +298,13 @@ export async function startSync(): Promise<void> {
   for (const def of KINDS) dirty.add(def.kind);
   c.auth.onAuthStateChange((_event, session) => {
     if (!session) {
+      /* The session ended — signed out here, or in another open tab. Save
+         nothing more and go back to the sign-in screen: stopSync bumps the
+         epoch first, so a pass already in flight wakes up stale and writes
+         nothing back. */
       userId = null;
-      setStatus('off');
+      stopSync();
+      if (typeof location !== 'undefined') location.reload();
       return;
     }
     if (session.user.id !== userId) {

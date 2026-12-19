@@ -267,12 +267,17 @@ export async function emailLink(email: string): Promise<string | null> {
  *  fired and forgotten, because "signed out" has to be true by the time the
  *  caller reloads; the gate in App.tsx sees `signed-out` and shows the
  *  sign-in screen. The library drops its own stored session even when the
- *  server call fails, so the next load cannot find the session again. */
+ *  server call fails, so the next load cannot find the session again.
+ *
+ *  `scope: 'local'` on purpose: without it the library's default is `global`,
+ *  which revokes every session the account has and signs the person out of
+ *  their other devices too. Signing out here ends this device's session and
+ *  nothing else. */
 export async function signOutSession(): Promise<void> {
   const supabase = await auth();
   if (supabase) {
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
     } catch {
       /* The stored session is dropped by the library either way; nothing more
          this side of the wire can do, and the state below is still the truth
