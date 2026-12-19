@@ -54,6 +54,7 @@
     "check:sync": "node checks/sync.mjs",
     "check:door": "node checks/door.mjs",
     "check:usage": "node checks/usage.mjs",
+    "check:server": "node checks/server.mjs",
     "check:all": "node checks/all.mjs"
   },
   "type": "module",
