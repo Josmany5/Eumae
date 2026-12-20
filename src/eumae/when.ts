@@ -9,7 +9,7 @@
  * Times the same: "7 pm", "7:30am", "noon", "midnight". A bare "7" could be
  * morning or evening, so it is sent back. */
 
-import type { Param } from './schema';
+import type { Param } from './schema.js';
 
 export type When = { ok: true; value: string } | { ok: false; why: string };
 

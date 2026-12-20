@@ -14,9 +14,9 @@
  *  back, and a new one skips dispatch and tells the model what was wrong.
  *  Nothing here throws to the caller. */
 
-import { DROP_LINES, getMeta } from './catalog';
-import { check } from './schema';
-import { resolveWhen } from './when';
+import { DROP_LINES, getMeta } from './catalog.js';
+import { check } from './schema.js';
+import { resolveWhen } from './when.js';
 
 export type Screen = { ok: true } | { ok: false; error: string };
 

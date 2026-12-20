@@ -562,7 +562,14 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
  * its own, so every src/ module the api/ bundle reaches has to stay free of
  * stores, the browser and React. The bundle's own input list is the proof:
  * esbuild resolves `.js` -> `.ts` as Vercel's builder does, and anything a
- * transitive import pulled in shows up there. */
+ * transitive import pulled in shows up there.
+ *
+ * S3b holds the other half of that deploy: the live function is Node ESM
+ * (`"type": "module"`), which does not guess a file extension the way esbuild
+ * and Vite do. So every relative import in a file the server bundle reaches —
+ * api/ and src/ alike — must spell its `.js` out. `api/` already did; the pure
+ * `src/` modules arrived from the browser, where `./schema` was enough. The
+ * check reads each reached file's source; the metafile says which those are. */
 {
   const PURE = [
     'src/eumae/catalog.ts',
@@ -573,6 +580,7 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
   ];
   const leaked = [];
   const seen = new Set();
+  const reached = new Set();
   for (const entry of ['api/ai.ts', 'api/_prompts.ts']) {
     const built = await build({
       entryPoints: [root + entry],
@@ -586,6 +594,7 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
       logLevel: 'silent',
     });
     for (const input of Object.keys(built.metafile.inputs)) {
+      reached.add(input);
       if (!input.startsWith('src/')) continue;
       seen.add(input);
       if (!PURE.includes(input)) leaked.push(`${entry} -> ${input}`);
@@ -596,6 +605,36 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
     'server-bundle-reaches-the-screen',
     seen.has('src/eumae/screen.ts') && seen.has('src/eumae/catalog.ts') && seen.has('src/eumae/thing.ts'),
     [...seen].join(', '),
+  );
+
+  /* Relative specifiers only (`./x`, `../x`): a package name is left alone,
+     since "node:fs" and "esbuild" are not files in this repo. The forms are
+     the ones a static import can take — `from '…'` covers `import … from`
+     and `export … from`, plus the bare `import '…'` and `import('…')`. */
+  const specifiers = (code) => {
+    const out = [];
+    for (const m of code.matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      const spec = m[1] ?? m[2] ?? m[3];
+      if (spec.startsWith('./') || spec.startsWith('../')) out.push(spec);
+    }
+    return out;
+  };
+  const badSpecs = [];
+  let scanned = 0;
+  let specCount = 0;
+  for (const input of [...reached].sort()) {
+    const code = bare(readFileSync(root + input, 'utf8'));
+    scanned += 1;
+    for (const spec of specifiers(code)) {
+      specCount += 1;
+      if (!spec.endsWith('.js')) badSpecs.push(`${input} -> ${spec}`);
+    }
+  }
+  check('server-bundle-relative-imports-carry-js', badSpecs.length === 0, badSpecs.join('; '));
+  check(
+    'server-bundle-import-scan-sees-imports',
+    scanned >= 3 && specCount >= 6,
+    `scanned ${scanned} files, found ${specCount} relative specifiers`,
   );
 }
 

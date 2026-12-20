@@ -23,7 +23,7 @@
  *  - Reads run at once. Writes never run when the model calls them: the
  *    dispatcher stages them on the plan card, and they run on Approve. */
 
-import { toGemini, type ObjectParam, type Param } from './schema';
+import { toGemini, type ObjectParam, type Param } from './schema.js';
 
 export type Risk = 'read' | 'write' | 'danger';
 export type ItemKind = 'task' | 'event' | 'goal' | 'project' | 'note';
