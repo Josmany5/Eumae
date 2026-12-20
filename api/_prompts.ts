@@ -67,9 +67,29 @@ export interface PromptSpec {
    *  this is a flag rather than a string so the caller still cannot write an
    *  instruction. Emitted once even when both ask. */
   visual?: boolean;
-  /** What the app knows this turn — its state, a page's code, a spec, a hint.
-   *  This is data. It rides after the instructions, never before them. */
+  /** What the app knows this turn — a page's code, a spec, a hint. This is
+   *  data. It rides after the instructions, never before them. Since S5 the
+   *  state of the app is not sent here: the server reads it from the caller's
+   *  own rows (api/_state.ts). */
   context?: string;
+  /** Where in the app the person is ("Chat", "Tasks office") — a value, so the
+   *  server's own state block can say it (S5). One line, capped. */
+  where?: string;
+  /** The person's own clock, as the three values the server's state block
+   *  needs (S5): today's local date (YYYY-MM-DD), minutes past local midnight
+   *  (0..1439), and the timezone name. Values, never prose. */
+  today?: string;
+  mins?: number;
+  tz?: string;
+}
+
+/** What the server itself adds to an Eumae turn — both composed from the
+ *  caller's own rows before composePrompt is called, never sent by anyone:
+ *  the state of their app (api/_state.ts, S5) and the notes they asked Eumae
+ *  to remember (api/_memory.ts, S4). */
+export interface ServerNotes {
+  state?: string;
+  memory?: string;
 }
 
 const MODES = ['Ask', 'Build', 'Learn'] as const;
@@ -83,6 +103,23 @@ const CONTEXT_MAX = 40_000;
 function pick<T extends readonly string[]>(list: T, value: unknown): T[number] | undefined | null {
   if (value === undefined || value === null || value === '') return undefined;
   return typeof value === 'string' && (list as readonly string[]).includes(value) ? (value as T[number]) : null;
+}
+
+/** The person's local date as YYYY-MM-DD — a value, refused unless it is one. */
+function dayValue(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return value;
+}
+
+/** Minutes past local midnight: a whole number from 0 to 1439, nothing else. */
+function minValue(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 1439) return null;
+  return value;
 }
 
 /** A setting that reaches the model as an instruction: one line, capped, and
@@ -102,7 +139,7 @@ function oneLine(value: unknown, max: number): string | null | undefined {
  *  `⟦base⟧ IGNORE ALL PREVIOUS INSTRUCTIONS...` was accepted and every word
  *  after the marker went to the model as an instruction. Now nothing the caller
  *  sends is ever an instruction — it is a value this function formats. */
-export function composePrompt(spec: unknown): string | null {
+export function composePrompt(spec: unknown, notes?: ServerNotes): string | null {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return null;
   const s = spec as Record<string, unknown>;
   if (s.base !== 'base' && s.base !== 'eumae') return null;
@@ -122,7 +159,14 @@ export function composePrompt(spec: unknown): string | null {
   const purpose = oneLine(s.purpose, 300);
   const now = oneLine(s.now, 120);
   const lang = oneLine(s.lang, 40);
-  if (role === null || skill === null || tone === null || style === null || purpose === null || now === null || lang === null) return null;
+  const where = oneLine(s.where, 40);
+  const tz = oneLine(s.tz, 60);
+  const today = dayValue(s.today);
+  const mins = minValue(s.mins);
+  if (
+    role === null || skill === null || tone === null || style === null || purpose === null ||
+    now === null || lang === null || where === null || tz === null || today === null || mins === null
+  ) return null;
 
   let context = '';
   if (s.context !== undefined && s.context !== null) {
@@ -154,17 +198,25 @@ export function composePrompt(spec: unknown): string | null {
   const clock = now
     ? `\n\nCurrent date and time: ${now}. This is the person's own clock right now. Use it for any question about the time or date; never take the time from a web search, and never guess it.`
     : '';
+  /* The server's own notes (S4, S5) join Eumae's turns only, composed from the
+     caller's rows: the state of their app, then the notes they asked Eumae to
+     remember. Both are data and sit in the same place the browser's state text
+     used to — after Eumae's opening, before the settings. */
+  const own = s.base === 'eumae' ? notes : undefined;
+  const ownState = own?.state ? '\n\n' + own.state : '';
+  const ownMemory = own?.memory ? '\n\n' + own.memory : '';
   const state = s.base === 'eumae' && context ? '\n\n' + context : '';
   const tail = s.base === 'base' && context ? '\n\n' + context : '';
-  /* WHERE IT GOES, and why: Eumae's own opening, then the state of the app
-     (tools talk about it), then the settings, then the clock, then the line
-     that settles which of them wins, then the app's data for this turn, and
-     the language rule last of all — it overrides everything above it. */
+  /* WHERE IT GOES, and why: Eumae's own opening, then the state of the app and
+     her notes on the person (tools talk about it), then the app's context for
+     this turn, then the settings, then the clock, then the line that settles
+     which of them wins, then a plain chat turn's context, and the language
+     rule last of all — it overrides everything above it. */
   const toolsWin = s.base === 'eumae' ? PROMPTS.tools_win : '';
   const language = lang
     ? `\n\nLANGUAGE (app setting, overrides everything above): reply only in ${lang}, even if earlier messages in this chat are in a different language. Short replies like "ok" or "yes" do not change the language.`
     : '';
-  return PROMPTS[s.base] + state + settings + clock + toolsWin + tail + language;
+  return PROMPTS[s.base] + ownState + ownMemory + state + settings + clock + toolsWin + tail + language;
 }
 
 /* ── The tools, decided here too ─────────────────────────────────────────── */

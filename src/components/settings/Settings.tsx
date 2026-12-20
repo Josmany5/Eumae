@@ -9,7 +9,7 @@ import { DEFAULT_SPEED, DEFAULT_VOICE, SPEEDS, VOICES, voiceById } from '../../v
 import { DEFAULT_VOICE_LANG, VOICE_LANGS, voiceLangByCode } from '../../voiceLang';
 import { useAuth } from '../../auth';
 import { eraseDevice, lossBody, signOutUser } from '../../signout';
-import { onSyncStatus, syncStatus } from '../../sync';
+import { flushNow, onSyncStatus, syncStatus } from '../../sync';
 import { ItemMenu, ConfirmDialog } from '../ItemMenu';
 import type { NotifyOpts } from '../../nav';
 import { refillLabel, refreshUsage, usageWarn, useUsage, useUsageWarn } from '../../usage';
@@ -511,13 +511,24 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                       rename={{
                         value: x.t,
                         title: 'Edit memory',
-                        save: (v) => setMems(mems.map((y) => (y.id === x.id ? { ...y, t: v.slice(0, 280) } : y))),
+                        save: (v) => {
+                          setMems(mems.map((y) => (y.id === x.id ? { ...y, t: v.slice(0, 280) } : y)));
+                          void flushNow();
+                        },
                       }}
                       deleteLabel="Forget"
                       onDelete={() => {
                         const before = mems;
                         setMems(mems.filter((y) => y.id !== x.id));
-                        notify('Forgotten.', { undo: () => setMems(before) });
+                        /* Retiring the row on the server at the tap (S4): the
+                           next turn already asks without it. */
+                        void flushNow();
+                        notify('Forgotten.', {
+                          undo: () => {
+                            setMems(before);
+                            void flushNow();
+                          },
+                        });
                       }}
                     />
                   </div>
@@ -531,6 +542,9 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
                   if (draft.trim()) {
                     setMems([...mems, { id: `m${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`, t: draft.trim() }]);
                     setDraft('');
+                    /* Saved to the account at the tap, not at the next save
+                       somewhere else (S4): the next turn already knows it. */
+                    void flushNow();
                   }
                 }}>Teach Eumae</button>
               </div>

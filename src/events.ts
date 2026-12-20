@@ -1,4 +1,4 @@
-import { createStore } from './storage';
+import { createStore } from './storage.js';
 
 /* Events: what the calendar holds.
  *
@@ -48,7 +48,7 @@ export type EventType = 'class' | 'meeting' | 'appointment' | 'other';
 /** How much it matters (his idea, Oct 21). Absent = 'should'. The list itself
  *  is owned by eumae/catalog.ts (the model reads that one) and re-exported. */
 export type EventImportance = 'must' | 'should' | 'optional';
-export { EVENT_IMPORTANCE } from './eumae/catalog';
+export { EVENT_IMPORTANCE } from './eumae/catalog.js';
 export const IMPORTANCE_LABEL: Record<EventImportance, string> = { must: 'Must go', should: 'Should go', optional: 'Optional' };
 export function importanceOf(e: Pick<CalEvent, 'imp'>): EventImportance {
   return e.imp === 'must' || e.imp === 'optional' ? e.imp : 'should';

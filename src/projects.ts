@@ -1,9 +1,9 @@
-import type { Milestone } from './milestones';
-import { getTasks } from './tasks';
-import { getGoals } from './goals';
-import { getEvents, attendanceOf } from './events';
-import { eventDay } from './due';
-import { createStore } from './storage';
+import type { Milestone } from './milestones.js';
+import { getTasks } from './tasks.js';
+import { getGoals } from './goals.js';
+import { getEvents, attendanceOf } from './events.js';
+import { eventDay } from './due.js';
+import { createStore } from './storage.js';
 
 /* Projects: work with a shape. Fields follow the mockup's SEED
  * (`projs:[{id,n,d,ts,dn}]` — id, name, desc, total steps, done steps).

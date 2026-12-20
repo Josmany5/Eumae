@@ -8,9 +8,9 @@
 
 import { humanTimes } from './registry';
 import { streamChat, type Reply } from '../chat';
+import { flushNow } from '../sync';
 import type { ApiChatBody } from '../request';
 import { continuePlan, dispatch, newPlan, refused, type CallOutcome, type Plan } from './dispatcher';
-import { currentState } from './prompt';
 import type { Opened } from './registry';
 
 const MAX_ROUNDS = 6;
@@ -30,25 +30,25 @@ export interface EumaeReply extends Reply {
 
 type Part = Record<string, unknown>;
 
-/** Swap the plain opening for Eumae's own, and hand over the fresh state block.
+/** Swap the plain opening for Eumae's own, and say where the person is.
  *
  *  The settings (mode, role, thinking, language, the clock) already travel as
- *  values in `prompt`, so nothing here has to be parsed back out of prose. The
- *  server composes the instructions and puts this context after them. */
+ *  values in `prompt`, and so does where they are: the server composes the
+ *  instructions and builds the state of the app itself from the person's own
+ *  rows (S5, api/_state.ts), so nothing here writes that block any more.
+ *
+ *  What still rides in `context` is what the room put in for this turn (a
+ *  page's code, a hint). The tool list is not sent either: since S3a the
+ *  server builds it from this spec (api/_prompts.ts, toolsFor), so a "make me
+ *  a thing" turn gets none because its context carries THING_TURN, and
+ *  nothing the browser says can widen or invent a tool. */
 export function withEumae(body: ApiChatBody, where: string): ApiChatBody {
   const spec = body.data.prompt;
-  /* The state of the app first — the tools talk about it — then whatever the
-     room put in for this turn (a page's code, a hint).
-     The tool list is not sent: since S3a the server builds it from this spec
-     (api/_prompts.ts, toolsFor), so a "make me a thing" turn gets none because
-     its context carries THING_TURN, and nothing the browser says can widen or
-     invent a tool. */
-  const context = currentState(where) + (spec.context ?? '');
   return {
     ...body,
     data: {
       ...body.data,
-      prompt: { ...spec, base: 'eumae', context },
+      prompt: { ...spec, base: 'eumae', where },
     },
   };
 }
@@ -56,6 +56,15 @@ export function withEumae(body: ApiChatBody, where: string): ApiChatBody {
 /** `open0` is the card still waiting in this thread, if any: this turn adds to
  *  it (or drops lines from it) instead of starting a new one (his call, Oct 19). */
 export async function runEumaeTurn(body: ApiChatBody, where: string, onText: (full: string) => void, open0?: Plan): Promise<EumaeReply> {
+  /* The server builds the state of the app from the account's rows (S5), so
+     anything typed a second ago has to be saved up there before the turn asks.
+     A save that cannot finish does not stop the turn: it runs on the last
+     state the account has. */
+  try {
+    await flushNow();
+  } catch {
+    /* Could not save — the turn goes on with what the server already holds. */
+  }
   const base = withEumae(body, where);
   const heard = [...body.data.conversationHistory.filter((m) => m.role === 'user').map((m) => m.content), body.data.message].join('\n');
   const plan = open0 && open0.status === 'pending' ? continuePlan(open0) : newPlan();

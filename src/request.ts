@@ -56,8 +56,20 @@ export interface PromptSpec {
    *  loaded from outside. Studio sets it (it builds pages whatever mode the
    *  picker is on); the server adds its own words. */
   visual?: boolean;
-  /** What the app knows this turn — its state, a page's code, a spec, a hint. */
+  /** What the app knows this turn — a page's code, a spec, a hint. Since S5
+   *  the state of the app is not here: the server builds it from the person's
+   *  own rows (api/_state.ts). */
   context?: string;
+  /** Where in the app the person is ("Chat", "Tasks office") — set by
+   *  withEumae (src/eumae/loop.ts) so the server's state block can say it. */
+  where?: string;
+  /** The person's clock as values, for the server's state block (S5): today's
+   *  local date (YYYY-MM-DD), minutes past local midnight, and the timezone
+   *  name. The server runs on UTC and must still decide "overdue" on the
+   *  person's clock, not its own. */
+  today?: string;
+  mins?: number;
+  tz?: string;
 }
 
 /** How this one message was asked: the chat's turn, plus the two things that
@@ -188,9 +200,8 @@ export interface ApiChatBody {
  *  it into the prompt as "Current date and time: …" and a setting that carries
  *  a newline is a second instruction hiding in a setting. Every request carries
  *  it, so the model always knows what "now", "tonight" and "tomorrow" mean. */
-function clockLine(): string {
-  const now = new Date();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+function clockLine(now: Date): string {
+  const tz = zoneOf();
   const date = now.toLocaleDateString(undefined, {
     weekday: 'long',
     year: 'numeric',
@@ -199,6 +210,23 @@ function clockLine(): string {
   });
   const time = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return `${date}, ${time} (${tz})`;
+}
+
+/** The device's timezone name, or UTC where the browser cannot say. */
+function zoneOf(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** The person's local date as YYYY-MM-DD — one of the three clock values the
+ *  server's state block is built from (S5). */
+function dayOf(now: Date): string {
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${m}-${d}`;
 }
 
 /** Items added from the office's Context tab ride under the message as text. */
@@ -215,6 +243,7 @@ export function toApiBody(
 ): ApiChatBody {
   const attachments = refsToAttachments(req.refs);
   const model = modelKey(req.model);
+  const now = new Date();
   return {
     action: 'chatStream',
     data: {
@@ -229,7 +258,10 @@ export function toApiBody(
         ...(customRole && customRole.tone ? { tone: customRole.tone } : {}),
         ...(customRole && customRole.style ? { style: customRole.style } : {}),
         ...(customRole && customRole.purpose ? { purpose: customRole.purpose } : {}),
-        now: clockLine(),
+        now: clockLine(now),
+        today: dayOf(now),
+        mins: now.getHours() * 60 + now.getMinutes(),
+        tz: zoneOf(),
         lang: storedVoiceLang().english,
       },
       conversationHistory: historyOf(history),

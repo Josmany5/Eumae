@@ -1,8 +1,8 @@
-import type { Milestone } from './milestones';
-import { getTasks } from './tasks';
-import { getEvents, attendanceOf } from './events';
-import { createStore } from './storage';
-import { eventDay } from './due';
+import type { Milestone } from './milestones.js';
+import { getTasks } from './tasks.js';
+import { getEvents, attendanceOf } from './events.js';
+import { createStore } from './storage.js';
+import { eventDay } from './due.js';
 
 /* Goals: the long game. Fields follow the mockup's Goals page
  * (`{id,t,d,st,td}` — title, detail, status, target date). Example seeds are

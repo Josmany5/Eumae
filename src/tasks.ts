@@ -1,4 +1,4 @@
-import { createStore } from './storage';
+import { createStore } from './storage.js';
 
 /* Tasks: what the day asks of you.
  *

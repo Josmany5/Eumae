@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyCaller } from './_caller.js';
-import { composePrompt, toolsFor } from './_prompts.js';
+import { callerToken, verifyCaller } from './_caller.js';
+import { readMemories } from './_memory.js';
+import { readState, type StateSpec } from './_state.js';
+import { composePrompt, toolsFor, type ServerNotes } from './_prompts.js';
 import { FREE_ALLOWANCE_USD, monthSpend, nextMonthStart, recordUsage } from './_usage.js';
 import { withRequestScope } from './_scope.js';
 import { screenCall } from '../src/eumae/screen.js';
@@ -303,6 +305,23 @@ function deadlineMs(): number {
   return Number.isFinite(override) && override > 0 ? override : DEADLINE_MS;
 }
 
+/* The system prompt for one turn, with the notes the server writes itself for
+ * an Eumae turn (S4, S5): the state of the caller's app and the memories they
+ * asked Eumae to remember, both read from their own rows — api/_state.ts and
+ * api/_memory.ts — never from the request. The spec is checked first, so a
+ * request that is not the app's never reaches the database; a plain chat turn
+ * (Studio included) is composed without them. Null is the 400. */
+async function promptFor(spec: unknown, token: string, callerId: string): Promise<string | null> {
+  if (!composePrompt(spec)) return null;
+  const s = spec as { base?: unknown } & StateSpec;
+  let notes: ServerNotes | undefined;
+  if (s.base === 'eumae') {
+    const [state, memory] = await Promise.all([readState(token, callerId, s), readMemories(token, callerId)]);
+    notes = { ...(state ? { state } : {}), ...(memory ? { memory } : {}) };
+  }
+  return composePrompt(spec, notes);
+}
+
 /* Every request runs in its own storage scope (S3b, api/_scope.ts) and under
  * the one deadline above. `respond` is the endpoint itself, given the signal
  * the deadline aborts. */
@@ -351,6 +370,10 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
   if (!callerId) {
     return res.status(401).json({ error: 'Sign in required' });
   }
+  /* The same token, for the two reads that run as the caller (S4 memories,
+     S5 state): callerClient sends it with every query, so row-level security
+     is what keeps the answer to their own rows. */
+  const token = callerToken(req);
 
   /* The allowance: $2 of real AI spend a month per signed-in person
      (2026-12-16). Read from the usage table before any provider key is used.
@@ -412,7 +435,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
          data for this turn. A request that is not one of those is refused, so
          the endpoint cannot be borrowed with someone's own instructions. */
       const spec = (body as { prompt?: unknown }).prompt;
-      const prompt = composePrompt(spec);
+      const prompt = await promptFor(spec, token, callerId);
       if (!prompt) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
@@ -504,7 +527,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
          data for this turn. A request that is not one of those is refused, so
          the endpoint cannot be borrowed with someone's own instructions. */
       const spec = (body as { prompt?: unknown }).prompt;
-      const prompt = composePrompt(spec);
+      const prompt = await promptFor(spec, token, callerId);
       if (!prompt) {
         return res.status(400).json({ error: 'Unsupported request' });
       }

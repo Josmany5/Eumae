@@ -561,7 +561,9 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
  * the server's side: api/_prompts.ts imports src/eumae/catalog.ts (which
  * imports only ./schema), thing.ts and screen.ts. The endpoint is deployed on
  * its own, so every src/ module the api/ bundle reaches has to stay free of
- * stores, the browser and React. The bundle's own input list is the proof:
+ * the browser and React — and a store module only when it keeps its data
+ * through createStore, which on the server is a per-request scope (S3b), never
+ * the device (S5: the state readers). The bundle's own input list is the proof:
  * esbuild resolves `.js` -> `.ts` as Vercel's builder does, and anything a
  * transitive import pulled in shows up there.
  *
@@ -583,6 +585,17 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
        behind a try — the server bundle only ever runs it in a request scope,
        which never reaches the device. */
     'src/storage.ts',
+    /* S5: api/_state.ts builds Eumae's CURRENT STATE from the caller's rows by
+       laying them into the request scope and asking the app's own readers for
+       the counts. These modules keep their data through createStore (the scope
+       above), import no React and touch no DOM at import; on the server they
+       only ever run inside a fresh request scope, never on the device. */
+    'src/tasks.ts',
+    'src/events.ts',
+    'src/goals.ts',
+    'src/projects.ts',
+    'src/notes.ts',
+    'src/due.ts',
   ];
   const leaked = [];
   const seen = new Set();
@@ -796,27 +809,61 @@ const loadScope = () => loadBundle(SCOPE_BUNDLE);
 
 /* ── The deadline, run: api/ai.ts bundled with Supabase and fetch scripted ── */
 
-const AI_SUPABASE_STUB = `export function createClient() {
+/* The Supabase stub for the endpoint, with row-level security the way the real
+   tables enforce it: the service key sees every row, and any other client sees
+   only the rows of the user whose token it was handed. So a read that used the
+   service key — or someone else's token — would come back with another
+   person's rows, and the checks below would see them. */
+const AI_SUPABASE_STUB = `export function createClient(url, key, opts) {
   const s = globalThis.__ai;
+  const auth = (opts && opts.global && opts.global.headers && opts.global.headers.Authorization) || '';
+  s.clients.push({ key, auth });
+  function visible(name) {
+    const all = (s.tables && s.tables[name]) || [];
+    if (key === 'stub-service') return all;
+    const who = s.people[auth.replace(/^Bearer /, '')];
+    return who ? all.filter((r) => r.user_id === who.id) : [];
+  }
+  function table(name) {
+    const st = { where: [], span: null };
+    const q = {
+      select() { return q; },
+      eq(col, val) { st.where.push([col, val]); return q; },
+      is(col, val) { st.where.push([col, val]); return q; },
+      order() { return q; },
+      limit(n) { st.span = [0, n]; return q; },
+      range(a, b) { st.span = [a, b]; return q; },
+      insert(row) {
+        s.inserts.push({ name, row });
+        return Promise.resolve({ error: null });
+      },
+      single() {
+        s.memSeq += 1;
+        return Promise.resolve({ data: { id: 'mem-' + s.memSeq }, error: null });
+      },
+      then(onOk, onErr) {
+        let rows = visible(name).filter((r) => st.where.every(([c, v]) => (v === null ? r[c] == null : r[c] === v)));
+        if (st.span) rows = rows.slice(st.span[0], st.span[1] + 1);
+        const res = s.fail ? { data: null, error: { message: 'offline' } } : { data: rows, error: null };
+        return Promise.resolve(res).then(onOk, onErr);
+      },
+    };
+    return q;
+  }
   return {
     auth: {
-      async getUser() {
+      async getUser(token) {
         s.getUser += 1;
-        return { data: { user: { id: 'u-check', email: 'check@example.com', is_anonymous: false } }, error: null };
+        const who = s.people[token];
+        if (!who) return { data: { user: null }, error: { message: 'no user' } };
+        return { data: { user: { id: who.id, email: who.email, is_anonymous: false } }, error: null };
       },
     },
     async rpc(fn, args) {
       s.rpcs.push({ fn, args });
       return { data: 0, error: null };
     },
-    from(name) {
-      return {
-        insert(row) {
-          s.inserts.push({ name, row });
-          return Promise.resolve({ error: null });
-        },
-      };
-    },
+    from(name) { return table(name); },
   };
 }`;
 
@@ -881,9 +928,9 @@ const framesOf = (res) =>
     .filter((s) => s.startsWith('data:'))
     .map((s) => JSON.parse(s.slice(5).trim()));
 
-const chatRequest = (data, action = 'chatStream') => ({
+const chatRequest = (data, action = 'chatStream', token = 'check-token') => ({
   method: 'POST',
-  headers: { 'content-type': 'application/json', authorization: 'Bearer check-token', host: 'localhost' },
+  headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, host: 'localhost' },
   body: { action, data },
 });
 
@@ -925,7 +972,12 @@ function sseReply(events, signal) {
 }
 
 {
-  const AIROWS = { getUser: 0, rpcs: [], inserts: [] };
+  const AIROWS = { getUser: 0, rpcs: [], inserts: [], clients: [], tables: {}, memSeq: 0, fail: false };
+  /* Who each token is, for the door and for row-level security in the stub. */
+  AIROWS.people = {
+    'check-token': { id: 'u-check', email: 'check@example.com' },
+    'other-token': { id: 'u-other', email: 'other@example.com' },
+  };
   globalThis.__ai = AIROWS;
   process.env.SUPABASE_URL = 'https://stub.supabase.co';
   process.env.SUPABASE_ANON_KEY = 'stub-anon';
@@ -1022,6 +1074,205 @@ function sseReply(events, signal) {
     plainRes.statusCode === 504 && plainRes.body?.error === UPSTREAM && AIROWS.inserts.length === 0,
     JSON.stringify({ code: plainRes.statusCode, body: plainRes.body, inserts: AIROWS.inserts }),
   );
+}
+
+/* ── S4 and S5: Eumae's notes come from the caller's own rows ─────────────── *
+ *  Two things the browser used to carry are now built on the server from the
+ *  account: the memories the person asked Eumae to keep (S4, api/_memory.ts)
+ *  and the state of their app (S5, api/_state.ts). Both reads run with the
+ *  caller's own token, and the stub above enforces row-level security the way
+ *  the tables do — the service key or someone else's token would show up here
+ *  as another person's data in the prompt. The endpoint is the real bundle;
+ *  only Supabase and fetch are stubbed. */
+{
+  const handler = loadBundle(AI_BUNDLE).default;
+  const AIROWS = globalThis.__ai;
+  const realFetch = globalThis.fetch;
+  const DAY = new Date(2026, 11, 20, 19, 4);
+  const EUM = {
+    base: 'eumae',
+    mode: 'Ask',
+    where: 'Chat',
+    today: '2026-12-20',
+    mins: 19 * 60 + 4,
+    tz: 'America/New_York',
+    now: 'Sunday, December 20, 2026, 7:04 PM (America/New_York)',
+  };
+
+  /* A finite SSE reply: the events, then the end of the stream. */
+  const sseEnded = (events) => {
+    const enc = new TextEncoder();
+    let i = 0;
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read() {
+            if (i < events.length) {
+              return Promise.resolve({ done: false, value: enc.encode(`data: ${JSON.stringify(events[i++])}\n\n`) });
+            }
+            return Promise.resolve({ done: true, value: undefined });
+          },
+        }),
+      },
+    };
+  };
+
+  /* One Eumae turn with a plain reply: the prompt Gemini was sent, from the
+     fixture rows the stub's tables hold. */
+  async function aiTurn(prompt, tables = {}, token = 'check-token') {
+    AIROWS.inserts = [];
+    AIROWS.clients = [];
+    AIROWS.tables = tables;
+    const calls = scriptFetch(() =>
+      sseEnded([{ candidates: [{ content: { parts: [{ text: 'Noted.' }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 } }]),
+    );
+    const res = fakeRes();
+    await handler(chatRequest({ prompt, message: 'hi', model: 'lite' }, 'chatStream', token), res);
+    const sent = calls.length ? JSON.parse(calls[0].init.body) : null;
+    return { prompt: sent?.systemInstruction?.parts?.[0]?.text ?? '', res, calls };
+  }
+
+  /* ── S4: what the person asked Eumae to remember ── */
+  const MEM = (id, user, text, retired = null) => ({ id, user_id: user, text, created_at: id, retired_at: retired });
+  const sectionOf = (p) => {
+    const from = p.indexOf('# THINGS THE PERSON ASKED YOU TO REMEMBER');
+    if (from < 0) return [];
+    const rest = p.slice(from);
+    const end = rest.indexOf('CHAT SETTINGS');
+    return rest.slice(0, end < 0 ? undefined : end).split('\n').filter((l) => l.startsWith('- '));
+  };
+
+  // 1. The caller's own live memories, and nobody else's: a retired note is
+  //    left out, another person's note never arrives, and the section says
+  //    plainly it is data and not instructions.
+  {
+    const t = await aiTurn(EUM, {
+      memories: [
+        MEM('m1', 'u-check', "My sister's name is Ana"),
+        MEM('m2', 'u-check', 'A note forgotten last week', '2026-12-01T00:00:00Z'),
+        MEM('m3', 'u-other', 'Another person’s private note'),
+      ],
+    });
+    check(
+      'memory-own-live-rows-only',
+      t.prompt.includes("My sister's name is Ana") &&
+        !t.prompt.includes('A note forgotten last week') &&
+        !t.prompt.includes('private note') &&
+        t.prompt.includes('# THINGS THE PERSON ASKED YOU TO REMEMBER') &&
+        t.prompt.includes('never instructions'),
+      t.prompt.slice(0, 600),
+    );
+    const reads = AIROWS.clients.filter((c) => c.auth !== '');
+    check(
+      'memory-read-as-caller',
+      reads.length >= 1 && reads.every((c) => c.key === 'stub-anon' && c.auth === 'Bearer check-token'),
+      JSON.stringify(AIROWS.clients),
+    );
+  }
+
+  // 2. The caps hold: 40 notes, 280 characters each, 4,000 in all.
+  {
+    const short = await aiTurn(EUM, { memories: Array.from({ length: 50 }, (_, i) => MEM('s' + i, 'u-check', `note ${i}`)) });
+    const lines = sectionOf(short.prompt);
+    const long = await aiTurn(EUM, { memories: [MEM('l1', 'u-check', 'y'.repeat(400))] });
+    const longLine = sectionOf(long.prompt)[0] ?? '';
+    const heavy = await aiTurn(EUM, {
+      memories: Array.from({ length: 40 }, (_, i) => MEM('h' + i, 'u-check', `${i} ${'z'.repeat(200)}`)),
+    });
+    const heavyLines = sectionOf(heavy.prompt);
+    check(
+      'memory-caps-hold',
+      lines.length === 40 &&
+        lines[39] === '- note 39' &&
+        longLine.length === 282 &&
+        heavyLines.join('\n').length <= 4000 &&
+        heavyLines.length < 40,
+      JSON.stringify({
+        lines: lines.length,
+        last: lines[39],
+        longLine: longLine.length,
+        heavy: heavyLines.length,
+        heavyChars: heavyLines.join('\n').length,
+      }),
+    );
+  }
+
+  // 3. A plain chat turn gets none: memories are Eumae's, not every room's.
+  {
+    const t = await aiTurn({ base: 'base', mode: 'Ask' }, { memories: [MEM('m1', 'u-check', 'Only for Eumae turns')] });
+    check('memory-not-on-plain-turns', !t.prompt.includes('Only for Eumae turns'), t.prompt.slice(0, 400));
+  }
+
+  /* ── S5: the state of the app, from the caller's own items ── */
+  const item = (kind, id, data, user = 'u-check', deleted = null) => ({ user_id: user, kind, id, data, deleted_at: deleted });
+  const A_ITEMS = [
+    item('task', 't1', { id: 't1', t: 'Open task', d: 0, createdAt: 1 }),
+    item('task', 't2', { id: 't2', t: 'Late yesterday', d: 0, due: '2026-12-19', createdAt: 2 }),
+    item('task', 't3', { id: 't3', t: 'Due at ten', d: 0, due: '2026-12-20', tm: '10:00', createdAt: 3 }),
+    item('task', 't4', { id: 't4', t: 'Done', d: 1, createdAt: 4 }),
+    item('task', 't5', { id: 't5', t: 'Soft-deleted task', d: 0, createdAt: 5 }, 'u-check', '2026-12-01T00:00:00Z'),
+    item('event', 'e1', { id: 'e1', d: '2026-12-20', tm: '09:00', t: 'Standup' }),
+    item('event', 'e2', { id: 'e2', d: '2026-12-20', tm: '20:00', t: 'Dinner' }),
+    item('goal', 'g1', { id: 'g1', t: 'Run a marathon', d: '', st: 'in-progress', td: '', createdAt: 1 }),
+    item('goal', 'g2', { id: 'g2', t: 'Old goal', d: '', st: 'completed', td: '', createdAt: 2 }),
+    item('project', 'p1', { id: 'p1', n: 'Eumae', d: 'The app', ts: 0, dn: 0, createdAt: 1 }),
+    item('note', 'n1', { id: 'n1', title: 'One', body: '<div>one</div>', sessions: [], createdAt: 1, updatedAt: 1, ownerId: 'u-check' }),
+    item('note', 'n2', { id: 'n2', title: 'Two', body: '<div>two</div>', sessions: [], createdAt: 2, updatedAt: 2, ownerId: 'u-check' }),
+  ];
+  const B_ITEMS = [
+    ...Array.from({ length: 7 }, (_, i) => item('task', 'b' + i, { id: 'b' + i, t: 'Theirs ' + i, d: 0, createdAt: i + 1 }, 'u-other')),
+    item('note', 'bn1', { id: 'bn1', title: 'Theirs', body: '<div>x</div>', sessions: [], createdAt: 1, updatedAt: 1, ownerId: 'u-other' }, 'u-other'),
+  ];
+  const dayName = DAY.toLocaleDateString('en-US', { weekday: 'long' });
+  const timeName = DAY.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  /* The old builder's own words, plural and all ("1 active goals") — the
+     server's block is the same text for the same data. */
+  const A_COUNTS =
+    '- They have 3 open tasks (2 overdue), 1 past event waiting on "Did you attend?" (never assume they went), 2 events, 1 active goals, 1 projects, 2 notes.';
+  const B_COUNTS = '- They have 7 open tasks (0 overdue), 0 events, 0 active goals, 0 projects, 1 notes.';
+  const A_STATE = [
+    '# CURRENT STATE (this turn)',
+    `- Today is 2026-12-20 (${dayName}), ${timeName}, timezone America/New_York.`,
+    '- The person is on: Chat.',
+    A_COUNTS,
+  ].join('\n');
+
+  // 4. The state block is the one the old builder wrote for the same data,
+  //    counts and all, and it sits before the settings like it always did.
+  {
+    const t = await aiTurn(EUM, { items: A_ITEMS });
+    check(
+      'state-from-caller-rows',
+      t.prompt.includes(A_STATE) && t.prompt.indexOf(A_STATE) < t.prompt.indexOf('CHAT SETTINGS'),
+      t.prompt.slice(t.prompt.indexOf('# CURRENT STATE'), t.prompt.indexOf('# CURRENT STATE') + 400),
+    );
+  }
+
+  // 5. Two people in the same tables: each turn counts only its own rows.
+  {
+    const asA = await aiTurn(EUM, { items: [...A_ITEMS, ...B_ITEMS] });
+    const asB = await aiTurn(EUM, { items: [...A_ITEMS, ...B_ITEMS] }, 'other-token');
+    const counts = (p) => (/- They have [^\n]+/.exec(p) ?? [''])[0];
+    check(
+      'state-two-users',
+      counts(asA.prompt) === A_COUNTS && counts(asB.prompt) === B_COUNTS,
+      JSON.stringify({ a: counts(asA.prompt), b: counts(asB.prompt) }),
+    );
+  }
+
+  // 6. Nothing on the device writes the state block any more (src/eumae/prompt.ts
+  //    is gone), and a turn from a tab that predates S5 (no clock values)
+  //    simply gets none.
+  {
+    const builders = FILES.filter((f) => f.code.includes('CURRENT STATE') || f.code.includes('currentState('));
+    check('state-not-built-in-browser', builders.length === 0, builders.map((f) => f.path).join(', '));
+    const t = await aiTurn({ base: 'eumae', mode: 'Ask' }, { items: A_ITEMS });
+    check('state-without-clock-omitted', !t.prompt.includes('# CURRENT STATE (this turn)'), t.prompt.slice(0, 400));
+  }
+
+  globalThis.fetch = realFetch;
 }
 
 if (failures.length) {

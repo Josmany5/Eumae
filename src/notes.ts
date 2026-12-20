@@ -1,4 +1,4 @@
-import { createStore } from './storage';
+import { createStore } from './storage.js';
 
 /** One entry in a note — a single writing session. */
 export interface NoteEntry {

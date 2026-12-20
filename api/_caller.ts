@@ -17,12 +17,35 @@ import { createClient } from '@supabase/supabase-js';
  *
  *  checks/door.mjs reads this file for the guest verdict, so the check still
  *  holds wherever the function lives. */
+
+/** The bearer token the request carries, '' when there is none. verifyCaller
+ *  decides whether it belongs to a real person; this hands the same token to
+ *  the reads that run as that person (api/_memory.ts, api/_state.ts). */
+export function callerToken(req: VercelRequest): string {
+  const header = req.headers.authorization || '';
+  return header.startsWith('Bearer ') ? header.slice(7) : '';
+}
+
+/** A Supabase client that acts AS the caller: the anon key plus the request's
+ *  own token. Row-level security (supabase/001_core.sql, own_rows) decides
+ *  what it can reach — only that person's rows — which is why the server
+ *  reads the caller's memories and items through this and never through the
+ *  service key. */
+export function callerClient(token: string) {
+  const url = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error('Supabase is not configured');
+  return createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 export async function verifyCaller(req: VercelRequest): Promise<string | null> {
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   if (!url || !anonKey) throw new Error('Supabase is not configured');
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const token = callerToken(req);
   if (!token) return null;
   const supabase = createClient(url, anonKey);
   const { data, error } = await supabase.auth.getUser(token);

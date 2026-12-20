@@ -6,8 +6,8 @@
  *
  * An event that has ended is not assumed attended: it waits for "Did you
  * attend?" (Attended / Not attended), kept per occurrence in events.ts. */
-import type { Task } from './tasks';
-import { type CalEvent, attendanceOf, dayEvents, importanceOf, mins, occursOn, ymd } from './events';
+import type { Task } from './tasks.js';
+import { type CalEvent, attendanceOf, dayEvents, importanceOf, mins, occursOn, ymd } from './events.js';
 
 /** How far back the app still asks "Did you attend?". Older ones are left alone. */
 export const ASK_DAYS = 7;
