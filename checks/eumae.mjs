@@ -30,7 +30,7 @@ globalThis.localStorage = {
 
 const out = buildSync({
   stdin: {
-    contents: `export * from './src/eumae/dispatcher'; export { REGISTRY, humanTimes } from './src/eumae/registry'; export { resolveDate, resolveTime } from './src/eumae/when'; export { guessesIn } from './src/eumae/guess'; export { check, toGemini } from './src/eumae/schema';
+    contents: `export * from './src/eumae/dispatcher'; export { REGISTRY, humanTimes, getAction } from './src/eumae/registry'; export { CATALOG, getMeta, declarations, DROP_LINES } from './src/eumae/catalog'; export { screenCall } from './src/eumae/screen'; export { runEumaeTurn } from './src/eumae/loop'; export { toApiBody } from './src/request'; export { resolveDate, resolveTime } from './src/eumae/when'; export { guessesIn } from './src/eumae/guess'; export { check, toGemini } from './src/eumae/schema';
       export { getTasks, getTask } from './src/tasks'; export { getEvents, saveEvent, ymd } from './src/events'; export { getGoals, goalOf, goalLinkedIds } from './src/goals';
       export { getProjects, linkedIds } from './src/projects'; export { getNotes, titleOf } from './src/notes'; export { parseEvent } from './src/chat'; export { getLists, addList } from './src/tasks'; export { getThreads, saveThread, getCurrentThreadId, setCurrentThreadId } from './src/threads'; export { getFiles, getFavs, getTrash, allFolders, folderOf, folderPrefs } from './src/library';`,
     resolveDir: new URL('..', import.meta.url).pathname,
@@ -76,6 +76,59 @@ const stage = (calls, heard = "") => {
   check('registry-no-singular-creates', !names.some((n) => /^create_(task|event|goal|project|note)$/.test(n)), names.filter((n) => n.startsWith('create_')).join(','));
   const creates = M.REGISTRY.filter((a) => a.name.startsWith('create_') && a.name !== 'create_list');
   check('creates-take-lists', creates.every((a) => Object.values(a.params.properties).some((p) => p.type === 'array')));
+  /* S3a: the catalog is the single list — the description, risk and form the
+     model reads, and the runner that does the work are paired one to one by
+     name, and no runner is left over behind a name the catalog dropped. */
+  const pairs =
+    M.CATALOG.length === M.REGISTRY.length &&
+    M.CATALOG.every((meta) => {
+      const a = M.getAction(meta.name);
+      return !!a && a.description === meta.description && a.risk === meta.risk && a.params === meta.params && typeof a.run === 'function';
+    }) &&
+    M.REGISTRY.every((a) => !!M.getMeta(a.name));
+  check('registry-pairs', pairs, `${M.CATALOG.length} catalog vs ${M.REGISTRY.length} runners`);
+}
+
+// 1b. The server's screen (S3a): the same refusals, word for word, without the stores.
+{
+  const both = (name, args) => ({ screened: M.screenCall(name, args), dispatched: stage([{ name, args }]).res[0] });
+  const malformed = both('create_tasks', { tasks: [] });
+  check(
+    'screen-malformed-says-what-dispatch-says',
+    !malformed.screened.ok && malformed.screened.error === malformed.dispatched.response.error,
+    `${malformed.screened.error} vs ${malformed.dispatched.response.error}`,
+  );
+  const unknownTool = both('create_task', { title: 'x' });
+  check(
+    'screen-unknown-says-what-dispatch-says',
+    !unknownTool.screened.ok && unknownTool.screened.error === unknownTool.dispatched.response.error,
+    `${unknownTool.screened.error} vs ${unknownTool.dispatched.response.error}`,
+  );
+  const badWhen = both('create_tasks', { tasks: [{ title: 'x', due: 'the day before never' }] });
+  check(
+    'screen-when-says-what-dispatch-says',
+    !badWhen.screened.ok && badWhen.screened.error === badWhen.dispatched.response.error,
+    `${badWhen.screened.error} vs ${badWhen.dispatched.response.error}`,
+  );
+  check(
+    'screen-accepts-a-good-call',
+    M.screenCall('create_tasks', { tasks: [{ title: 'Buy milk', due: 'tomorrow' }] }).ok === true &&
+      M.screenCall('create_events', { events: [{ title: 'Standup', date: today, start: '15:00' }] }).ok === true,
+  );
+  check(
+    'screen-cards-lines',
+    M.screenCall(M.DROP_LINES, { lines: [1] }).ok === true && M.screenCall(M.DROP_LINES, { lines: [] }).ok === false && M.screenCall(M.DROP_LINES, {}).ok === false,
+  );
+  check(
+    'screen-nothing-the-model-can-say-throws',
+    [undefined, null, 'x', 7, [], { lines: 'no' }].every((args) => {
+      try {
+        return M.screenCall('create_tasks', args).ok === false && M.screenCall('nope', args).ok === false;
+      } catch {
+        return false;
+      }
+    }),
+  );
 }
 
 // 2. Three tasks are three tasks, and nothing is made before Approve.
@@ -376,6 +429,70 @@ const stage = (calls, heard = "") => {
   check('w2b-delete-folder-keeps-files', !M.allFolders().includes('Decks') && M.getFiles().some((f) => f.id === a.id));
   M.executePlan(P([{ name: 'empty_trash', args: {} }]));
   check('w2b-empty-trash', M.getTrash().length === 0);
+}
+
+// Wave 3a: a call the server refused is never dispatched by the loop.
+//
+// The server relays a call it screened out with `refused` beside it (S3a). The
+// loop must answer the model with that sentence and NOT run the dispatcher:
+// two places acting on one call would stage a plan from a call the server
+// already turned down. The case that proves it uses a call the dispatcher WOULD
+// accept (create_tasks, one title) — refused only because the frame says so.
+// If the loop dispatched it anyway, a plan would be staged below, and the
+// check would fail. The good call riding in the same reply is the control: it
+// must still be dispatched, so a loop that skipped everything could not pass.
+{
+  const sse = (objs) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          for (const o of objs) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(o)}\n\n`));
+          c.close();
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+    );
+  const ask = (text) =>
+    M.toApiBody({ mode: 'Ask', role: '', skill: '', thinking: 'Balanced', model: 'Auto', refs: [], text }, []);
+  const realFetch = globalThis.fetch;
+  const REFUSED = 'The create_tasks call was malformed: refused by the server screen. Nothing was done; fix it and call again.';
+  const GOOD = { name: 'create_tasks', args: { tasks: [{ title: 'Call mom' }] } };
+  const BAD = { name: 'create_tasks', args: { tasks: [{ title: 'Buy milk' }] } };
+  const posts = [];
+  globalThis.fetch = async (_url, init) => {
+    posts.push(JSON.parse(init.body));
+    return posts.length === 1
+      ? sse([{ functionCall: BAD, refused: REFUSED }, { functionCall: GOOD }, { done: true }])
+      : sse([{ text: 'Done.' }, { done: true }]);
+  };
+  try {
+    const out = await M.runEumaeTurn(ask('call mom and buy milk'), 'Chat', () => {});
+    const staged = (out.plan?.steps ?? []).flatMap((s) => s.lines.map((l) => l.text));
+    const refusedStep = out.steps.find((s) => s.label === "Couldn't use create tasks" && !s.ok);
+    const okStep = out.steps.find((s) => s.label === 'Planned: create task' && s.ok);
+    /* What the model was told back: one answer per call, in the order sent. */
+    const answered = (posts[1]?.data?.tail ?? [])
+      .filter((c) => c.role === 'user')
+      .flatMap((c) => c.parts.map((p) => p.functionResponse?.response ?? {}));
+    const refusedAnswer = answered.find((r) => r.error === REFUSED);
+    check('loop-3a-answers-refused-call', posts.length === 2 && out.ok === true, `${posts.length} posts, ok=${out.ok}`);
+    check('loop-3a-refused-not-dispatched', !staged.some((t) => t.includes('Buy milk')), JSON.stringify(staged));
+    check('loop-3a-refused-still-reported', !!refusedStep, JSON.stringify(out.steps));
+    check(
+      'loop-3a-refusal-sent-back-to-model',
+      !!refusedAnswer && answered.length === 2 && JSON.stringify(answered).includes('Call mom'),
+      JSON.stringify(answered),
+    );
+    check(
+      'loop-3a-refusal-answer-carries-no-stage',
+      !!refusedAnswer && refusedAnswer.ok === false && !('staged' in refusedAnswer),
+      JSON.stringify(refusedAnswer ?? null),
+    );
+    check('loop-3a-control-good-call-dispatched', staged.some((t) => t.includes('Call mom')) && !!okStep, JSON.stringify(staged));
+    check('loop-3a-nothing-created-before-approve', M.getTasks().filter((t) => t.t === 'Call mom' || t.t === 'Buy milk').length === 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 }
 
 if (failures.length) {

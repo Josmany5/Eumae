@@ -165,7 +165,6 @@ export interface ApiChatBody {
     message: string;
     attachments?: Attachment[];
     model?: string;
-    functionDeclarations?: unknown[];
     /** This turn's tool exchange so far (Eumae's calls and the app's answers). */
     tail?: unknown[];
   };
@@ -176,9 +175,9 @@ export interface ApiChatBody {
  *
  *  `chatStream` rather than `chat` (the server has both) because the thread is
  *  the streaming path — the mockup streams (1872) and reads SSE frames out of
- *  the response (1880). `functionDeclarations` is a pass-through and is not
- *  invented here: a tool set belongs to the harness (the mockup declares exactly
- *  one tool, `generate_image`, at 1627), and nothing asks for tools yet.
+ *  the response (1880). The tool list is not here: since S3a the server builds
+ *  it from the prompt spec (api/_prompts.ts, toolsFor), and a
+ *  `functionDeclarations` an old tab still sends is ignored there.
  *
  *  `message` is `req.text` as typed. The mockup also has a fallback for a turn
  *  that is *only* a file — "What is in this document?" / "What is in this
@@ -213,7 +212,6 @@ export function toApiBody(
   req: TurnRequest,
   history: readonly ThreadTurn[],
   customRole?: CustomRole | null,
-  functionDeclarations?: unknown[],
 ): ApiChatBody {
   const attachments = refsToAttachments(req.refs);
   const model = modelKey(req.model);
@@ -238,7 +236,6 @@ export function toApiBody(
       message: req.text + ctxBlock(req.refs) + replyLanguageNudge(),
       ...(attachments.length ? { attachments } : {}),
       ...(model ? { model } : {}),
-      ...(functionDeclarations && functionDeclarations.length ? { functionDeclarations } : {}),
     },
   };
 }

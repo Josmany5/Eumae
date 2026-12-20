@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { verifyCaller } from './_caller.js';
-import { composePrompt } from './_prompts.js';
+import { composePrompt, toolsFor } from './_prompts.js';
 import { FREE_ALLOWANCE_USD, monthSpend, nextMonthStart, recordUsage } from './_usage.js';
+import { screenCall } from '../src/eumae/screen.js';
 
 /* Google's Chirp 3: HD locales (cloud.google.com/text-to-speech/docs/chirp3-hd,
    read 2026-10-20). The client's list is src/voiceLang.ts. */
@@ -115,10 +116,12 @@ const MODEL_IDS: Record<string, string> = {
 
 /* Tool turns need a model that can use search and the app's tools in one
    request; the 2.5 generation can't combine them and is the weakest at picking
-   the right tool. So a tool turn on a 2.5 model moves up to the lite 3.x rung. */
-function toolModel(modelId: string, functionDeclarations: unknown[] | undefined): string {
-  const tools = Array.isArray(functionDeclarations) && functionDeclarations.length > 0;
-  return tools && /^gemini-2\./.test(modelId) ? MODEL_IDS.lite : modelId;
+   the right tool. So a tool turn on a 2.5 model moves up to the lite 3.x rung.
+   `tools` is the list the server built for this turn (toolsFor), never the
+   caller's (S3a). */
+function toolModel(modelId: string, tools: unknown[] | undefined): string {
+  const on = Array.isArray(tools) && tools.length > 0;
+  return on && /^gemini-2\./.test(modelId) ? MODEL_IDS.lite : modelId;
 }
 
 /* The largest request this endpoint will even look at. */
@@ -228,16 +231,16 @@ function buildGeminiBody(
   message: string,
   conversationHistory: ChatMessage[] | undefined,
   attachments: unknown,
-  functionDeclarations: unknown[] | undefined,
+  tools: Record<string, unknown>[] | undefined,
   tail?: unknown
 ) {
-  const combineTools = Array.isArray(functionDeclarations) && functionDeclarations.length > 0;
+  const combineTools = Array.isArray(tools) && tools.length > 0;
   return {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: buildContents(message, conversationHistory, attachments, tail),
     tools: [
       { google_search: {} },
-      ...(combineTools ? [{ function_declarations: functionDeclarations }] : []),
+      ...(combineTools ? [{ function_declarations: tools }] : []),
     ],
     ...(combineTools ? { toolConfig: { includeServerSideToolInvocations: true } } : {}),
     /* With tools on, the model is choosing which form to fill and how: a cooler
@@ -365,19 +368,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'chat') {
-      const { conversationHistory, message, attachments, functionDeclarations } = body as {
+      const { conversationHistory, message, attachments } = body as {
         prompt?: unknown;
         conversationHistory?: ChatMessage[];
         message: string;
         attachments?: unknown;
-        functionDeclarations?: unknown[];
         model?: string;
       };
       /* Eumae's instructions are composed here (api/_prompts.ts) from a spec of
          choices — base, mode, role, language, the person's clock, and the app's
          data for this turn. A request that is not one of those is refused, so
          the endpoint cannot be borrowed with someone's own instructions. */
-      const prompt = composePrompt((body as { prompt?: unknown }).prompt);
+      const spec = (body as { prompt?: unknown }).prompt;
+      const prompt = composePrompt(spec);
       if (!prompt) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
@@ -386,7 +389,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
          sitting on this line until checks/models.mjs went looking for it. It is
          also what a request with no model at all gets, which is Auto. */
       const picked = MODEL_IDS[(body as { model?: string }).model || ''] || MODEL_IDS.auto;
-      const modelId = toolModel(picked, functionDeclarations);
+      /* The tool list is built here from the spec, not read from the request
+         (S3a): a caller's own functionDeclarations is ignored. */
+      const tools = toolsFor(spec);
+      const modelId = toolModel(picked, tools);
       const tail = (body as { tail?: unknown }).tail;
 
       const response = await fetch(
@@ -395,7 +401,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
-            buildGeminiBody(prompt, message, conversationHistory, attachments, functionDeclarations, tail)
+            buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
           ),
         }
       );
@@ -414,7 +420,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const aiResponse = parts.map((p) => p?.text || '').join('');
       const functionCalls = parts
         .filter((p) => p?.functionCall)
-        .map((p) => ({ name: p.functionCall!.name, args: p.functionCall!.args || {} }));
+        .map((p) => {
+          const name = p.functionCall!.name;
+          const args = p.functionCall!.args || {};
+          const screened = screenCall(name, args as Record<string, unknown>);
+          return { name, args, ...(screened.ok ? {} : { refused: screened.error }) };
+        });
 
       const usage = result.usageMetadata || {};
       const grounding = result.candidates?.[0]?.groundingMetadata || null;
@@ -440,19 +451,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'chatStream') {
-      const { conversationHistory, message, attachments, functionDeclarations } = body as {
+      const { conversationHistory, message, attachments } = body as {
         prompt?: unknown;
         conversationHistory?: ChatMessage[];
         message: string;
         attachments?: unknown;
-        functionDeclarations?: unknown[];
         model?: string;
       };
       /* Eumae's instructions are composed here (api/_prompts.ts) from a spec of
          choices — base, mode, role, language, the person's clock, and the app's
          data for this turn. A request that is not one of those is refused, so
          the endpoint cannot be borrowed with someone's own instructions. */
-      const prompt = composePrompt((body as { prompt?: unknown }).prompt);
+      const spec = (body as { prompt?: unknown }).prompt;
+      const prompt = composePrompt(spec);
       if (!prompt) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
@@ -461,7 +472,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
          sitting on this line until checks/models.mjs went looking for it. It is
          also what a request with no model at all gets, which is Auto. */
       const picked = MODEL_IDS[(body as { model?: string }).model || ''] || MODEL_IDS.auto;
-      const modelId = toolModel(picked, functionDeclarations);
+      /* The tool list is built here from the spec, not read from the request
+         (S3a): a caller's own functionDeclarations is ignored. */
+      const tools = toolsFor(spec);
+      const modelId = toolModel(picked, tools);
       const tail = (body as { tail?: unknown }).tail;
 
       const geminiRes = await fetch(
@@ -470,7 +484,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
-            buildGeminiBody(prompt, message, conversationHistory, attachments, functionDeclarations, tail)
+            buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
           ),
         }
       );
@@ -517,9 +531,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
          merged when two in a row shared a name — which turned "create_tasks" twice
          into one call with the second list written over the first. Now every
          part is its own call, relayed with its thought signature. */
+      /* Every call is screened before it is relayed (S3a, src/eumae/screen.ts):
+         a refusal still rides with the call, as `refused`, so the app can answer
+         the model without dispatching it and an old tab that ignores the key
+         still lets the dispatcher refuse it in the same words. */
       const emitFunctionCall = (call: { name: string; args: Record<string, unknown>; sig?: string }) => {
         emittedAnything = true;
-        res.write(`data: ${JSON.stringify({ functionCall: { name: call.name, args: call.args }, ...(call.sig ? { sig: call.sig } : {}) })}\n\n`);
+        const screened = screenCall(call.name, call.args);
+        res.write(`data: ${JSON.stringify({ functionCall: { name: call.name, args: call.args }, ...(screened.ok ? {} : { refused: screened.error }), ...(call.sig ? { sig: call.sig } : {}) })}\n\n`);
       };
       const handleFunctionCallParts = (parts: { text?: string; thoughtSignature?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }[]) => {
         for (const p of parts) {

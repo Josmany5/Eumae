@@ -9,6 +9,7 @@ import { accessToken } from './auth';
  *
  *    { text }                  a piece of the reply — appended to the whole
  *    { functionCall }          the model asked for a tool
+ *    { functionCall, refused } the same, refused by the server's screen (S3a)
  *    { grounding }             a search happened behind this answer
  *    { error: { message } }    the relay could not finish, and the sentence is
  *                              already written for a person to read
@@ -40,6 +41,7 @@ import { accessToken } from './auth';
 export type StreamEvent =
   | { kind: 'text'; text: string }
   | { kind: 'call'; name: string; args: Record<string, unknown>; sig?: string }
+  | { kind: 'refused'; name: string; args: Record<string, unknown>; error: string; sig?: string }
   | { kind: 'grounding'; grounding: unknown }
   | { kind: 'error'; message: string }
   | { kind: 'done' };
@@ -89,6 +91,7 @@ export function parseEvent(frame: string): StreamEvent | null {
   let body: {
     text?: unknown;
     functionCall?: { name?: unknown; args?: unknown };
+    refused?: unknown;
     sig?: unknown;
     grounding?: unknown;
     error?: unknown;
@@ -104,12 +107,19 @@ export function parseEvent(frame: string): StreamEvent | null {
   if (typeof body.text === 'string') return { kind: 'text', text: body.text };
   if (body.functionCall && typeof body.functionCall.name === 'string') {
     const args = body.functionCall.args;
-    return {
-      kind: 'call',
+    const asked = {
       name: body.functionCall.name,
       args: args && typeof args === 'object' ? (args as Record<string, unknown>) : {},
       ...(typeof body.sig === 'string' ? { sig: body.sig } : {}),
     };
+    if (typeof body.refused === 'string' && body.refused) {
+      /* The server screened this call out (S3a): it is still carried, with the
+         sentence it was refused with, so the loop can answer the model without
+         dispatching it. An older reader that knows no `refused` key reads it as
+         an ordinary call and lets the dispatcher refuse it with the same words. */
+      return { kind: 'refused', ...asked, error: body.refused };
+    }
+    return { kind: 'call', ...asked };
   }
   if (body.error) {
     /* `{ error: { message } }` is the stream's own spelling (api/ai.ts:409); a
@@ -144,8 +154,9 @@ export interface Reply {
   refillsAt?: string;
   /** A tool the model asked for before finishing, if it asked for one. */
   call: { name: string; args: Record<string, unknown> } | null;
-  /** Every tool call in the reply, in order, each with its thought signature. */
-  calls?: { name: string; args: Record<string, unknown>; sig?: string }[];
+  /** Every tool call in the reply, in order, each with its thought signature.
+   *  `refused` is the server's sentence when its screen turned the call down. */
+  calls?: { name: string; args: Record<string, unknown>; sig?: string; refused?: string }[];
   /** Where the answer came from, when Google Search grounded it. */
   sources: { uri: string; title: string }[];
 }
@@ -280,6 +291,9 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
     } else if (event.kind === 'call') {
       call = call ?? { name: event.name, args: event.args };
       calls.push({ name: event.name, args: event.args, ...(event.sig ? { sig: event.sig } : {}) });
+    } else if (event.kind === 'refused') {
+      call = call ?? { name: event.name, args: event.args };
+      calls.push({ name: event.name, args: event.args, refused: event.error, ...(event.sig ? { sig: event.sig } : {}) });
     } else if (event.kind === 'error') {
       failure = event.message;
     } else if (event.kind === 'grounding') {

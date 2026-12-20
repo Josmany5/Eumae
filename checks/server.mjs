@@ -555,6 +555,50 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
   );
 }
 
+/* ── S3: what the server imports from the app is pure ─────────────────────── *\
+ * S3a moved the tool list, the screening and the "make me a thing" marker to
+ * the server's side: api/_prompts.ts imports src/eumae/catalog.ts (which
+ * imports only ./schema), thing.ts and screen.ts. The endpoint is deployed on
+ * its own, so every src/ module the api/ bundle reaches has to stay free of
+ * stores, the browser and React. The bundle's own input list is the proof:
+ * esbuild resolves `.js` -> `.ts` as Vercel's builder does, and anything a
+ * transitive import pulled in shows up there. */
+{
+  const PURE = [
+    'src/eumae/catalog.ts',
+    'src/eumae/schema.ts',
+    'src/eumae/when.ts',
+    'src/eumae/screen.ts',
+    'src/eumae/thing.ts',
+  ];
+  const leaked = [];
+  const seen = new Set();
+  for (const entry of ['api/ai.ts', 'api/_prompts.ts']) {
+    const built = await build({
+      entryPoints: [root + entry],
+      absWorkingDir: root,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      write: false,
+      metafile: true,
+      packages: 'external',
+      logLevel: 'silent',
+    });
+    for (const input of Object.keys(built.metafile.inputs)) {
+      if (!input.startsWith('src/')) continue;
+      seen.add(input);
+      if (!PURE.includes(input)) leaked.push(`${entry} -> ${input}`);
+    }
+  }
+  check('server-bundle-imports-only-pure-src', leaked.length === 0, leaked.join('; '));
+  check(
+    'server-bundle-reaches-the-screen',
+    seen.has('src/eumae/screen.ts') && seen.has('src/eumae/catalog.ts') && seen.has('src/eumae/thing.ts'),
+    [...seen].join(', '),
+  );
+}
+
 if (failures.length) {
   console.error(`server: ${failures.length} failed: ${failures.join(', ')}`);
   process.exit(1);

@@ -30,7 +30,9 @@ globalThis.localStorage = {
 
 const built = buildSync({
   stdin: {
-    contents: `export { composePrompt, PROMPTS } from './api/_prompts'; export { toApiBody } from './src/request'; export { withEumae } from './src/eumae/loop';`,
+    contents: `export { composePrompt, toolsFor, PROMPTS } from './api/_prompts';
+    export { THING_TURN } from './src/eumae/thing';
+    export { declarations } from './src/eumae/catalog'; export { toApiBody } from './src/request'; export { withEumae } from './src/eumae/loop';`,
     resolveDir: new URL('..', import.meta.url).pathname,
     loader: 'ts',
   },
@@ -131,6 +133,28 @@ ok(typeof body.data.prompt === 'object' && body.data.prompt !== null, 'the body 
 ok(!('systemPrompt' in body.data), 'and no prompt string at all');
 ok(body.data.prompt.base === 'base', 'the base is a choice, not text');
 ok(M.composePrompt(body.data.prompt) !== null, 'the real body composes');
+
+/* ── 5b. The tool list is decided on the server (S3a) ─────────────────────── */
+const eumaeBody = M.withEumae(turn(), 'Chat');
+const eumaeSpec = eumaeBody.data.prompt;
+ok(!('functionDeclarations' in eumaeBody.data), 'the app no longer sends a tool list');
+const names = M.declarations().map((d) => d.name);
+const offered = M.toolsFor(eumaeSpec);
+ok(
+  Array.isArray(offered) && offered.length === names.length && offered.every((t, i) => t.name === names[i]),
+  'an Eumae turn is offered exactly the catalog, in its order',
+);
+ok(Array.isArray(offered) && offered.some((t) => t.name === 'create_tasks'), 'and that includes the tools Eumae acts with');
+ok(M.toolsFor(specOf()) === undefined, 'a plain Base turn is offered no tools at all');
+ok(
+  M.toolsFor({ ...eumaeSpec, context: `${eumaeSpec.context}\n\n${M.THING_TURN}\nmake me a game` }) === undefined,
+  'a "make me a thing" turn is offered none',
+);
+ok(M.composePrompt({ ...eumaeSpec, context: `${eumaeSpec.context}\n\n${M.THING_TURN}\nmake me a game` }) !== null, 'though its prompt still composes');
+ok(
+  [null, undefined, 42, 'x', [], {}, { base: 'nope' }].every((spec) => M.toolsFor(spec) === undefined),
+  'nothing that is not an Eumae spec ever gets tools',
+);
 
 if (bad) {
   console.error(`\nprompt gate: ${bad} failed`);

@@ -226,6 +226,19 @@ export function verdicts(source) {
     JSON.stringify([call, barecall]),
   );
 
+  const refusedCall = parseEvent(
+    'data: {"functionCall":{"name":"create_tasks","args":{"tasks":[]}},"refused":"The create_tasks call was malformed: tasks: at least one item."}',
+  );
+  judge(
+    'reader: a refused tool call arrives as the call plus the refusal',
+    refusedCall !== null &&
+      refusedCall.kind === 'refused' &&
+      refusedCall.name === 'create_tasks' &&
+      refusedCall.error === 'The create_tasks call was malformed: tasks: at least one item.' &&
+      typeof refusedCall.args === 'object',
+    JSON.stringify(refusedCall),
+  );
+
   const grounded = parseEvent('data: {"grounding":{"queries":["weather"]}}');
   judge(
     'reader: a grounded answer says so',
@@ -278,7 +291,7 @@ export function verdicts(source) {
      the lines that write them (api/ai.ts:290, 306, 409, 410, 411). */
   const shapes = [
     /data: \$\{JSON\.stringify\(\{ text \}\)\}/,
-    /data: \$\{JSON\.stringify\(\{ functionCall: \{ name: call\.name, args: call\.args \}, \.\.\.\(call\.sig \? \{ sig: call\.sig \} : \{\}\) \}\)\}/,
+    /data: \$\{JSON\.stringify\(\{ functionCall: \{ name: call\.name, args: call\.args \}, \.\.\.\(screened\.ok \? \{\} : \{ refused: screened\.error \}\), \.\.\.\(call\.sig \? \{ sig: call\.sig \} : \{\}\) \}\)\}/,
     /data: \$\{JSON\.stringify\(\{ error: \{ message: streamError \} \}\)\}/,
     /data: \$\{JSON\.stringify\(\{ grounding: cleanGrounding\(streamGrounding\) \}\)\}/,
     /data: \$\{JSON\.stringify\(\{ done: true \}\)\}/,

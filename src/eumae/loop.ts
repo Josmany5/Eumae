@@ -9,9 +9,8 @@
 import { humanTimes } from './registry';
 import { streamChat, type Reply } from '../chat';
 import type { ApiChatBody } from '../request';
-import { continuePlan, declarations, dispatch, newPlan, type Plan } from './dispatcher';
+import { continuePlan, dispatch, newPlan, refused, type CallOutcome, type Plan } from './dispatcher';
 import { currentState } from './prompt';
-import { THING_TURN } from '../sandbox';
 import type { Opened } from './registry';
 
 const MAX_ROUNDS = 6;
@@ -39,16 +38,17 @@ type Part = Record<string, unknown>;
 export function withEumae(body: ApiChatBody, where: string): ApiChatBody {
   const spec = body.data.prompt;
   /* The state of the app first — the tools talk about it — then whatever the
-     room put in for this turn (a page's code, a hint). */
+     room put in for this turn (a page's code, a hint).
+     The tool list is not sent: since S3a the server builds it from this spec
+     (api/_prompts.ts, toolsFor), so a "make me a thing" turn gets none because
+     its context carries THING_TURN, and nothing the browser says can widen or
+     invent a tool. */
   const context = currentState(where) + (spec.context ?? '');
   return {
     ...body,
-    /* A "make me a thing" turn gets no tools: with them on the table, a game
-       brief came back as a Create project card (Oct 20). */
     data: {
       ...body.data,
       prompt: { ...spec, base: 'eumae', context },
-      functionDeclarations: (spec.context ?? '').includes(THING_TURN) ? [] : declarations(),
     },
   };
 }
@@ -75,7 +75,15 @@ export async function runEumaeTurn(body: ApiChatBody, where: string, onText: (fu
     if (!reply.ok || !calls.length) {
       return finish(reply, said, sources, plan, steps, open, JSON.stringify(plan.steps) !== before);
     }
-    const outcomes = dispatch(calls, plan, heard);
+    /* A call the server screened out arrives marked `refused` (S3a): it is not
+       dispatched — the server already said no — but it still gets its answer
+       in the tail, word for word, so the model can fix it. Calls are answered
+       in the order they came, one at a time, so the card's steps keep order. */
+    const outcomes: CallOutcome[] = [];
+    for (const c of calls) {
+      if (c.refused) outcomes.push(refused(c.name, c.refused));
+      else outcomes.push(...dispatch([{ name: c.name, args: c.args }], plan, heard));
+    }
     for (const o of outcomes) {
       steps.push({ label: o.label, ok: o.ok });
       if (o.open) open = o.open;

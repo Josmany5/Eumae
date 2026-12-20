@@ -14,10 +14,11 @@
  *  Every outcome is an honest sentence: what ran, what was refused and why.
  *  Nothing here throws to the caller. */
 
-import { check, toGemini } from './schema';
+import { check } from './schema';
 import { resolveWhen } from './when';
 import { guessesIn } from './guess';
-import { REGISTRY, getAction, type Action, type PlanLine, type Result, type Opened, type ItemKind } from './registry';
+import { getAction, type PlanLine, type Result, type Opened, type ItemKind } from './registry';
+import { DROP_LINES } from './catalog';
 import { snapshotTasks, restoreTasks } from '../tasks';
 import { snapshotEvents, restoreEvents } from '../events';
 import { snapshotGoals, restoreGoals } from '../goals';
@@ -63,27 +64,7 @@ export interface CallOutcome {
   open?: Opened;
 }
 
-/* ───────────── declarations sent to the model ───────────── */
-
-/** Not in the registry: it edits the open card itself, so it lives here. */
-export const DROP_LINES = 'drop_plan_lines';
-const DROP_DECL = {
-  name: DROP_LINES,
-  description:
-    'Take lines off the plan card that is still waiting for approval, by their numbers in the card list. Use it when the person says to remove something, or to change a line: drop it, then stage the corrected version.',
-  parameters: { type: 'OBJECT', properties: { lines: { type: 'ARRAY', description: 'Card line numbers, starting at 1.', items: { type: 'INTEGER' } } }, required: ['lines'] },
-};
-
-export function declarations(actions: readonly Action[] = REGISTRY): Record<string, unknown>[] {
-  return [
-    ...actions.map((a) => ({
-      name: a.name,
-      description: a.risk === 'read' ? a.description : `${a.description} (Goes on the plan card; runs only after the person approves.)`,
-      parameters: toGemini(a.params),
-    })),
-    ...(actions === REGISTRY ? [DROP_DECL] : []),
-  ];
-}
+/* ───────────── the plan card, as numbered lines ───────────── */
 
 /** The card list as numbered lines, with where each sits in its step. */
 function cardLines(plan: Plan): { step: number; line: number; text: string }[] {
@@ -149,13 +130,13 @@ export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = ''): Ca
     let args = call?.args && typeof call.args === 'object' && !Array.isArray(call.args) ? call.args : {};
     if (name === DROP_LINES) {
       if (plan.status !== 'pending' || !plan.steps.length) {
-        out.push(refuse(name, 'There is no card waiting for approval to change.'));
+        out.push(refused(name, 'There is no card waiting for approval to change.'));
         continue;
       }
       const nums = Array.isArray(args.lines) ? (args.lines as unknown[]).map(Number) : [];
       const err = dropLines(plan, nums);
       if (err) {
-        out.push(refuse(name, err));
+        out.push(refused(name, err));
         continue;
       }
       out.push({
@@ -168,21 +149,21 @@ export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = ''): Ca
     }
     const action = getAction(name);
     if (!action) {
-      out.push(refuse(name, `There is no tool called "${name}". Use only the tools you were given.`));
+      out.push(refused(name, `There is no tool called "${name}". Use only the tools you were given.`));
       continue;
     }
     /* Dates and times in the person's words become real values here, by
        code (when.ts); Eumae never does calendar maths. */
     const when = resolveWhen(action.params, args);
     if (when.error) {
-      out.push(refuse(name, `Nothing was done. ${when.error} Then call again with what they say.`));
+      out.push(refused(name, `Nothing was done. ${when.error} Then call again with what they say.`));
       continue;
     }
     const raw = args;
     args = when.value as typeof args;
     const formErr = check(action.params, args);
     if (formErr) {
-      out.push(refuse(name, `The ${name} call was malformed: ${formErr} Nothing was done; fix it and call again.`));
+      out.push(refused(name, `The ${name} call was malformed: ${formErr} Nothing was done; fix it and call again.`));
       continue;
     }
     const refs = new Set(plan.steps.flatMap((st) => getAction(st.name)?.declares?.(st.args) ?? []));
@@ -193,7 +174,7 @@ export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = ''): Ca
       ruleErr = `Could not check the ${name} call (${(e as Error)?.message ?? 'unknown error'}).`;
     }
     if (ruleErr) {
-      out.push(refuse(name, `${ruleErr} Nothing was done.`));
+      out.push(refused(name, `${ruleErr} Nothing was done.`));
       continue;
     }
 
@@ -216,7 +197,7 @@ export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = ''): Ca
 
     /* A write: staged, never run here. */
     if (plan.status !== 'pending') {
-      out.push(refuse(name, 'The plan is already decided. Propose a new one in a new message.'));
+      out.push(refused(name, 'The plan is already decided. Propose a new one in a new message.'));
       continue;
     }
     let lines: PlanLine[] = [];
@@ -250,7 +231,10 @@ export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = ''): Ca
   return out;
 }
 
-function refuse(name: string, error: string): CallOutcome {
+/** One refused call, as the model and the steps row both see it. Exported so
+ *  the loop can report a call the server refused without dispatching it and
+ *  still say the same words (S3a). */
+export function refused(name: string, error: string): CallOutcome {
   return { name, ok: false, response: { ok: false, error }, label: `Couldn't use ${name.replace(/_/g, ' ')}` };
 }
 

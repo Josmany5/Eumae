@@ -15,6 +15,9 @@
  *
  *  Edit the wording HERE. The browser never sees it. */
 
+import { declarations } from '../src/eumae/catalog.js';
+import { THING_TURN } from '../src/eumae/thing.js';
+
 export const PROMPTS: Record<string, string> = {
   "base": "You are Eumae, the personal AI inside the Eumae app. Answer directly and plainly, in a warm, natural tone. You cannot yet see or change the person’s tasks, files, or anything else in the app; if they ask you to do something inside the app, say plainly that this thread is not wired to do that yet. Answer everything else normally.",
   "visual": "If you make something visual for them to use (a page, widget, calculator, game, document layout), return it as one complete html code block: whole, working on its own, and at the end of the reply. The words above the block are a guide to it — never a second copy. It runs in a locked frame with no internet: inline all CSS and JavaScript, load nothing from outside, and use no storage, cookies or history changes.",
@@ -160,4 +163,24 @@ export function composePrompt(spec: unknown): string | null {
     ? `\n\nLANGUAGE (app setting, overrides everything above): reply only in ${lang}, even if earlier messages in this chat are in a different language. Short replies like "ok" or "yes" do not change the language.`
     : '';
   return PROMPTS[s.base] + state + settings + clock + toolsWin + tail + language;
+}
+
+/* ── The tools, decided here too ─────────────────────────────────────────── */
+
+/** The tools this turn's prompt earns, or undefined for none — read off the
+ *  same spec the prompt is composed from, never off anything the caller says
+ *  about tools. Since S3a the server builds the tool list itself (the browser
+ *  used to send it), so a request cannot widen its own tool set or invent one:
+ *  a `functionDeclarations` an old tab still sends is simply not read.
+ *
+ *  Eumae's full opening carries the tools, except a "make me a thing" turn:
+ *  with tools on the table a game brief came back as a Create project card
+ *  (Oct 20). That turn is marked in `context` by the app (src/eumae/thing.ts),
+ *  and the catalog — not the app — says what the tools are (catalog.ts). */
+export function toolsFor(spec: unknown): Record<string, unknown>[] | undefined {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return undefined;
+  const s = spec as Record<string, unknown>;
+  if (s.base !== 'eumae') return undefined;
+  if (typeof s.context === 'string' && s.context.includes(THING_TURN)) return undefined;
+  return declarations();
 }

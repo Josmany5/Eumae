@@ -1,4 +1,5 @@
 import { createStore } from './storage';
+import { LIB_KINDS, type LibKind } from './eumae/catalog';
 
 /* Library: authored files, folders, favorites, trash, folder prefs.
  *
@@ -10,13 +11,10 @@ import { createStore } from './storage';
  * favs8 seed f1, trash8 with restore-as-draft.
  */
 
-export type LibKind =
-  | 'DOC' | 'PDF' | 'IMG' | 'WEB' | 'WIDGET'
-  | 'GAME' | 'LINK' | 'ROUTINE' | 'COURSE' | 'DIGEST';
+/* The kinds and their list are owned by eumae/catalog.ts (the model reads that
+ * list as the enum) and re-exported here, so the picker and the tool agree. */
+export { LIB_KINDS, type LibKind };
 
-export const LIB_KINDS: LibKind[] = [
-  'DOC', 'PDF', 'IMG', 'WEB', 'WIDGET', 'GAME', 'LINK', 'ROUTINE', 'COURSE', 'DIGEST',
-];
 
 export interface LibFile {
   id: string;

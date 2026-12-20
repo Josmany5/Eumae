@@ -66,6 +66,12 @@ check(
 );
 
 check(
+  'fails when a refused tool call loses its refusal',
+  failing(source.replace("typeof body.refused === 'string' && body.refused", 'false')),
+  ['reader: a refused tool call arrives as the call plus the refusal'],
+);
+
+check(
   'fails when a grounded answer stops saying so',
   failing(source.replace('if (body.grounding) return { kind: \'grounding\', grounding: body.grounding };', 'if (body.grounding) return null;')),
   ['reader: a grounded answer says so'],
