@@ -151,7 +151,9 @@ export function composePrompt(spec: unknown): string | null {
     ? ['', '', 'CHAT SETTINGS (the user picked these in the + picker - follow them for this reply):', lines.join('\n')].join('\n')
     : '';
 
-  const clock = now ? `\n\nCurrent date and time: ${now}.` : '';
+  const clock = now
+    ? `\n\nCurrent date and time: ${now}. This is the person's own clock right now. Use it for any question about the time or date; never take the time from a web search, and never guess it.`
+    : '';
   const state = s.base === 'eumae' && context ? '\n\n' + context : '';
   const tail = s.base === 'base' && context ? '\n\n' + context : '';
   /* WHERE IT GOES, and why: Eumae's own opening, then the state of the app
