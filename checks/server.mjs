@@ -21,6 +21,7 @@
  */
 import { build } from 'esbuild';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -577,6 +578,11 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
     'src/eumae/when.ts',
     'src/eumae/screen.ts',
     'src/eumae/thing.ts',
+    /* S3b: api/_scope.ts imports src/storage.ts for the per-request scope. It
+       imports nothing itself and touches localStorage only inside functions,
+       behind a try — the server bundle only ever runs it in a request scope,
+       which never reaches the device. */
+    'src/storage.ts',
   ];
   const leaked = [];
   const seen = new Set();
@@ -635,6 +641,386 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
     'server-bundle-import-scan-sees-imports',
     scanned >= 3 && specCount >= 6,
     `scanned ${scanned} files, found ${specCount} relative specifiers`,
+  );
+}
+
+/* ── S3b: one scope per request, and a deadline before Vercel's ──────────── *
+ *  Two things the endpoint needs before a store may be read on the server.
+ *
+ *  A scope. src/storage.ts keeps each store's value per scope (Scope in the
+ *  source). The browser is always ROOT — the device's localStorage, write
+ *  listeners and all — so nothing it does changes. A server request gets a
+ *  fresh, empty scope bound with AsyncLocalStorage (api/_scope.ts), and the
+ *  checks below run that: two scopes interleaved keep their own rows, across
+ *  awaits too; a request scope never touches the device; the browser path
+ *  still lands in localStorage and still tells its listeners; and a strict
+ *  scope throws on a key it was never given instead of seeding examples.
+ *
+ *  A deadline. api/ai.ts gives each request 50 s (DEADLINE_MS; vercel.json's
+ *  maxDuration is 60): on abort a streamed reply closes with the error sentence
+ *  and {done}, a plain reply answers 504, and the usage row is written only
+ *  from totals Google already sent. The endpoint is bundled and run for real
+ *  against a scripted fetch, AI_DEADLINE_MS=50 so no check waits 50 s. */
+
+const requireFromHere = createRequire(import.meta.url);
+
+/* Bundles that reach a node: builtin (api/ai.ts -> api/_scope.ts ->
+   node:async_hooks) are run with a real `require`, unlike the S1 loader. */
+function loadBundle(js) {
+  const mod = { exports: {} };
+  new Function('module', 'exports', 'require', `${js}\nreturn module.exports;`)(mod, mod.exports, requireFromHere);
+  return mod.exports;
+}
+
+const SCOPE_BUNDLE = (
+  await build({
+    stdin: {
+      contents: [
+        "export { withRequestScope } from './api/_scope';",
+        "export * from './src/storage';",
+        "export * from './src/tasks';",
+      ].join('\n'),
+      resolveDir: root,
+      loader: 'ts',
+    },
+    bundle: true,
+    format: 'cjs',
+    platform: 'node',
+    write: false,
+    logLevel: 'silent',
+  })
+).outputFiles[0].text;
+const loadScope = () => loadBundle(SCOPE_BUNDLE);
+
+// 1. Two scopes, interleaved: each keeps only its own rows.
+{
+  freshSrv();
+  const m = loadScope();
+  const a = m.newScope();
+  const b = m.newScope();
+  const aBefore = m.runInScope(a, () => m.getTasks().map((t) => t.t));
+  const bBefore = m.runInScope(b, () => m.getTasks().map((t) => t.t));
+  m.runInScope(a, () => m.createTask('only in A'));
+  m.runInScope(b, () => m.createTask('only in B'));
+  const aTitles = m.runInScope(a, () => m.getTasks().map((t) => t.t));
+  const bTitles = m.runInScope(b, () => m.getTasks().map((t) => t.t));
+  check(
+    'iso-interleaved',
+    aTitles.includes('only in A') &&
+      !aTitles.includes('only in B') &&
+      bTitles.includes('only in B') &&
+      !bTitles.includes('only in A'),
+    JSON.stringify({ aBefore, bBefore, aTitles, bTitles }),
+  );
+}
+
+// 2. Two requests in flight at once, each awaiting in the middle: still apart.
+{
+  freshSrv();
+  const m = loadScope();
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const run = (name) =>
+    m.withRequestScope(async () => {
+      const before = m.getTasks().map((t) => t.t);
+      await tick();
+      m.createTask(name);
+      await tick();
+      return { before, after: m.getTasks().map((t) => t.t) };
+    });
+  const [A, B] = await Promise.all([run('A1'), run('B1')]);
+  check(
+    'iso-two-scopes',
+    A.after.includes('A1') &&
+      !A.after.includes('B1') &&
+      B.after.includes('B1') &&
+      !B.after.includes('A1') &&
+      JSON.stringify(A.before) === JSON.stringify(B.before),
+    JSON.stringify({ A, B }),
+  );
+}
+
+// 3. A request scope never touches the device.
+{
+  const seed = { 'eumae:tasks': JSON.stringify([REAL_TASK]) };
+  freshSrv({ seed });
+  const m = loadScope();
+  const before = JSON.stringify(globalThis.localStorage.dump());
+  m.runInScope(m.newScope(), () => {
+    m.createTask('never in root');
+  });
+  const after = JSON.stringify(globalThis.localStorage.dump());
+  check('iso-root-untouched', before === after, `before=${before} after=${after}`);
+}
+
+// 4. The browser's own path is what it was: ROOT writes localStorage, and the
+//    listeners (sync.ts, the UI) still hear about the write.
+{
+  freshSrv();
+  const m = loadScope();
+  const heard = [];
+  const off = m.onStoreWrite((key) => heard.push(key));
+  m.createTask('browser task');
+  off();
+  const stored = JSON.parse(globalThis.localStorage.getItem('eumae:tasks') || '[]');
+  check(
+    'iso-browser-unchanged',
+    m.currentScope() === m.ROOT && stored.some((t) => t.t === 'browser task') && heard.includes('eumae:tasks'),
+    JSON.stringify({ root: m.currentScope() === m.ROOT, titles: stored.map((t) => t.t), heard }),
+  );
+}
+
+// 5. Strict: a key the scope was never given throws instead of seeding; a
+//    key it was given reads; an ordinary scope still seeds.
+{
+  freshSrv();
+  const m = loadScope();
+  const strict = m.newScope(true);
+  let threw = null;
+  try {
+    m.runInScope(strict, () => m.getTasks());
+  } catch (e) {
+    threw = e;
+  }
+  const loose = m.runInScope(m.newScope(), () => m.getTasks());
+  strict.kv.set('eumae:tasks', JSON.stringify([REAL_TASK]));
+  const given = m.runInScope(strict, () => m.getTasks().map((t) => t.t));
+  check(
+    'iso-strict-read-throws',
+    threw instanceof Error &&
+      /eumae:tasks/.test(threw.message) &&
+      Array.isArray(loose) &&
+      JSON.stringify(given) === JSON.stringify([REAL_TASK.t]),
+    JSON.stringify({ threw: String(threw), loose: Array.isArray(loose), given }),
+  );
+}
+
+/* ── The deadline, run: api/ai.ts bundled with Supabase and fetch scripted ── */
+
+const AI_SUPABASE_STUB = `export function createClient() {
+  const s = globalThis.__ai;
+  return {
+    auth: {
+      async getUser() {
+        s.getUser += 1;
+        return { data: { user: { id: 'u-check', email: 'check@example.com', is_anonymous: false } }, error: null };
+      },
+    },
+    async rpc(fn, args) {
+      s.rpcs.push({ fn, args });
+      return { data: 0, error: null };
+    },
+    from(name) {
+      return {
+        insert(row) {
+          s.inserts.push({ name, row });
+          return Promise.resolve({ error: null });
+        },
+      };
+    },
+  };
+}`;
+
+const aiStubs = {
+  name: 'ai-stubs',
+  setup(b) {
+    b.onResolve({ filter: /^@supabase\/supabase-js$/ }, () => ({ path: 'supabase', namespace: 'aistub' }));
+    b.onLoad({ filter: /.*/, namespace: 'aistub' }, () => ({ contents: AI_SUPABASE_STUB, loader: 'js' }));
+  },
+};
+
+const AI_BUNDLE = (
+  await build({
+    entryPoints: [root + 'api/ai.ts'],
+    absWorkingDir: root,
+    bundle: true,
+    format: 'cjs',
+    platform: 'node',
+    write: false,
+    logLevel: 'silent',
+    plugins: [aiStubs],
+  })
+).outputFiles[0].text;
+
+/* A res the endpoint can be handed: the calls it makes on one. */
+function fakeRes() {
+  const r = {
+    statusCode: 200,
+    headers: {},
+    chunks: [],
+    body: null,
+    ended: false,
+    setHeader(k, v) {
+      r.headers[k.toLowerCase()] = v;
+      return r;
+    },
+    status(code) {
+      r.statusCode = code;
+      return r;
+    },
+    json(obj) {
+      r.body = obj;
+      r.ended = true;
+      return r;
+    },
+    write(chunk) {
+      r.chunks.push(String(chunk));
+      return true;
+    },
+    end() {
+      r.ended = true;
+      return r;
+    },
+  };
+  return r;
+}
+
+const framesOf = (res) =>
+  res.chunks
+    .join('')
+    .split('\n\n')
+    .filter((s) => s.startsWith('data:'))
+    .map((s) => JSON.parse(s.slice(5).trim()));
+
+const chatRequest = (data, action = 'chatStream') => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json', authorization: 'Bearer check-token', host: 'localhost' },
+  body: { action, data },
+});
+
+function scriptFetch(make) {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    return make({ url: String(url), init });
+  };
+  return calls;
+}
+
+const aborted = () => new DOMException('The operation was aborted.', 'AbortError');
+
+/* An SSE reply from the scripted Gemini: `events` go out as data frames, then
+   the stream stalls until the request's own signal aborts it — the reader
+   rejects, exactly as an aborted body does. */
+function sseReply(events, signal) {
+  const enc = new TextEncoder();
+  let i = 0;
+  return {
+    ok: true,
+    status: 200,
+    body: {
+      getReader: () => ({
+        read() {
+          if (i < events.length) {
+            return Promise.resolve({ done: false, value: enc.encode(`data: ${JSON.stringify(events[i++])}\n\n`) });
+          }
+          return new Promise((_, reject) => {
+            const abort = () => reject(aborted());
+            if (signal.aborted) abort();
+            else signal.addEventListener('abort', abort, { once: true });
+          });
+        },
+      }),
+    },
+  };
+}
+
+{
+  const AIROWS = { getUser: 0, rpcs: [], inserts: [] };
+  globalThis.__ai = AIROWS;
+  process.env.SUPABASE_URL = 'https://stub.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'stub-anon';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'stub-service';
+  process.env.GEMINI_API_KEY = 'stub-gemini';
+  const handler = loadBundle(AI_BUNDLE).default;
+  const realFetch = globalThis.fetch;
+  const aiSrc = readFileSync(root + 'api/ai.ts', 'utf8');
+  const UPSTREAM = /const UPSTREAM_ERROR = '([^']+)'/.exec(aiSrc)?.[1];
+  const SPEC = { base: 'eumae' };
+
+  /* The one number that must stay under the platform's, read from the sources:
+     DEADLINE_MS in api/ai.ts against vercel.json's maxDuration for this file. */
+  {
+    const maxDuration = JSON.parse(readFileSync(root + 'vercel.json', 'utf8')).functions?.['api/ai.ts']?.maxDuration;
+    const deadline = Number((/const DEADLINE_MS = ([\d_]+)/.exec(aiSrc)?.[1] ?? '').replace(/_/g, ''));
+    check(
+      'deadline-under-maxduration',
+      Number.isFinite(deadline) && deadline > 0 && Number.isFinite(maxDuration) && deadline < maxDuration * 1000,
+      `deadline=${deadline} maxDuration=${maxDuration}`,
+    );
+  }
+
+  // 6. A stream that stalls past the deadline: the text that came, the error
+  //    sentence, {done} — and no usage row, since no totals ever arrived.
+  AIROWS.inserts = [];
+  process.env.AI_DEADLINE_MS = '50';
+  scriptFetch(({ init }) =>
+    sseReply([{ candidates: [{ content: { parts: [{ text: 'Half a thought' }] } }] }], init.signal),
+  );
+  const streamRes = fakeRes();
+  await handler(chatRequest({ prompt: SPEC, message: 'plan my week', model: 'lite' }), streamRes);
+  const streamFrames = framesOf(streamRes);
+  check(
+    'deadline-stream-error-and-done',
+    streamFrames.some((f) => f.text === 'Half a thought') &&
+      streamFrames.some((f) => f.error?.message === UPSTREAM) &&
+      streamFrames[streamFrames.length - 1]?.done === true &&
+      streamRes.ended,
+    JSON.stringify(streamFrames),
+  );
+  check('deadline-stream-no-usage-without-numbers', AIROWS.inserts.length === 0, JSON.stringify(AIROWS.inserts));
+
+  // 7. The same stall after Google sent its totals: still error + done, and
+  //    one usage row carrying exactly those numbers.
+  AIROWS.inserts = [];
+  process.env.AI_DEADLINE_MS = '50';
+  scriptFetch(({ init }) =>
+    sseReply(
+      [
+        {
+          candidates: [{ content: { parts: [{ text: 'Half' }] } }],
+          usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 7, cachedContentTokenCount: 2 },
+        },
+      ],
+      init.signal,
+    ),
+  );
+  const usageRes = fakeRes();
+  await handler(chatRequest({ prompt: SPEC, message: 'plan my week', model: 'lite' }), usageRes);
+  const usageFrames = framesOf(usageRes);
+  const row = AIROWS.inserts[0]?.row;
+  check(
+    'deadline-stream-usage-row',
+    AIROWS.inserts.length === 1 &&
+      row.user_id === 'u-check' &&
+      row.action === 'chatStream' &&
+      row.model === 'gemini-3.5-flash-lite' &&
+      row.input_tokens === 11 &&
+      row.output_tokens === 7 &&
+      row.cached_tokens === 2 &&
+      usageFrames.some((f) => f.error?.message === UPSTREAM) &&
+      usageFrames[usageFrames.length - 1]?.done === true,
+    JSON.stringify(AIROWS.inserts),
+  );
+
+  // 8. A plain reply that never comes: 504 with the same sentence, no row.
+  AIROWS.inserts = [];
+  process.env.AI_DEADLINE_MS = '50';
+  scriptFetch(
+    ({ init }) =>
+      new Promise((_, reject) => {
+        const abort = () => reject(aborted());
+        if (init.signal.aborted) abort();
+        else init.signal.addEventListener('abort', abort, { once: true });
+      }),
+  );
+  const plainRes = fakeRes();
+  await handler(chatRequest({ prompt: SPEC, message: 'hello', model: 'lite' }, 'chat'), plainRes);
+  delete process.env.AI_DEADLINE_MS;
+  globalThis.fetch = realFetch;
+  check(
+    'deadline-nonstream-504',
+    plainRes.statusCode === 504 && plainRes.body?.error === UPSTREAM && AIROWS.inserts.length === 0,
+    JSON.stringify({ code: plainRes.statusCode, body: plainRes.body, inserts: AIROWS.inserts }),
   );
 }
 

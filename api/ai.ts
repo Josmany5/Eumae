@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { verifyCaller } from './_caller.js';
 import { composePrompt, toolsFor } from './_prompts.js';
 import { FREE_ALLOWANCE_USD, monthSpend, nextMonthStart, recordUsage } from './_usage.js';
+import { withRequestScope } from './_scope.js';
 import { screenCall } from '../src/eumae/screen.js';
 
 /* Google's Chirp 3: HD locales (cloud.google.com/text-to-speech/docs/chirp3-hd,
@@ -286,7 +287,38 @@ function applyCors(req: VercelRequest, res: VercelResponse): void {
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
 }
 
+/* The time this function gives itself (S3b). Vercel kills api/ai.ts at 60 s
+ * (vercel.json, maxDuration) and a killed function cannot say anything: the
+ * stream simply stops, the client reads a dropped connection, and that round's
+ * ai_usage row is never written although Google billed it. One deadline now
+ * covers the whole request, 50 s from entry — ahead of the ceiling, with room
+ * to close a streamed reply the way the app already knows: the sentence
+ * (UPSTREAM_ERROR) and {done}, plus the usage row when Google's totals already
+ * arrived. The non-stream branch answers 504 with the same sentence.
+ * AI_DEADLINE_MS overrides it so checks/server.mjs need not wait 50 s. */
+const DEADLINE_MS = 50_000;
+
+function deadlineMs(): number {
+  const override = Number(process.env.AI_DEADLINE_MS);
+  return Number.isFinite(override) && override > 0 ? override : DEADLINE_MS;
+}
+
+/* Every request runs in its own storage scope (S3b, api/_scope.ts) and under
+ * the one deadline above. `respond` is the endpoint itself, given the signal
+ * the deadline aborts. */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  return withRequestScope(async () => {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), deadlineMs());
+    try {
+      return await respond(req, res, stop.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
+async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSignal) {
   applyCors(req, res);
 
   if (req.method === 'OPTIONS') {
@@ -395,27 +427,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const modelId = toolModel(picked, tools);
       const tail = (body as { tail?: unknown }).tail;
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(
-            buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
-          ),
-        }
-      );
-
-      if (!response.ok) {
-        const detail = await response.text().catch(() => '');
-        console.error('Gemini chat failed:', response.status, detail.slice(0, 500));
-        return res.status(502).json({ error: UPSTREAM_ERROR });
-      }
-
-      const result = (await response.json()) as {
+      let result: {
         candidates?: { content?: { parts?: { text?: string; functionCall?: { name: string; args: unknown } }[] }; groundingMetadata?: unknown }[];
         usageMetadata?: { cachedContentTokenCount?: number; promptTokenCount?: number; candidatesTokenCount?: number };
       };
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${GEMINI_API_KEY}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(
+              buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
+            ),
+            signal,
+          }
+        );
+
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          console.error('Gemini chat failed:', response.status, detail.slice(0, 500));
+          return res.status(502).json({ error: UPSTREAM_ERROR });
+        }
+
+        result = (await response.json()) as typeof result;
+      } catch (e) {
+        /* The deadline stopped it before Google answered (S3b): a plain 504
+           with the sentence every provider failure uses. */
+        if (signal.aborted) return res.status(504).json({ error: UPSTREAM_ERROR });
+        throw e;
+      }
       const parts = (result.candidates?.[0]?.content?.parts) || [];
       const aiResponse = parts.map((p) => p?.text || '').join('');
       const functionCalls = parts
@@ -478,16 +519,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const modelId = toolModel(picked, tools);
       const tail = (body as { tail?: unknown }).tail;
 
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:streamGenerateContent?alt=sse&key=${GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(
-            buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
-          ),
-        }
-      );
+      let geminiRes: Response;
+      try {
+        geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:streamGenerateContent?alt=sse&key=${GEMINI_API_KEY}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(
+              buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
+            ),
+            signal,
+          }
+        );
+      } catch (e) {
+        /* The deadline stopped it before the stream opened (S3b): not one byte
+           has been written, so this is still an ordinary answer. */
+        if (signal.aborted) return res.status(504).json({ error: UPSTREAM_ERROR });
+        throw e;
+      }
 
       if (!geminiRes.ok || !geminiRes.body) {
         const detail = await geminiRes.text().catch(() => '');
@@ -626,7 +676,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
       } catch (e) {
-        console.error('chatStream relay error:', e);
+        /* A read that fails after the deadline aborted the upstream fetch is
+           the timeout (S3b), not a broken relay: same sentence, said as the
+           deadline, and the stream still closes with {error} then {done}. */
+        if (signal.aborted) console.error('chatStream stopped at the deadline');
+        else console.error('chatStream relay error:', e);
         streamError = UPSTREAM_ERROR;
       }
       /* Nothing came back at all and nothing said why. An empty reply is not a
