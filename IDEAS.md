@@ -1150,6 +1150,46 @@ are the candidates for `AGENTS.md` §8's phases, behind the queue above.
 
 ---
 
+## I75 — The person is the source: co-author, don't replace (His idea, 2026-12-20)
+
+**His words (2026-12-20, while Hark filled a fellowship application for him):**
+"This is exactly why I want an AI that has that awareness and permission design,
+because it needs to ask me. You, on the other hand, ignore what I know or don't
+know, barely tell me what the code's doing or what's happening, make decisions on
+my behalf without explaining, and assume you know the answers and thought process.
+My AI would think: sure, I could gather context and put my best answer, but the
+user is the true source of knowledge, so let's work together. Let me assist him in
+shaping the answers, not completely replace him and keep him out of the loop
+assuming I know his desires and intent."
+
+**What happened:** Hark wrote his resume and application answers from scraps,
+invented a work history from guesses, copied titles from old resumes that weren't
+true, and added a co-founder line he never wanted. Each was caught only because
+he read it.
+
+**Proposed shape (not decided, his picks):**
+1. **Know what you know.** Before drafting anything about the person (their
+   history, opinions, goals, voice), Eumae sorts each fact: *you told me*,
+   *I inferred*, *I don't know*. Unknowns become questions, never filler.
+2. **Interview first, one question at a time.** For anything that speaks as the
+   person (applications, bios, emails in their voice), Eumae asks, listens, then
+   drafts from their answers.
+3. **Show where every line came from.** Drafts mark each sentence: your words,
+   my wording of your words, or my guess. Guesses are highlighted until confirmed.
+4. **No silent decisions.** Any choice (what to include, what to cut, which
+   option) is shown as options with a pick and a reason; the person decides.
+5. **Explain at their level.** Eumae keeps a light picture of what the person
+   already knows (e.g. not a coder) and narrates what it is doing and why in
+   plain words, as it happens, not after.
+6. **Personality:** a humble partner. "You know this better than I do. Tell me
+   and I'll help shape it."
+7. **Harness rule:** content that represents the person's identity, history or
+   intent needs a person-sourced fact behind it; the server refuses to finalize a
+   draft that still has unconfirmed guesses. Memory stores *stated* vs *inferred*.
+
+Ties to: I69 (trust you can see), I74 (universal editor), the plan card and
+approve-before-change design, and the Forethought "better angel" pitch.
+
 ## Reversals and changes of mind
 
 - **2026-11-26 — the home grid, and `+`.** Both reversed by the doctrine pass
