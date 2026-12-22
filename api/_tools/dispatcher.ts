@@ -191,7 +191,9 @@ export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = '', now
         ...(added.length
           ? {
               you_added: added,
-              must_say: 'The person did not say the details in you_added; you filled them in. In your reply, name each one and why in a few plain words ("I guessed about an hour, since a first draft usually takes that"), so they can change it before approving. Do not skip this.',
+              /* Dec 21 (his rule): Eumae asks, never assumes. A detail the person
+                 did not give comes off the card, or becomes a question. */
+              must_say: 'The person did not say the details in you_added; you filled them in, which the rules forbid. Fix it now: take those lines off with drop_plan_lines and stage them again without those details, or ask the person about each one in a short question before going on. Do not leave a guess on the card.',
             }
           : {}),
         note: 'Not done yet. It is on the plan card with everything else listed in card_now. Tell the person briefly what you added and ask them to approve when ready. Do not say it is done. Any day or time in will_do was worked out by the app from their words: repeat it as written there.',
