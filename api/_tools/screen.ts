@@ -23,7 +23,7 @@ export type Screen = { ok: true } | { ok: false; error: string };
 /** Would the dispatcher accept this call's shape? `name` as the model sent it,
  *  `args` as it sent them (dates and times still in words are resolved here
  *  first, exactly as dispatcher.ts does, so "tomorrow" passes the form check). */
-export function screenCall(name: string, args: Record<string, unknown>): Screen {
+export function screenCall(name: string, args: Record<string, unknown>, now?: Date): Screen {
   const clean = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   /* `drop_plan_lines` is not in the catalog — it edits the open card — and the
      dispatcher checks it by hand; so does this, with the same sentence. */
@@ -40,7 +40,7 @@ export function screenCall(name: string, args: Record<string, unknown>): Screen 
   }
   /* Dates and times in the person's words become real values here, by code
      (when.ts); Eumae never does calendar maths. */
-  const when = resolveWhen(meta.params, clean);
+  const when = resolveWhen(meta.params, clean, 'args', now);
   if (when.error) {
     return { ok: false, error: `Nothing was done. ${when.error} Then call again with what they say.` };
   }

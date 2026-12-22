@@ -1,7 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { callerToken, verifyCaller } from './_caller.js';
 import { readMemories } from './_memory.js';
-import { readState, stateFromScope, type StateSpec } from './_state.js';
+import { clockOf, readState, stateFromScope, type StateSpec } from './_state.js';
+
+/* The person's own clock from the spec, for turning "tomorrow" into a date on
+   their day (the server runs on UTC). Undefined when the spec carries none. */
+const personNow = (spec: unknown): Date | undefined =>
+  spec && typeof spec === 'object' ? clockOf(spec as StateSpec)?.now : undefined;
 import { asksTheClock, composePrompt, toolsFor, type ServerNotes } from './_prompts.js';
 import { FREE_ALLOWANCE_USD, monthSpend, nextMonthStart, recordUsage } from './_usage.js';
 import { withRequestScope } from './_scope.js';
@@ -341,6 +346,7 @@ async function toolStream(opts: {
   token: string;
   callerId: string;
   heard: string;
+  now?: Date;
   threadId?: string;
   planId?: string;
   useSearch: boolean;
@@ -367,6 +373,7 @@ async function toolStream(opts: {
       upstream: UPSTREAM_ERROR,
       action: 'chatStream',
       heard: opts.heard,
+      now: opts.now,
       threadId: opts.threadId,
       planId: opts.planId,
       signal: opts.signal,
@@ -571,6 +578,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
           upstream: UPSTREAM_ERROR,
           action: 'chat',
           heard: [...(conversationHistory ?? []).filter((m) => m.role === 'user').map((m) => m.content), message].join('\n'),
+          now: personNow(spec),
           threadId,
           planId: planIdOf(body),
           signal,
@@ -634,7 +642,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         .map((p) => {
           const name = p.functionCall!.name;
           const args = p.functionCall!.args || {};
-          const screened = screenCall(name, args as Record<string, unknown>);
+          const screened = screenCall(name, args as Record<string, unknown>, personNow(spec));
           return { name, args, ...(screened.ok ? {} : { refused: screened.error }) };
         });
 
@@ -720,6 +728,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
           token,
           callerId,
           heard: [...(conversationHistory ?? []).filter((m) => m.role === 'user').map((m) => m.content), message].join('\n'),
+          now: personNow(spec),
           threadId,
           planId: planIdOf(body),
           useSearch: !asksTheClock(message),
@@ -796,7 +805,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
          still lets the dispatcher refuse it in the same words. */
       const emitFunctionCall = (call: { name: string; args: Record<string, unknown>; sig?: string }) => {
         emittedAnything = true;
-        const screened = screenCall(call.name, call.args);
+        const screened = screenCall(call.name, call.args, personNow(spec));
         res.write(`data: ${JSON.stringify({ functionCall: { name: call.name, args: call.args }, ...(screened.ok ? {} : { refused: screened.error }), ...(call.sig ? { sig: call.sig } : {}) })}\n\n`);
       };
       const handleFunctionCallParts = (parts: { text?: string; thoughtSignature?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }[]) => {

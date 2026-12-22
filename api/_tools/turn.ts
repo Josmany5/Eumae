@@ -73,6 +73,9 @@ export interface TurnInput {
   action: 'chat' | 'chatStream';
   /** Everything the person typed in this thread, for the guess detector. */
   heard: string;
+  /** The person's own clock (api/_state.ts clockOf), so dates resolve on
+   *  their day, never the server's UTC one. */
+  now?: Date;
   threadId?: string;
   /** The plan card the browser has open in this thread, if any. */
   planId?: string;
@@ -344,7 +347,7 @@ export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
     const outcomes: CallOutcome[] = [];
     for (const c of got.calls) {
       try {
-        outcomes.push(...dispatch([{ name: c.name, args: c.args }], plan, inp.heard));
+        outcomes.push(...dispatch([{ name: c.name, args: c.args }], plan, inp.heard, inp.now));
       } catch (e) {
         outcomes.push({
           name: c.name,

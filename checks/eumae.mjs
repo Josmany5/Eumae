@@ -488,6 +488,34 @@ const stage = (calls, heard = "") => {
   }
 }
 
+// The person's day, not the server's (Dec 21, 2026, 9:06 PM in New York):
+// the server runs on UTC, where it was already Dec 22, and "tomorrow" saved
+// as Wednesday. Dates resolve on the clock the app sends (api/_state.ts clockOf).
+{
+  const realDate = globalThis.Date;
+  // Pretend the server's own clock reads 02:06 on Dec 22 (UTC after 9 PM ET).
+  const fakeNow = new realDate(2026, 11, 22, 2, 6).getTime();
+  class FakeDate extends realDate {
+    constructor(...a) { if (a.length) super(...a); else super(fakeNow); }
+    static now() { return fakeNow; }
+  }
+  globalThis.Date = FakeDate;
+  try {
+    const person = new realDate(2026, 11, 21, 21, 6); // what clockOf builds from today=2026-12-21, mins=1266
+    const due = (phrase) => {
+      const plan = M.newPlan();
+      const res = M.dispatch([{ name: 'create_tasks', args: { tasks: [{ title: 'Buy food', due: phrase }] } }], plan, '', person);
+      return res[0].ok ? plan.steps[0].args.tasks[0].due : res[0].response.error;
+    };
+    check('person-day-tomorrow', due('tomorrow') === '2026-12-22', due('tomorrow'));
+    check('person-day-today', due('today') === '2026-12-21', due('today'));
+    check('person-day-next-monday', due('next monday') === '2026-12-28', due('next monday'));
+    check('person-day-screen-agrees', M.screenCall('create_tasks', { tasks: [{ title: 'x', due: 'tomorrow' }] }, person).ok === true);
+  } finally {
+    globalThis.Date = realDate;
+  }
+}
+
 if (failures.length) {
   console.log(`\nmae: ${failures.length} failed: ${failures.join(', ')}`);
   process.exit(1);

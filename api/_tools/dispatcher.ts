@@ -91,7 +91,7 @@ export function continuePlan(open: Plan): Plan {
  *  `plan` is mutated (steps appended) so a turn that loops several times
  *  builds one plan, not several. */
 /** `heard` is everything the person typed in this thread, for the guess detector. */
-export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = ''): CallOutcome[] {
+export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = '', now?: Date): CallOutcome[] {
   const out: CallOutcome[] = [];
   for (const call of calls) {
     const name = typeof call?.name === 'string' ? call.name : String(call?.name);
@@ -122,7 +122,10 @@ export function dispatch(calls: readonly ToolCall[], plan: Plan, heard = ''): Ca
     }
     /* Dates and times in the person's words become real values here, by
        code (when.ts); Eumae never does calendar maths. */
-    const when = resolveWhen(action.params, args);
+    /* `now` is the person's own clock (api/_state.ts clockOf). The server runs
+       on UTC, so after 7 PM in New York its own "today" is already tomorrow
+       (Dec 21, 9 PM: "tomorrow" saved as Wednesday). */
+    const when = resolveWhen(action.params, args, 'args', now);
     if (when.error) {
       out.push(refused(name, `Nothing was done. ${when.error} Then call again with what they say.`));
       continue;
