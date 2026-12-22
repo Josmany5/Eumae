@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { setNowResolver } from '../../src/clock.js';
 
 /* The person's clock for the code that runs inside one turn (Dec 21, 2026).
  *
@@ -11,6 +12,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  *  storage scope (api/_scope.ts): two people's turns can share one process. */
 
 const als = new AsyncLocalStorage<Date>();
+
+/* Shared code (src/due.ts: overdue, event days, attendance) asks src/clock.ts;
+   on the server that answers with this turn's person clock. */
+setNowResolver(() => als.getStore());
 
 /** Runs `fn` with the person's own clock in force (or as-is when none was sent). */
 export function withPersonClock<T>(now: Date | undefined, fn: () => T): T {

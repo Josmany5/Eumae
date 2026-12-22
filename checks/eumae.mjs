@@ -30,7 +30,7 @@ globalThis.localStorage = {
 
 const out = buildSync({
   stdin: {
-    contents: `export * from './api/_tools/dispatcher'; export { REGISTRY, humanTimes, getAction } from './api/_tools/registry'; export { CATALOG, getMeta, declarations, DROP_LINES } from './api/_tools/catalog'; export { screenCall } from './api/_tools/screen'; export { runEumaeTurn } from './src/eumae/loop'; export { toApiBody } from './src/request'; export { resolveDate, resolveTime } from './api/_tools/when'; export { guessesIn } from './api/_tools/guess'; export { withPersonClock } from './api/_tools/clock'; export { check, toGemini } from './api/_tools/schema';
+    contents: `export * from './api/_tools/dispatcher'; export { REGISTRY, humanTimes, getAction } from './api/_tools/registry'; export { CATALOG, getMeta, declarations, DROP_LINES } from './api/_tools/catalog'; export { screenCall } from './api/_tools/screen'; export { runEumaeTurn } from './src/eumae/loop'; export { toApiBody } from './src/request'; export { resolveDate, resolveTime } from './api/_tools/when'; export { guessesIn } from './api/_tools/guess'; export { withPersonClock } from './api/_tools/clock'; export { isOverdue } from './src/due'; export { check, toGemini } from './api/_tools/schema';
       export { getTasks, getTask } from './src/tasks'; export { getEvents, saveEvent, ymd } from './src/events'; export { getGoals, goalOf, goalLinkedIds } from './src/goals';
       export { getProjects, linkedIds } from './src/projects'; export { getNotes, titleOf } from './src/notes'; export { parseEvent } from './src/chat'; export { getLists, addList } from './src/tasks'; export { getThreads, saveThread, getCurrentThreadId, setCurrentThreadId } from './src/threads'; export { getFiles, getFavs, getTrash, allFolders, folderOf, folderPrefs } from './src/library';`,
     resolveDir: new URL('..', import.meta.url).pathname,
@@ -514,6 +514,8 @@ const stage = (calls, heard = "") => {
     M.withPersonClock(person, () => M.dispatch([{ name: 'create_tasks', args: { tasks: [{ title: 'Dance', due: 'tomorrow' }] } }], plan2, '', person));
     const detail = plan2.steps[0]?.lines?.[0]?.detail ?? '';
     check('person-day-card-says-tomorrow', /^Tomorrow/.test(detail), detail);
+    const dueToday = { d: false, due: '2026-12-21' };
+    check('person-day-not-overdue-yet', M.withPersonClock(person, () => M.isOverdue(dueToday)) === false && M.isOverdue(dueToday) === true);
     check('person-day-screen-agrees', M.screenCall('create_tasks', { tasks: [{ title: 'x', due: 'tomorrow' }] }, person).ok === true);
   } finally {
     globalThis.Date = realDate;

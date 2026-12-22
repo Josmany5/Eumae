@@ -596,6 +596,9 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
     'src/projects.ts',
     'src/notes.ts',
     'src/due.ts',
+    /* Dec 21: due.ts asks src/clock.ts for now; it imports nothing and holds
+       only a resolver the server plugs the person's clock into. */
+    'src/clock.ts',
     /* S6: the tool loop runs the real registry on the caller's rows (rows.ts
        fills the scope with them), which reads the library and the chats too. */
     'src/library.ts',
