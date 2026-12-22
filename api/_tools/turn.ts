@@ -1,3 +1,4 @@
+import { withPersonClock } from './clock.js';
 import { FREE_ALLOWANCE_USD, monthSpend, nextMonthStart, recordUsage } from '../_usage.js';
 import { currentScope } from '../../src/storage.js';
 import { markBusyChat } from '../../src/threads.js';
@@ -347,7 +348,7 @@ export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
     const outcomes: CallOutcome[] = [];
     for (const c of got.calls) {
       try {
-        outcomes.push(...dispatch([{ name: c.name, args: c.args }], plan, inp.heard, inp.now));
+        outcomes.push(...withPersonClock(inp.now, () => dispatch([{ name: c.name, args: c.args }], plan, inp.heard, inp.now)));
       } catch (e) {
         outcomes.push({
           name: c.name,

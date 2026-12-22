@@ -28,12 +28,14 @@ import { setProjectDone, getPinnedProjectId, setLinkMilestone } from '../../src/
 import { getFiles, getFavs, getTrash, allFolders, getFolders, folderOf, folderPrefs, setFolderPrefs, addFile, setBody, setStatus, renameFile, saveEdit, duplicateFile, toggleFav, restoreVersion, moveFile, movableFolders, trashFile, restoreTrash, emptyTrash, addFolder, renameFolder, deleteFolder, BUILT_IN_FOLDERS, type LibFile } from '../../src/library.js';
 import { getThreads, getThread, saveThread, deleteThread, getCurrentThreadId, busyChatIds, threadsChanged } from '../../src/threads.js';
 
+import { personNow } from './clock.js';
+
 const KIND_LABEL: Record<ItemKind, PlanLine['kind']> = { task: 'Task', event: 'Event', goal: 'Goal', project: 'Project', note: 'Note' };
 
-const today = () => ymd(new Date());
+const today = () => ymd(personNow());
 
 const plus = (days: number) => {
-  const d = new Date();
+  const d = personNow();
   d.setDate(d.getDate() + days);
   return ymd(d);
 };
@@ -270,10 +272,10 @@ const IMPLS: ActionImpl[] = [
         data: {
           today: t,
           tomorrow: tm,
-          overdue_tasks: open.filter((x) => isOverdue(x)).map(taskRow),
-          today_tasks: open.filter((x) => x.due === t && !isOverdue(x)).map(taskRow),
+          overdue_tasks: open.filter((x) => isOverdue(x, personNow())).map(taskRow),
+          today_tasks: open.filter((x) => x.due === t && !isOverdue(x, personNow())).map(taskRow),
           /* Ended, unanswered: the person has not said whether they attended. */
-          events_awaiting_attendance: toConfirm().map(({ ev, day }) => ({ id: ev.id, title: ev.t, date: day, time: ev.tm })),
+          events_awaiting_attendance: toConfirm(personNow()).map(({ ev, day }) => ({ id: ev.id, title: ev.t, date: day, time: ev.tm })),
           today_events: dayEvents(t).map(eventRow),
           tomorrow_tasks: open.filter((x) => x.due === tm).map(taskRow),
           tomorrow_events: dayEvents(tm).map(eventRow),
