@@ -1,7 +1,7 @@
-import type { ApiChatBody, ThreadTurn } from './request';
-import type { Plan } from './eumae/dispatcher';
-import type { EumaeStep } from './eumae/loop';
-import { createStore } from './storage';
+import type { ApiChatBody, ThreadTurn } from './request.js';
+import type { Plan } from './eumae/plan.js';
+import type { EumaeStep } from './eumae/plan.js';
+import { createStore, currentScope, ROOT } from './storage.js';
 
 /** One message in a thread. Attachments are pointers (§4.15): `uploadId`
  *  survives in storage, `url` is memory-only (live send + live preview). */
@@ -151,7 +151,48 @@ export function deleteThread(id: string): void {
   save(load().filter((t) => t.id !== id));
 }
 
+/* S6: the chat Eumae is answering in never gets deleted from under her
+   (registry's busyChat). On the device that is the open chat plus any chat an
+   office tab has open (keys eumae:office:<tab>, Office.tsx). A server request
+   has no device: the turn marks the chat it answers in through the request's
+   own scope, so the answer lives with the request and never at module level. */
+const BUSY_KEY = 'eumae:busyChat';
+
+/** Server turns only: the chat this request is answering in. */
+export function markBusyChat(id: string | null): void {
+  const scope = currentScope();
+  if (scope === ROOT) return;
+  if (id) scope.kv.set(BUSY_KEY, id);
+  else scope.kv.delete(BUSY_KEY);
+}
+
+/** The chats that must not be deleted right now (the open chat, office tabs). */
+export function busyChatIds(): string[] {
+  const scope = currentScope();
+  if (scope !== ROOT) {
+    const id = scope.kv.get(BUSY_KEY);
+    return id ? [id] : [];
+  }
+  const out: string[] = [];
+  try {
+    const cur = localStorage.getItem(CURRENT_KEY);
+    if (cur) out.push(cur);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('eumae:office:')) {
+        const v = localStorage.getItem(k);
+        if (v) out.push(v);
+      }
+    }
+  } catch {
+    /* storage blocked */
+  }
+  return out;
+}
+
 export function getCurrentThreadId(): string | null {
+  const scope = currentScope();
+  if (scope !== ROOT) return scope.kv.get(BUSY_KEY) ?? null;
   try {
     return localStorage.getItem(CURRENT_KEY);
   } catch {

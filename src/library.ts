@@ -1,5 +1,4 @@
-import { createStore } from './storage';
-import { LIB_KINDS, type LibKind } from './eumae/catalog';
+import { createStore } from './storage.js';
 
 /* Library: authored files, folders, favorites, trash, folder prefs.
  *
@@ -11,9 +10,19 @@ import { LIB_KINDS, type LibKind } from './eumae/catalog';
  * favs8 seed f1, trash8 with restore-as-draft.
  */
 
-/* The kinds and their list are owned by eumae/catalog.ts (the model reads that
- * list as the enum) and re-exported here, so the picker and the tool agree. */
-export { LIB_KINDS, type LibKind };
+/* The kinds and their list live here, where the data is (S7): the catalog the
+ * model reads imports them from this file, so the picker's tabs and the tool's
+ * enum are one list. They used to live in src/eumae/catalog.ts, which moved to
+ * api/_tools/ once the browser stopped carrying the tool text. */
+export type LibKind = 'DOC' | 'PDF' | 'IMG' | 'WEB' | 'WIDGET' | 'GAME' | 'LINK' | 'ROUTINE' | 'COURSE' | 'DIGEST';
+export const LIB_KINDS: LibKind[] = ['DOC', 'PDF', 'IMG', 'WEB', 'WIDGET', 'GAME', 'LINK', 'ROUTINE', 'COURSE', 'DIGEST'];
+
+/** The shelf with nothing on it — what a server turn sees when the account has
+ *  no library row yet. The example seeds (seeds() below) are device
+ *  scaffolding, never an account's data. */
+export function emptyLibState(): LibState {
+  return { files: [], folders: [], favs: [], trash: [], filed: {}, prefs: {} };
+}
 
 
 export interface LibFile {

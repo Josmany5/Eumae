@@ -190,7 +190,14 @@ export function mergeKind(
         out.upserts.push({ id, data: l });
       } else if (!localChanged && remoteChanged) {
         takeRemote(id, r.data);
-      } else if (stampOf(r.data) > stampOf(l)) {
+      } else if (stampOf(r.data) >= stampOf(l)) {
+        /* Both sides changed, and the server's row is as new as this device's
+           (or newer). The tie goes to the server on purpose (S7): a plan
+           approved on the server writes its rows there, and most rows carry no
+           edit stamp of their own (a task's `createdAt` never moves). With the
+           old strict `>` the browser's stale copy won a tie and overwrote what
+           the server had just written — the browser could undo an approval.
+           A device edit made later than the server's row still wins. */
         takeRemote(id, r.data);
       } else {
         keepLocal(id, l);

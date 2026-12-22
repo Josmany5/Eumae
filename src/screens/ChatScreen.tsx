@@ -14,7 +14,7 @@ import { getNotes } from '../notes';
 import { renderMd } from '../md';
 import { timeLabels } from '../stamp';
 import { runEumaeTurn } from '../eumae/loop';
-import { planNote, detachFresh, type Plan } from '../eumae/dispatcher';
+import { planNote, detachFresh, type Plan } from '../eumae/plan';
 import { PlanCard, EumaeSteps } from '../components/PlanCard';
 import { setFocus } from '../focus';
 import { extractHtml, hideHtmlWhileStreaming, addFromReply, sandboxContext, openSbx, wantsAThing, thingHint, saidNoHint } from '../sandbox';
@@ -588,7 +588,7 @@ export default function ChatScreen() {
          is this same update. */
       setMsgs((m) => m.map((x) => (x.id === replyId ? { ...x, text: full } : x)));
       if (byVoice) feedVoiceReply(voiceId, full);
-    }, openMsg?.plan).then((reply) => {
+    }, { threadId: sentIn, openPlanId: openMsg?.plan?.id }).then((reply) => {
       streamDone();
       /* The meter moved by one reply: read it again, and say so once when the
          reply crossed the person's own warning line (src/usage.ts). Both sides

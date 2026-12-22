@@ -9,7 +9,7 @@ import { getTasks } from '../../tasks';
 import { eventsBetween, ymd } from '../../events';
 import { isOverdue } from '../../due';
 import { runEumaeTurn } from '../../eumae/loop';
-import { planNote, detachFresh, type Plan } from '../../eumae/dispatcher';
+import { planNote, detachFresh, type Plan } from '../../eumae/plan';
 import { PlanCard, EumaeSteps } from '../PlanCard';
 import { buildRequest, toApiBody } from '../../request';
 import { createThread, getThread, saveThread, threadsChanged, type Msg, type Thread } from '../../threads';
@@ -339,7 +339,7 @@ function EumaeTab({ tab }: { tab: TabId }) {
     void runEumaeTurn(body, `${officeName(tab)} office`, (full) => {
       const h = hideHtmlWhileStreaming(full);
       put(h.text || (h.making ? 'Making it…' : ''), true);
-    }, openMsg?.plan).then((reply) => {
+    }, { threadId: base.id, openPlanId: openMsg?.plan?.id }).then((reply) => {
       setBusy(false);
       const now = (base.id ? getThread(base.id)?.messages : undefined) ?? history;
       const oldNow = openMsg ? now.find((m) => m.id === openMsg.id)?.plan : undefined;

@@ -1,5 +1,4 @@
-import { callerClient } from './_caller.js';
-import { currentScope } from '../src/storage.js';
+import { fillScope, loadRows, STATE_KINDS } from './_tools/rows.js';
 import { getTasks } from '../src/tasks.js';
 import { getEvents, ymd } from '../src/events.js';
 import { isOverdue, toConfirm } from '../src/due.js';
@@ -36,24 +35,6 @@ export interface StateSpec {
   where?: unknown;
 }
 
-/** The store key each kind is kept under (src/sync.ts, src/*.ts). */
-const KINDS: [kind: string, key: string][] = [
-  ['task', 'eumae:tasks'],
-  ['event', 'eumae:events'],
-  ['goal', 'eumae:goals'],
-  ['project', 'eumae:projects'],
-  ['note', 'eumae:notes'],
-];
-
-/** Puts this turn's rows into the active request scope — every key, so a kind
- *  with no rows reads as empty rather than seeding example data. */
-export function fillScope(rows: { kind: string; data: unknown }[]): void {
-  const scope = currentScope();
-  for (const [kind, key] of KINDS) {
-    scope.kv.set(key, JSON.stringify(rows.filter((r) => r.kind === kind).map((r) => r.data)));
-  }
-}
-
 /** The CURRENT STATE block for one turn, in the same words the browser's
  *  currentState(where) used, from the stores in the active scope. */
 export function stateText(now: Date, tz: string, where?: string): string {
@@ -74,7 +55,7 @@ export function stateText(now: Date, tz: string, where?: string): string {
 /* The person's clock, from the values the spec carries — or null when they
  * are missing (a tab from before S5 keeps sending its own state text) or
  * malformed. Everything is re-checked here as well as in composePrompt. */
-function clockOf(spec: StateSpec): { now: Date; tz: string; where?: string } | null {
+export function clockOf(spec: StateSpec): { now: Date; tz: string; where?: string } | null {
   if (typeof spec.today !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(spec.today)) return null;
   if (typeof spec.mins !== 'number' || !Number.isInteger(spec.mins) || spec.mins < 0 || spec.mins > MAX_MINS) return null;
   if (typeof spec.tz !== 'string' || !spec.tz.trim() || spec.tz.length > 60 || /[\r\n\u27E6\u27E7]/.test(spec.tz)) return null;
@@ -88,27 +69,13 @@ function clockOf(spec: StateSpec): { now: Date; tz: string; where?: string } | n
   return { now, tz: spec.tz.trim(), ...(where ? { where } : {}) };
 }
 
-async function readRows(token: string, callerId: string): Promise<{ kind: string; data: unknown }[]> {
-  const db = callerClient(token);
-  const rows: { kind: string; data: unknown }[] = [];
-  const PAGE = 1000;
-  for (const [kind] of KINDS) {
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await db
-        .from('items')
-        .select('id,data')
-        .eq('user_id', callerId)
-        .eq('kind', kind)
-        .is('deleted_at', null)
-        .order('id', { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (error) throw new Error(error.message);
-      const got = data ?? [];
-      for (const r of got) rows.push({ kind, data: (r as { data: unknown }).data });
-      if (got.length < PAGE) break;
-    }
-  }
-  return rows;
+/** The CURRENT STATE block read from the stores in the active scope — for a
+ *  tool turn, whose rows the loop already loaded (api/_tools/turn.ts). '' when
+ *  the spec carries no clock. */
+export function stateFromScope(spec: StateSpec): string {
+  const clock = clockOf(spec);
+  if (!clock) return '';
+  return stateText(clock.now, clock.tz, clock.where);
 }
 
 /** The CURRENT STATE block for this turn, from the caller's own rows — '' when
@@ -118,8 +85,8 @@ export async function readState(token: string, callerId: string, spec: StateSpec
   const clock = clockOf(spec);
   if (!clock) return '';
   try {
-    const rows = await readRows(token, callerId);
-    fillScope(rows);
+    const rows = await loadRows(token, callerId, STATE_KINDS);
+    fillScope(rows, STATE_KINDS);
     return stateText(clock.now, clock.tz, clock.where);
   } catch (e) {
     console.error('State read failed:', e instanceof Error ? e.message : e);

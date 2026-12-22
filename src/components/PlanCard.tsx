@@ -6,12 +6,12 @@
  *  which puts every store back to before the plan ran.
  *  Failed: why, and that nothing changed (a plan never lands half-done). */
 
-import { executePlan, undoPlan, type Plan } from '../eumae/dispatcher';
-import type { EumaeStep } from '../eumae/loop';
+import { useState } from 'react';
+import { actOnPlan, applyDeviceActs, applyRows } from '../act';
+import type { EumaeStep, ItemKind, Plan } from '../eumae/plan';
 import { dataChanged, setFocus } from '../focus';
 import { logEv } from '../log';
 import { useNav, type NotifyOpts } from '../nav';
-import type { ItemKind } from '../eumae/registry';
 
 type Notify = (message: string, opts?: NotifyOpts) => void;
 
@@ -77,31 +77,66 @@ export function EumaeSteps({ steps, plan }: { steps?: EumaeStep[]; plan?: Plan }
 
 export function PlanCard({ plan, onChange, notify, area = 'Chat' }: { plan: Plan; onChange: (p: Plan) => void; notify: Notify; area?: 'Chat' | 'Console' | 'Studio' | 'Library' | 'Classroom' | 'Guild' }) {
   const { go, goTab } = useNav();
+  const [busy, setBusy] = useState<'approve' | 'cancel' | null>(null);
   const lines = plan.steps.flatMap((s) => s.lines.map((l) => ({ ...l, danger: s.danger, fresh: !!s.fresh })));
   /* Mark what the latest message added, once older lines sit beside it. */
   const mixed = lines.some((l) => l.fresh) && lines.some((l) => !l.fresh);
   const count = lines.length;
 
-  const undo = (p: Plan) => {
-    const back = undoPlan(p);
-    if (back === p) return;
-    onChange(back);
+  /* Undo (from the toast) asks the server to put the before-rows back; the
+     returned rows are applied to the device's stores right away. */
+  const undo = async (p: Plan) => {
+    const res = await actOnPlan('undo', p.id);
+    if (!res.ok) {
+      notify(res.error ?? 'Undo didn\u2019t go through.');
+      return;
+    }
+    applyRows(res.rows);
+    onChange(res.plan ?? { ...p, status: 'undone' });
     dataChanged();
     logEv({ area, text: 'Undid Eumae\'s plan' });
   };
 
-  const approve = () => {
-    const ran = executePlan(plan);
+  /* Approve is the server's call now (S7): it claims the plan, re-checks
+     every step against the account's rows, writes what changed and answers
+     with the plan as it ended plus the rows to show. */
+  const approve = async () => {
+    if (busy) return;
+    setBusy('approve');
+    const res = await actOnPlan('approve', plan.id);
+    setBusy(null);
+    if (!res.ok) {
+      if (res.plan) onChange(res.plan);
+      logEv({ area, text: `Eumae's plan failed: ${res.error}`, status: 'bad' });
+      notify(res.plan ? 'That plan didn\u2019t go through. Nothing changed.' : res.error ?? 'That plan didn\u2019t go through. Nothing changed.');
+      return;
+    }
+    applyRows(res.rows);
+    applyDeviceActs(res.device);
+    const ran = res.plan ?? { ...plan, status: 'done' as const };
     onChange(ran);
     dataChanged();
     if (ran.status === 'done') {
       const msg = madeLine(ran);
       logEv({ area, text: `Eumae: ${msg}` });
-      notify(`${msg}.`, { undo: () => undo(ran) });
+      notify(`${msg}.`, { undo: () => void undo(ran) });
     } else {
       logEv({ area, text: `Eumae's plan failed: ${ran.error}`, status: 'bad' });
-      notify('That plan didn\'t go through. Nothing changed.');
+      notify('That plan didn\u2019t go through. Nothing changed.');
     }
+  };
+
+  const cancel = async () => {
+    if (busy) return;
+    setBusy('cancel');
+    const res = await actOnPlan('cancel', plan.id);
+    setBusy(null);
+    if (!res.ok) {
+      notify(res.error ?? 'Cancel didn\u2019t go through.');
+      return;
+    }
+    onChange(res.plan ?? { ...plan, status: 'cancelled' });
+    logEv({ area, text: 'Cancelled Eumae\'s plan' });
   };
 
   if (plan.status === 'pending') {
@@ -121,16 +156,11 @@ export function PlanCard({ plan, onChange, notify, area = 'Chat' }: { plan: Plan
           </div>
         ))}
         <div className="btns">
-          <button className="pri" onClick={approve}>
-            Approve
+          <button className="pri" onClick={approve} disabled={busy !== null}>
+            {busy === 'approve' ? 'Working…' : 'Approve'}
           </button>
-          <button
-            onClick={() => {
-              onChange({ ...plan, status: 'cancelled' });
-              logEv({ area, text: 'Cancelled Eumae\'s plan' });
-            }}
-          >
-            Cancel
+          <button onClick={cancel} disabled={busy !== null}>
+            {busy === 'cancel' ? 'Working…' : 'Cancel'}
           </button>
         </div>
       </div>

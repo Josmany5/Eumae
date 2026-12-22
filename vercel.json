@@ -3,6 +3,9 @@
   "functions": {
     "api/ai.ts": {
       "maxDuration": 60
+    },
+    "api/act.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

@@ -177,8 +177,13 @@ export interface ApiChatBody {
     message: string;
     attachments?: Attachment[];
     model?: string;
-    /** This turn's tool exchange so far (Eumae's calls and the app's answers). */
-    tail?: unknown[];
+    /** S6: the chat this turn is in. The server marks it busy (so a tool can't
+     *  delete the chat being answered in) and looks for the plan card waiting
+     *  in it. Values, not instructions — a plain id, checked server-side. */
+    threadId?: string;
+    /** S6: the plan card the browser has open in that chat, if any. The server
+     *  picks that plan up if it is the caller's and still pending. */
+    planId?: string;
   };
 }
 

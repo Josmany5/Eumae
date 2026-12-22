@@ -575,11 +575,13 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
  * check reads each reached file's source; the metafile says which those are. */
 {
   const PURE = [
-    'src/eumae/catalog.ts',
-    'src/eumae/schema.ts',
-    'src/eumae/when.ts',
-    'src/eumae/screen.ts',
+    /* S7: the tool catalog, schema, when, guess, screen, registry and
+       dispatcher live under api/_tools/ now (they are the server's). What is
+       left under src/ that the server still reaches is only pure store code:
+       no React, no DOM at import, and every store through createStore (a
+       per-request scope on the server, never the device). */
     'src/eumae/thing.ts',
+    'src/eumae/plan.ts',
     /* S3b: api/_scope.ts imports src/storage.ts for the per-request scope. It
        imports nothing itself and touches localStorage only inside functions,
        behind a try — the server bundle only ever runs it in a request scope,
@@ -587,20 +589,23 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
     'src/storage.ts',
     /* S5: api/_state.ts builds Eumae's CURRENT STATE from the caller's rows by
        laying them into the request scope and asking the app's own readers for
-       the counts. These modules keep their data through createStore (the scope
-       above), import no React and touch no DOM at import; on the server they
-       only ever run inside a fresh request scope, never on the device. */
+       the counts. */
     'src/tasks.ts',
     'src/events.ts',
     'src/goals.ts',
     'src/projects.ts',
     'src/notes.ts',
     'src/due.ts',
+    /* S6: the tool loop runs the real registry on the caller's rows (rows.ts
+       fills the scope with them), which reads the library and the chats too. */
+    'src/library.ts',
+    'src/threads.ts',
+    'src/milestones.ts',
   ];
   const leaked = [];
   const seen = new Set();
   const reached = new Set();
-  for (const entry of ['api/ai.ts', 'api/_prompts.ts']) {
+  for (const entry of ['api/ai.ts', 'api/_prompts.ts', 'api/act.ts']) {
     const built = await build({
       entryPoints: [root + entry],
       absWorkingDir: root,
@@ -621,9 +626,13 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
   }
   check('server-bundle-imports-only-pure-src', leaked.length === 0, leaked.join('; '));
   check(
-    'server-bundle-reaches-the-screen',
-    seen.has('src/eumae/screen.ts') && seen.has('src/eumae/catalog.ts') && seen.has('src/eumae/thing.ts'),
-    [...seen].join(', '),
+    'server-bundle-reaches-the-tools',
+    reached.has('api/_tools/screen.ts') &&
+      reached.has('api/_tools/catalog.ts') &&
+      reached.has('api/_tools/registry.ts') &&
+      reached.has('api/_tools/turn.ts') &&
+      reached.has('src/eumae/thing.ts'),
+    [...reached].sort().join(', '),
   );
 
   /* Relative specifiers only (`./x`, `../x`): a package name is left alone,
@@ -816,45 +825,170 @@ const loadScope = () => loadBundle(SCOPE_BUNDLE);
    person's rows, and the checks below would see them. */
 const AI_SUPABASE_STUB = `export function createClient(url, key, opts) {
   const s = globalThis.__ai;
-  const auth = (opts && opts.global && opts.global.headers && opts.global.headers.Authorization) || '';
-  s.clients.push({ key, auth });
-  function visible(name) {
-    const all = (s.tables && s.tables[name]) || [];
-    if (key === 'stub-service') return all;
-    const who = s.people[auth.replace(/^Bearer /, '')];
-    return who ? all.filter((r) => r.user_id === who.id) : [];
+  const authHeader = (opts && opts.global && opts.global.headers && opts.global.headers.Authorization) || '';
+  const token = authHeader.replace(/^Bearer /, '');
+  const userId = key === 'stub-service' ? null : (s.people[token] || {}).id || null;
+  s.clients.push({ key, auth: authHeader });
+  function rowsOf(name) {
+    if (!s.tables[name]) s.tables[name] = [];
+    return s.tables[name];
+  }
+  function allowed(row) {
+    if (key === 'stub-service') return true;
+    return !!userId && row.user_id === userId;
+  }
+  function same(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  function matches(row, where) {
+    return where.every(function (w) {
+      return w[1] === null ? row[w[0]] == null : row[w[0]] === w[1];
+    });
+  }
+  function fail() {
+    return s.fail ? { message: 'offline' } : null;
   }
   function table(name) {
-    const st = { where: [], span: null };
+    const st = { where: [], span: null, limit: null, order: null, cols: null };
+    function shape(rows) {
+      if (!st.cols) return rows.map(function (r) { return Object.assign({}, r); });
+      return rows.map(function (r) {
+        const o = {};
+        for (const c of st.cols) o[c] = r[c];
+        return o;
+      });
+    }
+    function visible() {
+      let rows = rowsOf(name).filter(allowed).filter(function (r) { return matches(r, st.where); });
+      if (st.order) {
+        const col = st.order.col;
+        const dir = st.order.asc ? 1 : -1;
+        rows = rows.slice().sort(function (a, b) { return (a[col] < b[col] ? -1 : a[col] > b[col] ? 1 : 0) * dir; });
+      }
+      if (st.span) rows = rows.slice(st.span[0], st.span[1] + 1);
+      if (st.limit != null) rows = rows.slice(0, st.limit);
+      return rows;
+    }
+    function read() {
+      const e = fail();
+      if (e) return { data: null, error: e };
+      return { data: shape(visible()), error: null };
+    }
+    function applyUpdate(patch) {
+      const hit = visible();
+      const out = [];
+      for (const row of hit) {
+        Object.assign(row, patch);
+        if (allowed(row)) out.push(row);
+      }
+      return out;
+    }
     const q = {
-      select() { return q; },
+      select(cols) {
+        if (cols && cols !== '*') st.cols = String(cols).split(',').map(function (c) { return c.trim(); });
+        return q;
+      },
       eq(col, val) { st.where.push([col, val]); return q; },
       is(col, val) { st.where.push([col, val]); return q; },
-      order() { return q; },
-      limit(n) { st.span = [0, n]; return q; },
+      order(col, o) { st.order = { col: col, asc: !(o && o.ascending === false) }; return q; },
+      limit(n) { st.limit = n; return q; },
       range(a, b) { st.span = [a, b]; return q; },
-      insert(row) {
-        s.inserts.push({ name, row });
-        return Promise.resolve({ error: null });
+      insert(input) {
+        const list = Array.isArray(input) ? input : [input];
+        let err = null;
+        const inserted = [];
+        for (const raw of list) {
+          s.inserts.push({ name: name, row: raw });
+          const row = Object.assign({}, raw);
+          if (name === 'memories' && !row.id) {
+            s.memSeq += 1;
+            row.id = 'mem-' + s.memSeq;
+          }
+          if (!allowed(row)) {
+            err = { message: 'new row violates row-level security policy' };
+            continue;
+          }
+          if (name === 'plans' && rowsOf(name).some(function (r) { return r.id === row.id; })) {
+            err = { message: 'duplicate key value violates unique constraint' };
+            continue;
+          }
+          rowsOf(name).push(row);
+          inserted.push(row);
+        }
+        const e = fail() || err;
+        const p = Promise.resolve({ data: e ? null : shape(inserted), error: e });
+        p.select = function () {
+          return {
+            single: function () { return Promise.resolve({ data: e || !inserted[0] ? null : Object.assign({}, inserted[0]), error: e }); },
+            then: function (ok, bad) { return p.then(ok, bad); },
+          };
+        };
+        return p;
       },
-      single() {
-        s.memSeq += 1;
-        return Promise.resolve({ data: { id: 'mem-' + s.memSeq }, error: null });
+      update(patch) {
+        const p = {
+          eq(col, val) { st.where.push([col, val]); return p; },
+          is(col, val) { st.where.push([col, val]); return p; },
+          order(col, o) { st.order = { col: col, asc: !(o && o.ascending === false) }; return p; },
+          limit(n) { st.limit = n; return p; },
+          select() { return p; },
+          single: function () {
+            const r = this.run();
+            return Promise.resolve({ data: r.data ? r.data[0] || null : null, error: r.error });
+          },
+          run: function () {
+            const e = fail();
+            if (e) return { data: null, error: e };
+            return { data: shape(applyUpdate(patch)), error: null };
+          },
+          then: function (ok, bad) {
+            return Promise.resolve(this.run()).then(ok, bad);
+          },
+        };
+        return p;
       },
-      then(onOk, onErr) {
-        let rows = visible(name).filter((r) => st.where.every(([c, v]) => (v === null ? r[c] == null : r[c] === v)));
-        if (st.span) rows = rows.slice(st.span[0], st.span[1] + 1);
-        const res = s.fail ? { data: null, error: { message: 'offline' } } : { data: rows, error: null };
-        return Promise.resolve(res).then(onOk, onErr);
+      upsert(input) {
+        const list = Array.isArray(input) ? input : [input];
+        let err = null;
+        for (const raw of list) {
+          s.inserts.push({ name: name, row: raw });
+          const row = Object.assign({}, raw);
+          if (!allowed(row)) {
+            err = { message: 'new row violates row-level security policy' };
+            continue;
+          }
+          const rows = rowsOf(name);
+          let i = -1;
+          if (name === 'items') {
+            i = rows.findIndex(function (r) { return same([r.user_id, r.kind, r.id], [row.user_id, row.kind, row.id]); });
+          } else {
+            i = rows.findIndex(function (r) { return r.id === row.id; });
+          }
+          if (i >= 0) rows[i] = Object.assign({}, rows[i], row);
+          else rows.push(row);
+        }
+        const e = fail() || err;
+        return Promise.resolve({ data: null, error: e });
+      },
+      single: function () {
+        const r = read();
+        return Promise.resolve({ data: r.data ? r.data[0] || null : null, error: r.error || (r.data && !r.data[0] ? { message: 'no rows' } : null) });
+      },
+      maybeSingle: function () {
+        const r = read();
+        return Promise.resolve({ data: r.data ? r.data[0] || null : null, error: r.error });
+      },
+      then: function (ok, bad) {
+        return Promise.resolve(read()).then(ok, bad);
       },
     };
     return q;
   }
   return {
     auth: {
-      async getUser(token) {
+      async getUser(tok) {
         s.getUser += 1;
-        const who = s.people[token];
+        const who = s.people[tok];
         if (!who) return { data: { user: null }, error: { message: 'no user' } };
         return { data: { user: { id: who.id, email: who.email, is_anonymous: false } }, error: null };
       },
@@ -865,7 +999,8 @@ const AI_SUPABASE_STUB = `export function createClient(url, key, opts) {
     },
     from(name) { return table(name); },
   };
-}`;
+}
+`;
 
 const aiStubs = {
   name: 'ai-stubs',
@@ -987,7 +1122,10 @@ function sseReply(events, signal) {
   const realFetch = globalThis.fetch;
   const aiSrc = readFileSync(root + 'api/ai.ts', 'utf8');
   const UPSTREAM = /const UPSTREAM_ERROR = '([^']+)'/.exec(aiSrc)?.[1];
-  const SPEC = { base: 'eumae' };
+  /* A plain turn (base, no tools): the deadline paths below are the stream and
+     the single request every room shares. Eumae turns with tools are the
+     server's own loop now, checked under S6/S7 below. */
+  const SPEC = { base: 'base', mode: 'Ask' };
 
   /* The one number that must stay under the platform's, read from the sources:
      DEADLINE_MS in api/ai.ts against vercel.json's maxDuration for this file. */
@@ -1174,7 +1312,7 @@ function sseReply(events, signal) {
 
   // 2. The caps hold: 40 notes, 280 characters each, 4,000 in all.
   {
-    const short = await aiTurn(EUM, { memories: Array.from({ length: 50 }, (_, i) => MEM('s' + i, 'u-check', `note ${i}`)) });
+    const short = await aiTurn(EUM, { memories: Array.from({ length: 50 }, (_, i) => MEM('s' + String(i).padStart(2, '0'), 'u-check', `note ${i}`)) });
     const lines = sectionOf(short.prompt);
     const long = await aiTurn(EUM, { memories: [MEM('l1', 'u-check', 'y'.repeat(400))] });
     const longLine = sectionOf(long.prompt)[0] ?? '';
@@ -1270,6 +1408,295 @@ function sseReply(events, signal) {
     check('state-not-built-in-browser', builders.length === 0, builders.map((f) => f.path).join(', '));
     const t = await aiTurn({ base: 'eumae', mode: 'Ask' }, { items: A_ITEMS });
     check('state-without-clock-omitted', !t.prompt.includes('# CURRENT STATE (this turn)'), t.prompt.slice(0, 400));
+  }
+
+  globalThis.fetch = realFetch;
+}
+
+/* ── S6 and S7: Eumae's turn and its plans run on the server ──────────────── *
+ *  The tool loop (S6) and every approve / cancel / undo (S7) happen in api/:
+ *  the browser sends no tool result and decides nothing by itself. These run
+ *  the real bundle against the in-memory tables above — a tool turn stages a
+ *  plan row and writes nothing until it is approved; an approval runs the
+ *  steps as the caller and only once; Undo puts the rows back; nobody else's
+ *  plan can be read, claimed or run. */
+{
+  const ACT_BUNDLE = (
+    await build({
+      entryPoints: [root + 'api/act.ts'],
+      absWorkingDir: root,
+      bundle: true,
+      format: 'cjs',
+      platform: 'node',
+      write: false,
+      logLevel: 'silent',
+      plugins: [aiStubs],
+    })
+  ).outputFiles[0].text;
+  const handler = loadBundle(AI_BUNDLE).default;
+  const act = loadBundle(ACT_BUNDLE).default;
+  const AIROWS = globalThis.__ai;
+  const realFetch = globalThis.fetch;
+  const NIGHT = {
+    base: 'eumae',
+    mode: 'Ask',
+    where: 'Chat',
+    today: '2026-12-20',
+    mins: 23 * 60 + 40,
+    tz: 'America/New_York',
+    now: 'Sunday, December 20, 2026, 11:40 PM (America/New_York)',
+  };
+  /* A finite Gemini stream: the events, then the end of the stream. */
+  const stream = (events) => {
+    const enc = new TextEncoder();
+    let i = 0;
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read() {
+            if (i < events.length) return Promise.resolve({ done: false, value: enc.encode(`data: ${JSON.stringify(events[i++])}\n\n`) });
+            return Promise.resolve({ done: true, value: undefined });
+          },
+        }),
+      },
+    };
+  };
+  const toolTurn = async (opts) => {
+    AIROWS.inserts = [];
+    AIROWS.clients = [];
+    AIROWS.tables = opts.tables || {};
+    let n = 0;
+    const gemini = scriptFetch(() => stream(opts.rounds[Math.min(n++, opts.rounds.length - 1)]));
+    const res = fakeRes();
+    const body = {
+      prompt: NIGHT,
+      message: opts.message || 'call mom',
+      model: 'lite',
+      ...(opts.threadId ? { threadId: opts.threadId } : {}),
+      ...(opts.planId ? { planId: opts.planId } : {}),
+    };
+    await handler(chatRequest(body, 'chatStream', opts.token || 'check-token'), res);
+    const sent = gemini.length ? JSON.parse(gemini[0].init.body) : null;
+    return { frames: framesOf(res), res, gemini, sent };
+  };
+  const call = (name, args) => [{ candidates: [{ content: { parts: [{ functionCall: { name, args } }] } }] }];
+  const say = (text) => [
+    { candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3 } },
+  ];
+  const TASK_ROW = { user_id: 'u-check', kind: 'task', id: 't1', data: { id: 't1', t: 'Existing', d: 0, createdAt: 1 }, deleted_at: null };
+  const STEP = {
+    name: 'create_tasks',
+    args: { tasks: [{ title: 'Call mom' }] },
+    lines: [{ kind: 'Task', verb: 'Create', text: 'Call mom' }],
+    danger: false,
+    fresh: true,
+  };
+  const actCall = async (action, planId, token = 'check-token') => {
+    const res = fakeRes();
+    await act(
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, host: 'localhost' },
+        body: { action, data: { planId } },
+      },
+      res,
+    );
+    return res;
+  };
+
+  // 1. A tool turn stages a plan on the server: one row in `plans` for this
+  //    caller and this chat, nothing in `items` until approved, one usage row
+  //    per round.
+  {
+    const t = await toolTurn({
+      tables: { items: [TASK_ROW] },
+      rounds: [call('create_tasks', { tasks: [{ title: 'Call mom' }] }), say('Here is the plan.')],
+      threadId: 'th1',
+    });
+    const planFrame = t.frames.find((f) => f.plan)?.plan;
+    const row = (AIROWS.tables.plans || []).find((r) => r.id === planFrame?.id);
+    check(
+      's6-turn-stages-plan-on-server',
+      planFrame?.steps?.length === 1 &&
+        planFrame.steps[0].name === 'create_tasks' &&
+        planFrame.steps[0].fresh === true &&
+        row?.user_id === 'u-check' &&
+        row?.thread_id === 'th1' &&
+        row?.status === 'pending',
+      JSON.stringify({ planFrame, plans: AIROWS.tables.plans }),
+    );
+    check('s6-turn-writes-nothing-before-approval', (AIROWS.tables.items || []).length === 1, JSON.stringify(AIROWS.tables.items));
+    check(
+      's6-turn-frames-and-usage',
+      t.frames.map((f) => f.text ?? '').join('') === 'Here is the plan.' &&
+        t.frames.some((f) => f.steps?.length === 1 && f.steps[0].ok === true) &&
+        t.frames[t.frames.length - 1]?.done === true &&
+        AIROWS.inserts.filter((i) => i.name === 'ai_usage').length === 2 &&
+        AIROWS.inserts.filter((i) => i.name === 'ai_usage').every((i) => i.row.user_id === 'u-check'),
+      JSON.stringify({ frames: t.frames, inserts: AIROWS.inserts }),
+    );
+  }
+
+  // 2. A tool result sent by the browser is refused outright: the loop answers
+  //    its own calls now, so a `tail` in the body is somebody else's text.
+  {
+    AIROWS.tables = { items: [TASK_ROW] };
+    const gemini = scriptFetch(() => stream(say('never')));
+    const a = fakeRes();
+    await handler(chatRequest({ prompt: NIGHT, message: 'hi', model: 'lite', tail: [{ role: 'user', parts: [] }] }, 'chatStream'), a);
+    const b = fakeRes();
+    await handler(chatRequest({ prompt: { base: 'base', mode: 'Ask' }, message: 'hi', model: 'lite', tail: [{ role: 'user', parts: [] }] }, 'chat'), b);
+    check(
+      's6-tail-refused',
+      a.statusCode === 400 && b.statusCode === 400 && a.body?.error === 'Unsupported request' && gemini.length === 0,
+      JSON.stringify({ a: a.body, b: b.body, gemini: gemini.length }),
+    );
+  }
+
+  // 3. Another person's plan in the same thread (even one the browser names) is
+  //    never picked up: the turn starts its own card and theirs stays as it was.
+  {
+    const theirs = {
+      id: 'plan-other',
+      user_id: 'u-other',
+      thread_id: 'th1',
+      steps: [{ ...STEP, fresh: false }],
+      before: null,
+      status: 'pending',
+      created_at: '2026-12-20T00:00:00Z',
+    };
+    const t = await toolTurn({
+      tables: { items: [TASK_ROW], plans: [theirs] },
+      rounds: [call('create_tasks', { tasks: [{ title: 'Mine' }] }), say('ok')],
+      threadId: 'th1',
+      planId: 'plan-other',
+    });
+    const planFrame = t.frames.find((f) => f.plan)?.plan;
+    const other = AIROWS.tables.plans.find((r) => r.id === 'plan-other');
+    check(
+      's6-turn-never-uses-anothers-plan',
+      !!planFrame &&
+        planFrame.id !== 'plan-other' &&
+        planFrame.steps.length === 1 &&
+        other.status === 'pending' &&
+        other.steps.length === 1 &&
+        AIROWS.tables.plans.length === 2,
+      JSON.stringify({ plan: planFrame && { id: planFrame.id, steps: planFrame.steps.length }, plans: AIROWS.tables.plans }),
+    );
+  }
+
+  // 4. Approve: runs the steps as the caller, writes the rows once, marks the
+  //    plan done with the snapshots Undo needs. A second tap finds nothing to
+  //    claim and runs nothing. Undo soft-deletes what the plan created.
+  {
+    AIROWS.tables = {
+      items: [TASK_ROW],
+      plans: [{ id: 'plan-act', user_id: 'u-check', thread_id: 'th1', steps: [STEP], before: null, status: 'pending', created_at: '2026-12-20T00:00:00Z' }],
+    };
+    AIROWS.clients = [];
+    const ok = await actCall('approve', 'plan-act');
+    const items = AIROWS.tables.items;
+    const created = items.find((r) => r.kind === 'task' && r.data?.t === 'Call mom');
+    const done = AIROWS.tables.plans.find((r) => r.id === 'plan-act');
+    check(
+      's7-approve-runs-writes-once',
+      ok.statusCode === 200 &&
+        ok.body?.plan?.status === 'done' &&
+        !!created &&
+        created.user_id === 'u-check' &&
+        created.deleted_at == null &&
+        ok.body?.rows?.some((r) => r.id === created.id && r.deleted === false) &&
+        done.status === 'done' &&
+        Array.isArray(done.before) &&
+        done.before.length === 1 &&
+        done.before[0].id === created.id &&
+        done.before[0].before === null,
+      JSON.stringify({ code: ok.statusCode, body: ok.body, items, done }),
+    );
+    check('s7-act-runs-as-caller', AIROWS.clients.filter((c) => c.auth !== '').every((c) => c.key === 'stub-anon'), JSON.stringify(AIROWS.clients));
+    const again = await actCall('approve', 'plan-act');
+    check(
+      's7-approve-second-tap-runs-nothing',
+      again.statusCode === 200 &&
+        again.body?.plan?.status === 'done' &&
+        AIROWS.tables.items.filter((r) => r.kind === 'task').length === items.length &&
+        !again.body?.rows,
+      JSON.stringify({ code: again.statusCode, body: again.body, items: AIROWS.tables.items.length }),
+    );
+    const un = await actCall('undo', 'plan-act');
+    const back = AIROWS.tables.items.find((r) => r.id === created.id);
+    check(
+      's7-undo-puts-rows-back',
+      un.statusCode === 200 &&
+        un.body?.plan?.status === 'undone' &&
+        !!back &&
+        back.deleted_at != null &&
+        back.data?.t === 'Call mom' &&
+        un.body?.rows?.some((r) => r.id === created.id && r.deleted === true) &&
+        AIROWS.tables.plans.find((r) => r.id === 'plan-act').status === 'undone',
+      JSON.stringify({ code: un.statusCode, body: un.body, back, plans: AIROWS.tables.plans }),
+    );
+  }
+
+  // 5. Nobody else's plan can be approved, cancelled or undone: the row is not
+  //    readable (404) and stays exactly as it was.
+  {
+    const theirs = { id: 'plan-other', user_id: 'u-other', thread_id: 'th1', steps: [STEP], before: null, status: 'done', created_at: '2026-12-20T00:00:00Z' };
+    AIROWS.tables = { items: [TASK_ROW], plans: [theirs] };
+    const outs = [await actCall('approve', 'plan-other'), await actCall('cancel', 'plan-other'), await actCall('undo', 'plan-other')];
+    check(
+      's7-anothers-plan-untouchable',
+      outs.every((r) => r.statusCode === 404 && !!r.body?.error) && AIROWS.tables.plans[0].status === 'done' && AIROWS.tables.items.length === 1,
+      JSON.stringify({ outs: outs.map((r) => ({ code: r.statusCode, body: r.body })), plans: AIROWS.tables.plans }),
+    );
+  }
+
+  // 6. Cancel: nothing runs, and an approve after it changes nothing.
+  {
+    AIROWS.tables = {
+      items: [TASK_ROW],
+      plans: [{ id: 'plan-c', user_id: 'u-check', thread_id: 'th1', steps: [STEP], before: null, status: 'pending', created_at: '2026-12-20T00:00:00Z' }],
+    };
+    const c = await actCall('cancel', 'plan-c');
+    const late = await actCall('approve', 'plan-c');
+    check(
+      's7-cancel-then-approve-runs-nothing',
+      c.statusCode === 200 &&
+        c.body?.plan?.status === 'cancelled' &&
+        AIROWS.tables.plans[0].status === 'cancelled' &&
+        late.statusCode === 200 &&
+        late.body?.plan?.status === 'cancelled' &&
+        AIROWS.tables.items.length === 1,
+      JSON.stringify({ cancel: c.body, late: late.body, plans: AIROWS.tables.plans, items: AIROWS.tables.items.length }),
+    );
+  }
+
+  // 7. The late-night clock (2026-12-20): the prompt says plainly that the
+  //    person's own clock wins, and a turn that asks the time or the day is
+  //    sent with no google_search at all — a page's UTC date cannot answer it.
+  {
+    const ask = await toolTurn({ tables: { items: [TASK_ROW] }, rounds: [say('It is 11:40 PM on Sunday.')], message: 'what time is it right now?' });
+    const plain = await toolTurn({ tables: { items: [TASK_ROW] }, rounds: [say('Sure.')], message: 'find me a recipe' });
+    const toolNames = (sent) => (sent?.tools || []).map((t) => Object.keys(t)[0]);
+    const text = ask.sent?.systemInstruction?.parts?.[0]?.text ?? '';
+    check(
+      's7-clock-line-and-no-search',
+      text.includes('Sunday, December 20, 2026, 11:40 PM') &&
+        text.includes('own clock right now') &&
+        text.includes('never take the time from a web search') &&
+        !toolNames(ask.sent).includes('google_search') &&
+        toolNames(plain.sent).includes('google_search') &&
+        ask.frames.some((f) => (f.text ?? '').includes('11:40')) &&
+        ask.frames[ask.frames.length - 1]?.done === true,
+      JSON.stringify({
+        tools: toolNames(ask.sent),
+        plain: toolNames(plain.sent),
+        clock: (/Current date and time: [^\n]+/.exec(text) ?? [''])[0],
+        frames: ask.frames,
+      }),
+    );
   }
 
   globalThis.fetch = realFetch;

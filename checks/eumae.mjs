@@ -30,7 +30,7 @@ globalThis.localStorage = {
 
 const out = buildSync({
   stdin: {
-    contents: `export * from './src/eumae/dispatcher'; export { REGISTRY, humanTimes, getAction } from './src/eumae/registry'; export { CATALOG, getMeta, declarations, DROP_LINES } from './src/eumae/catalog'; export { screenCall } from './src/eumae/screen'; export { runEumaeTurn } from './src/eumae/loop'; export { toApiBody } from './src/request'; export { resolveDate, resolveTime } from './src/eumae/when'; export { guessesIn } from './src/eumae/guess'; export { check, toGemini } from './src/eumae/schema';
+    contents: `export * from './api/_tools/dispatcher'; export { REGISTRY, humanTimes, getAction } from './api/_tools/registry'; export { CATALOG, getMeta, declarations, DROP_LINES } from './api/_tools/catalog'; export { screenCall } from './api/_tools/screen'; export { runEumaeTurn } from './src/eumae/loop'; export { toApiBody } from './src/request'; export { resolveDate, resolveTime } from './api/_tools/when'; export { guessesIn } from './api/_tools/guess'; export { check, toGemini } from './api/_tools/schema';
       export { getTasks, getTask } from './src/tasks'; export { getEvents, saveEvent, ymd } from './src/events'; export { getGoals, goalOf, goalLinkedIds } from './src/goals';
       export { getProjects, linkedIds } from './src/projects'; export { getNotes, titleOf } from './src/notes'; export { parseEvent } from './src/chat'; export { getLists, addList } from './src/tasks'; export { getThreads, saveThread, getCurrentThreadId, setCurrentThreadId } from './src/threads'; export { getFiles, getFavs, getTrash, allFolders, folderOf, folderPrefs } from './src/library';`,
     resolveDir: new URL('..', import.meta.url).pathname,
@@ -431,16 +431,13 @@ const stage = (calls, heard = "") => {
   check('w2b-empty-trash', M.getTrash().length === 0);
 }
 
-// Wave 3a: a call the server refused is never dispatched by the loop.
+// Wave 3a (S6): the browser loop is a thin caller.
 //
-// The server relays a call it screened out with `refused` beside it (S3a). The
-// loop must answer the model with that sentence and NOT run the dispatcher:
-// two places acting on one call would stage a plan from a call the server
-// already turned down. The case that proves it uses a call the dispatcher WOULD
-// accept (create_tasks, one title) — refused only because the frame says so.
-// If the loop dispatched it anyway, a plan would be staged below, and the
-// check would fail. The good call riding in the same reply is the control: it
-// must still be dispatched, so a loop that skipped everything could not pass.
+// The server runs the tool rounds now (api/_tools/turn.ts). What is left in
+// src/eumae/loop.ts posts ONE turn, says which chat and which open card it
+// belongs to, and hands back what arrived on the stream — plan, steps, the
+// item to open — as the reply. Nothing the browser sends is a tool result:
+// there is no `tail` in the body at all any more.
 {
   const sse = (objs) =>
     new Response(
@@ -455,41 +452,37 @@ const stage = (calls, heard = "") => {
   const ask = (text) =>
     M.toApiBody({ mode: 'Ask', role: '', skill: '', thinking: 'Balanced', model: 'Auto', refs: [], text }, []);
   const realFetch = globalThis.fetch;
-  const REFUSED = 'The create_tasks call was malformed: refused by the server screen. Nothing was done; fix it and call again.';
-  const GOOD = { name: 'create_tasks', args: { tasks: [{ title: 'Call mom' }] } };
-  const BAD = { name: 'create_tasks', args: { tasks: [{ title: 'Buy milk' }] } };
   const posts = [];
+  const PLAN = {
+    id: 'plan1',
+    status: 'pending',
+    steps: [{ name: 'create_tasks', args: { tasks: [{ title: 'Call mom' }] }, lines: [{ kind: 'Task', verb: 'Create', text: 'Call mom' }], danger: false, fresh: true }],
+  };
   globalThis.fetch = async (_url, init) => {
     posts.push(JSON.parse(init.body));
-    return posts.length === 1
-      ? sse([{ functionCall: BAD, refused: REFUSED }, { functionCall: GOOD }, { done: true }])
-      : sse([{ text: 'Done.' }, { done: true }]);
+    return sse([
+      { text: 'Here is the plan.' },
+      { plan: PLAN },
+      { steps: [{ label: 'Planned: create task', ok: true }] },
+      { open: { k: 'task', id: 't1' } },
+      { done: true },
+    ]);
   };
   try {
-    const out = await M.runEumaeTurn(ask('call mom and buy milk'), 'Chat', () => {});
-    const staged = (out.plan?.steps ?? []).flatMap((s) => s.lines.map((l) => l.text));
-    const refusedStep = out.steps.find((s) => s.label === "Couldn't use create tasks" && !s.ok);
-    const okStep = out.steps.find((s) => s.label === 'Planned: create task' && s.ok);
-    /* What the model was told back: one answer per call, in the order sent. */
-    const answered = (posts[1]?.data?.tail ?? [])
-      .filter((c) => c.role === 'user')
-      .flatMap((c) => c.parts.map((p) => p.functionResponse?.response ?? {}));
-    const refusedAnswer = answered.find((r) => r.error === REFUSED);
-    check('loop-3a-answers-refused-call', posts.length === 2 && out.ok === true, `${posts.length} posts, ok=${out.ok}`);
-    check('loop-3a-refused-not-dispatched', !staged.some((t) => t.includes('Buy milk')), JSON.stringify(staged));
-    check('loop-3a-refused-still-reported', !!refusedStep, JSON.stringify(out.steps));
+    const out = await M.runEumaeTurn(ask('call mom'), 'Chat', () => {}, { threadId: 't-chat', openPlanId: 'plan0' });
+    check('loop-s6-one-post', posts.length === 1, `${posts.length} posts`);
     check(
-      'loop-3a-refusal-sent-back-to-model',
-      !!refusedAnswer && answered.length === 2 && JSON.stringify(answered).includes('Call mom'),
-      JSON.stringify(answered),
+      'loop-s6-carries-chat-and-card',
+      posts[0]?.data?.threadId === 't-chat' && posts[0]?.data?.planId === 'plan0',
+      JSON.stringify({ threadId: posts[0]?.data?.threadId, planId: posts[0]?.data?.planId }),
     );
+    check('loop-s6-sends-no-tool-result', !!posts[0] && !('tail' in posts[0].data), JSON.stringify(Object.keys(posts[0]?.data ?? {})));
     check(
-      'loop-3a-refusal-answer-carries-no-stage',
-      !!refusedAnswer && refusedAnswer.ok === false && !('staged' in refusedAnswer),
-      JSON.stringify(refusedAnswer ?? null),
+      'loop-s6-plan-and-steps-come-back',
+      out.plan?.id === 'plan1' && out.steps.length === 1 && out.steps[0].label === 'Planned: create task' && out.ok === true,
+      JSON.stringify({ plan: out.plan?.id, steps: out.steps, ok: out.ok }),
     );
-    check('loop-3a-control-good-call-dispatched', staged.some((t) => t.includes('Call mom')) && !!okStep, JSON.stringify(staged));
-    check('loop-3a-nothing-created-before-approve', M.getTasks().filter((t) => t.t === 'Call mom' || t.t === 'Buy milk').length === 0);
+    check('loop-s6-open-carried', out.open?.id === 't1' && out.open?.k === 'task', JSON.stringify(out.open));
   } finally {
     globalThis.fetch = realFetch;
   }

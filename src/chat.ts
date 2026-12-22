@@ -1,5 +1,6 @@
 import type { ApiChatBody } from './request';
 import { accessToken } from './auth';
+import type { EumaeStep, Opened, Plan } from './eumae/plan';
 
 /* The sender — what posts a turn to /api/ai and reads the reply back.
  *
@@ -8,11 +9,17 @@ import { accessToken } from './auth';
  *  `data: {...}` frame per piece, and the shape of those frames is its own:
  *
  *    { text }                  a piece of the reply — appended to the whole
- *    { functionCall }          the model asked for a tool
+ *    { functionCall }          the model asked for a tool (before S6; the
+ *                              server runs tools itself now and the reader is
+ *                              kept for a tab that still talks to an old server)
  *    { functionCall, refused } the same, refused by the server's screen (S3a)
  *    { grounding }             a search happened behind this answer
+ *    { plan }                  S6: the plan card this turn staged or changed
+ *    { steps }                 S6: the rows under the reply ("Read the overview")
+ *    { open }                  S6: an item the model asked to open
  *    { error: { message } }    the relay could not finish, and the sentence is
- *                              already written for a person to read
+ *                              already written for a person to read; the
+ *                              server's `code` and `refillsAt` ride inside it
  *    { done: true }            the last frame, always
  *
  *  The mockup reads the same stream (1880) and its reader is the reason this file
@@ -43,7 +50,10 @@ export type StreamEvent =
   | { kind: 'call'; name: string; args: Record<string, unknown>; sig?: string }
   | { kind: 'refused'; name: string; args: Record<string, unknown>; error: string; sig?: string }
   | { kind: 'grounding'; grounding: unknown }
-  | { kind: 'error'; message: string }
+  | { kind: 'plan'; plan: Plan }
+  | { kind: 'steps'; steps: EumaeStep[] }
+  | { kind: 'open'; open: Opened }
+  | { kind: 'error'; message: string; code?: string; refillsAt?: string }
   | { kind: 'done' };
 
 /** Whole frames out of what has arrived, and what is left over.
@@ -96,6 +106,9 @@ export function parseEvent(frame: string): StreamEvent | null {
     grounding?: unknown;
     error?: unknown;
     done?: unknown;
+    plan?: unknown;
+    steps?: unknown;
+    open?: unknown;
   };
   try {
     body = JSON.parse(payload);
@@ -125,12 +138,31 @@ export function parseEvent(frame: string): StreamEvent | null {
     /* `{ error: { message } }` is the stream's own spelling (api/ai.ts:409); a
        bare `{ error: "..." }` is accepted too, because that is what the server's
        non-streaming answers look like and the reader should not care which end
-       of the same server it is reading. */
+       of the same server it is reading. A turn that ran out of usage mid-way
+       carries the same `code` and `refillsAt` a 429 does. */
     const said =
       typeof body.error === 'string' ? body.error : (body.error as { message?: unknown }).message;
-    return { kind: 'error', message: typeof said === 'string' && said ? said : UNKNOWN_FAILURE };
+    const o = typeof body.error === 'object' && body.error ? (body.error as { code?: unknown; refillsAt?: unknown }) : null;
+    return {
+      kind: 'error',
+      message: typeof said === 'string' && said ? said : UNKNOWN_FAILURE,
+      ...(typeof o?.code === 'string' ? { code: o.code } : {}),
+      ...(typeof o?.refillsAt === 'string' ? { refillsAt: o.refillsAt } : {}),
+    };
   }
   if (body.grounding) return { kind: 'grounding', grounding: body.grounding };
+  if (body.plan && typeof body.plan === 'object') {
+    const p = body.plan as Partial<Plan>;
+    if (typeof p.id === 'string' && Array.isArray(p.steps) && typeof p.status === 'string') return { kind: 'plan', plan: p as Plan };
+  }
+  if (Array.isArray(body.steps)) {
+    const steps = body.steps.filter((s): s is EumaeStep => !!s && typeof s === 'object' && typeof (s as EumaeStep).label === 'string' && typeof (s as EumaeStep).ok === 'boolean');
+    if (steps.length) return { kind: 'steps', steps };
+  }
+  if (body.open && typeof body.open === 'object') {
+    const o = body.open as Partial<Opened>;
+    if ((o.k === 'task' || o.k === 'event' || o.k === 'goal') && typeof o.id === 'string') return { kind: 'open', open: { k: o.k, id: o.id } };
+  }
   if (body.done) return { kind: 'done' };
   return null;
 }
@@ -155,8 +187,15 @@ export interface Reply {
   /** A tool the model asked for before finishing, if it asked for one. */
   call: { name: string; args: Record<string, unknown> } | null;
   /** Every tool call in the reply, in order, each with its thought signature.
-   *  `refused` is the server's sentence when its screen turned the call down. */
+   *  `refused` is the server's sentence when its screen turned the call down.
+   *  Empty for an Eumae turn since S6: the server runs the tools itself. */
   calls?: { name: string; args: Record<string, unknown>; sig?: string; refused?: string }[];
+  /** S6: the plan card this turn staged or changed, as the server saved it. */
+  plan?: Plan;
+  /** S6: the tool steps this turn took ("Read the overview"). */
+  steps?: EumaeStep[];
+  /** S6: an item the model asked to open. */
+  open?: Opened;
   /** Where the answer came from, when Google Search grounded it. */
   sources: { uri: string; title: string }[];
 }
@@ -277,9 +316,14 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
   let buffer = '';
   let text = '';
   let failure: string | null = null;
+  let failureCode: string | undefined;
+  let failureRefillsAt: string | undefined;
   let call: Reply['call'] = null;
   const calls: NonNullable<Reply['calls']> = [];
   let sources: Reply['sources'] = [];
+  let plan: Plan | undefined;
+  let steps: EumaeStep[] | undefined;
+  let open: Opened | undefined;
 
   /** One frame into the running state on the left. */
   const apply = (frame: string) => {
@@ -296,10 +340,32 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
       calls.push({ name: event.name, args: event.args, refused: event.error, ...(event.sig ? { sig: event.sig } : {}) });
     } else if (event.kind === 'error') {
       failure = event.message;
+      if (event.code) failureCode = event.code;
+      if (event.refillsAt) failureRefillsAt = event.refillsAt;
     } else if (event.kind === 'grounding') {
       sources = extractSources(event.grounding);
+    } else if (event.kind === 'plan') {
+      plan = event.plan;
+    } else if (event.kind === 'steps') {
+      steps = event.steps;
+    } else if (event.kind === 'open') {
+      open = event.open;
     }
   };
+
+  const finish = (ok: boolean, err: string | null): Reply => ({
+    ok,
+    text,
+    error: err,
+    ...(failureCode ? { code: failureCode } : {}),
+    ...(failureRefillsAt ? { refillsAt: failureRefillsAt } : {}),
+    call,
+    calls,
+    ...(plan ? { plan } : {}),
+    ...(steps ? { steps } : {}),
+    ...(open ? { open } : {}),
+    sources,
+  });
 
   try {
     for (;;) {
@@ -320,5 +386,5 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
 
   /* A reply that is only tool calls is not empty: the loop answers them. */
   if (!failure && !text && !calls.length) failure = EMPTY;
-  return { ok: !failure, text, error: failure, call, calls, sources };
+  return finish(!failure, failure);
 }

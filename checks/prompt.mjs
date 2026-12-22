@@ -32,7 +32,7 @@ const built = buildSync({
   stdin: {
     contents: `export { composePrompt, toolsFor, PROMPTS } from './api/_prompts';
     export { THING_TURN } from './src/eumae/thing';
-    export { declarations } from './src/eumae/catalog'; export { toApiBody } from './src/request'; export { withEumae } from './src/eumae/loop';`,
+    export { declarations } from './api/_tools/catalog'; export { toApiBody } from './src/request'; export { withEumae } from './src/eumae/loop';`,
     resolveDir: new URL('..', import.meta.url).pathname,
     loader: 'ts',
   },

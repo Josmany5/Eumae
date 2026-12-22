@@ -1,11 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { callerToken, verifyCaller } from './_caller.js';
 import { readMemories } from './_memory.js';
-import { readState, type StateSpec } from './_state.js';
-import { composePrompt, toolsFor, type ServerNotes } from './_prompts.js';
+import { readState, stateFromScope, type StateSpec } from './_state.js';
+import { asksTheClock, composePrompt, toolsFor, type ServerNotes } from './_prompts.js';
 import { FREE_ALLOWANCE_USD, monthSpend, nextMonthStart, recordUsage } from './_usage.js';
 import { withRequestScope } from './_scope.js';
-import { screenCall } from '../src/eumae/screen.js';
+import { applyCors } from './_cors.js';
+import { screenCall } from './_tools/screen.js';
+import { RowsTooBigError } from './_tools/rows.js';
+import { prepareTurnRows, runToolTurn, searchRequests } from './_tools/turn.js';
+import { markBusyChat } from '../src/threads.js';
 
 /* Google's Chirp 3: HD locales (cloud.google.com/text-to-speech/docs/chirp3-hd,
    read 2026-10-20). The client's list is src/voiceLang.ts. */
@@ -70,16 +74,9 @@ const SPEAK_MODEL = 'chirp3-hd';
    (api/_usage.ts monthStart). */
 const REFILL_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-/* Whether Google grounded this answer in a web search — the thing Google bills
-   as a "search request". A reply that never searched costs no search fee; one
-   with grounding chunks or queries cost one request (a grounded request is one
-   unit however many queries ran inside it). */
-function searchRequests(grounding: unknown): number {
-  const g = grounding as { webSearchQueries?: unknown; groundingChunks?: unknown } | null | undefined;
-  if (!g || typeof g !== 'object') return 0;
-  const used = (v: unknown) => Array.isArray(v) && v.length > 0;
-  return used(g.webSearchQueries) || used(g.groundingChunks) ? 1 : 0;
-}
+/* searchRequests (whether Google grounded an answer in a web search) lives in
+   api/_tools/turn.ts now with the server loop, which bills each round from it
+   too — one copy, imported above. */
 
 /* The three models this server can send to, and the reason for each.
  *
@@ -235,14 +232,18 @@ function buildGeminiBody(
   conversationHistory: ChatMessage[] | undefined,
   attachments: unknown,
   tools: Record<string, unknown>[] | undefined,
-  tail?: unknown
+  tail?: unknown,
+  useSearch = true
 ) {
   const combineTools = Array.isArray(tools) && tools.length > 0;
   return {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: buildContents(message, conversationHistory, attachments, tail),
     tools: [
-      { google_search: {} },
+      /* search is left off a turn that asks the time or the date (S7 fix): the
+         person's own clock is in the prompt and a page's UTC date is a day
+         ahead of their evening. */
+      ...(useSearch ? [{ google_search: {} }] : []),
       ...(combineTools ? [{ function_declarations: tools }] : []),
     ],
     ...(combineTools ? { toolConfig: { includeServerSideToolInvocations: true } } : {}),
@@ -250,43 +251,6 @@ function buildGeminiBody(
        temperature makes it guess less (task vs event, one object per item). */
     generationConfig: { temperature: combineTools ? 0.3 : 0.7, maxOutputTokens: 16384 },
   };
-}
-
-/** Whether a cross-origin caller is one this endpoint answers.
- *
- *  A browser only sends a preflight, and only reveals the answer, when the page
- *  sits on another origin — the app itself is served by the same project as
- *  this function, so its own calls are same-origin and need none of this. What
- *  is left is the dev case: `npm run dev` on Vite's port talking to a deployed
- *  API. So an origin is answered when it is this very host, or when it is
- *  localhost.
- *
- *  It used to be `*`, which cannot work: a wildcard origin and
- *  `Allow-Credentials: true` contradict each other, and the header list never
- *  mentioned `Authorization` — the one header this endpoint cannot do without.
- *  A browser sent the preflight, read a list without it, and refused to send
- *  the token. Cross-origin sign-in could not have worked. */
-function isOurOwnOrigin(origin: string, host: string | undefined): boolean {
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    return false;
-  }
-  if (host && url.host === host) return true;
-  return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-}
-
-function applyCors(req: VercelRequest, res: VercelResponse): void {
-  const origin = req.headers.origin;
-  const host = Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host;
-  // The answer depends on who asked, so anything caching it must know that.
-  res.setHeader('Vary', 'Origin');
-  if (typeof origin !== 'string' || !isOurOwnOrigin(origin, host)) return;
-  res.setHeader('Access-Control-Allow-Origin', origin);
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
 }
 
 /* The time this function gives itself (S3b). Vercel kills api/ai.ts at 60 s
@@ -320,6 +284,138 @@ async function promptFor(spec: unknown, token: string, callerId: string): Promis
     notes = { ...(state ? { state } : {}), ...(memory ? { memory } : {}) };
   }
   return composePrompt(spec, notes);
+}
+
+/* ── S6: Eumae's tool turn, run here ─────────────────────────────────────── */
+
+/* Said when the account's rows are past the 4 MB a turn may load
+ * (api/_tools/rows.ts). Nothing has been read into the model or written. */
+const ROWS_TOO_BIG = 'That account has more items than one turn can load right now. Nothing was changed.';
+
+/** The thread this turn is in, when the app named one — checked to be a plain
+ *  id and nothing else. Used only to mark the chat busy and to find the plan
+ *  card waiting in that thread. */
+function threadIdOf(body: Record<string, unknown>): string | undefined {
+  const v = body.threadId;
+  return typeof v === 'string' && v.trim() && v.length <= 80 && !/[\r\n]/.test(v) ? v.trim() : undefined;
+}
+
+/** The plan card the browser has open in that thread, when it named one. */
+function planIdOf(body: Record<string, unknown>): string | undefined {
+  const v = body.planId;
+  return typeof v === 'string' && v.trim() && v.length <= 80 && !/[\r\n]/.test(v) ? v.trim() : undefined;
+}
+
+function startSse(res: VercelResponse): void {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+}
+
+/** The prompt for a tool turn: the caller's rows are loaded into this request's
+ *  scope first (rows.ts), so the state block (api/_state.ts) and the tools the
+ *  loop runs read the same rows. Null is the 400 a bad spec always was. */
+async function toolPrompt(spec: unknown, token: string, callerId: string): Promise<string | null> {
+  if (!composePrompt(spec)) return null;
+  await prepareTurnRows(token, callerId);
+  const s = spec as StateSpec;
+  const state = stateFromScope(s);
+  const memory = await readMemories(token, callerId);
+  return composePrompt(spec, { ...(state ? { state } : {}), ...(memory ? { memory } : {}) });
+}
+
+/** The whole streaming answer for a tool turn: the loop streams text through
+ *  onText, then the final frames — plan, steps, open, grounding, error, done —
+ *  are written here, in the same frame shapes src/chat.ts already reads. */
+async function toolStream(opts: {
+  res: VercelResponse;
+  signal: AbortSignal;
+  apiKey: string;
+  modelId: string;
+  prompt: string;
+  tools: Record<string, unknown>[];
+  message: string;
+  conversationHistory?: ChatMessage[];
+  attachments?: unknown;
+  token: string;
+  callerId: string;
+  heard: string;
+  threadId?: string;
+  planId?: string;
+  useSearch: boolean;
+}): Promise<void> {
+  const { res } = opts;
+  let opened = false;
+  const write = (frame: unknown) => {
+    if (!opened) {
+      startSse(res);
+      opened = true;
+    }
+    res.write(`data: ${JSON.stringify(frame)}\n\n`);
+  };
+  let turn;
+  try {
+    turn = await runToolTurn({
+      apiKey: opts.apiKey,
+      modelId: opts.modelId,
+      token: opts.token,
+      callerId: opts.callerId,
+      prompt: opts.prompt,
+      tools: opts.tools,
+      buildBody: (tail) => buildGeminiBody(opts.prompt, opts.message, opts.conversationHistory, opts.attachments, opts.tools, tail, opts.useSearch),
+      upstream: UPSTREAM_ERROR,
+      action: 'chatStream',
+      heard: opts.heard,
+      threadId: opts.threadId,
+      planId: opts.planId,
+      signal: opts.signal,
+      onText: (text) => write({ text }),
+    });
+  } catch (e) {
+    if (e instanceof RowsTooBigError && !opened) {
+      res.status(413).json({ error: ROWS_TOO_BIG });
+      return;
+    }
+    throw e;
+  }
+  if (!opened) {
+    startSse(res);
+    opened = true;
+  }
+  if (turn.plan) write({ plan: turn.plan });
+  if (turn.steps.length) write({ steps: turn.steps });
+  if (turn.open) write({ open: turn.open });
+  if (turn.grounding) {
+    const grounding = cleanGrounding(turn.grounding) as { groundingChunks?: { web?: { uri?: string } }[] } | null;
+    try {
+      const chunks = grounding?.groundingChunks;
+      if (Array.isArray(chunks)) {
+        await Promise.all(
+          chunks.map(async (chunk) => {
+            const uri = chunk?.web?.uri;
+            if (typeof uri === 'string' && uri && chunk.web) chunk.web.uri = await resolveSourceUri(uri);
+          }),
+        );
+      }
+    } catch {
+      /* Resolution failed — relay as-is. */
+    }
+    write({ grounding });
+  }
+  if (turn.error) {
+    write({
+      error: {
+        message: turn.error,
+        ...(turn.code ? { code: turn.code } : {}),
+        ...(turn.refillsAt ? { refillsAt: turn.refillsAt } : {}),
+      },
+    });
+  } else if (!turn.text) {
+    write({ error: { message: EMPTY_REPLY } });
+  }
+  write({ done: true });
+  res.end();
 }
 
 /* Every request runs in its own storage scope (S3b, api/_scope.ts) and under
@@ -435,8 +531,10 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
          data for this turn. A request that is not one of those is refused, so
          the endpoint cannot be borrowed with someone's own instructions. */
       const spec = (body as { prompt?: unknown }).prompt;
-      const prompt = await promptFor(spec, token, callerId);
-      if (!prompt) {
+      /* S6: the tool exchange is the server's own now. A request that carries a
+         `tail` (a browser-sent tool result) is refused outright — nothing in it
+         reaches the model. */
+      if ((body as { tail?: unknown }).tail !== undefined) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
       /* The fallback is the table's own `auto` entry rather than a copy of it: a
@@ -448,7 +546,56 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
          (S3a): a caller's own functionDeclarations is ignored. */
       const tools = toolsFor(spec);
       const modelId = toolModel(picked, tools);
-      const tail = (body as { tail?: unknown }).tail;
+
+      /* S6: an Eumae turn with tools runs the round loop right here, on the
+         caller's own rows, and answers in one JSON body. */
+      if (tools && tools.length) {
+        let asked: string | null;
+        try {
+          asked = await toolPrompt(spec, token, callerId);
+        } catch (e) {
+          if (e instanceof RowsTooBigError) return res.status(413).json({ error: ROWS_TOO_BIG });
+          throw e;
+        }
+        if (!asked) return res.status(400).json({ error: 'Unsupported request' });
+        const prompt = asked;
+        const threadId = threadIdOf(body);
+        const turn = await runToolTurn({
+          apiKey: GEMINI_API_KEY ?? '',
+          modelId,
+          token,
+          callerId,
+          prompt,
+          tools,
+          buildBody: (tail) => buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail, !asksTheClock(message)),
+          upstream: UPSTREAM_ERROR,
+          action: 'chat',
+          heard: [...(conversationHistory ?? []).filter((m) => m.role === 'user').map((m) => m.content), message].join('\n'),
+          threadId,
+          planId: planIdOf(body),
+          signal,
+          onText: () => {},
+        });
+        if (turn.error) {
+          return res.status(turn.code === 'usage_exhausted' ? 429 : 502).json({
+            error: turn.error,
+            ...(turn.code ? { code: turn.code } : {}),
+            ...(turn.refillsAt ? { refillsAt: turn.refillsAt } : {}),
+          });
+        }
+        return res.status(200).json({
+          response: turn.text,
+          plan: turn.plan ?? null,
+          steps: turn.steps,
+          open: turn.open ?? null,
+          grounding: cleanGrounding(turn.grounding ?? null),
+        });
+      }
+
+      const prompt = await promptFor(spec, token, callerId);
+      if (!prompt) {
+        return res.status(400).json({ error: 'Unsupported request' });
+      }
 
       let result: {
         candidates?: { content?: { parts?: { text?: string; functionCall?: { name: string; args: unknown } }[] }; groundingMetadata?: unknown }[];
@@ -461,7 +608,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(
-              buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
+              buildGeminiBody(prompt, message, conversationHistory, attachments, tools, undefined, !asksTheClock(message))
             ),
             signal,
           }
@@ -527,8 +674,10 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
          data for this turn. A request that is not one of those is refused, so
          the endpoint cannot be borrowed with someone's own instructions. */
       const spec = (body as { prompt?: unknown }).prompt;
-      const prompt = await promptFor(spec, token, callerId);
-      if (!prompt) {
+      /* S6: the tool exchange is the server's own now. A request that carries a
+         `tail` (a browser-sent tool result) is refused outright — nothing in it
+         reaches the model. */
+      if ((body as { tail?: unknown }).tail !== undefined) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
       /* The fallback is the table's own `auto` entry rather than a copy of it: a
@@ -540,7 +689,47 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
          (S3a): a caller's own functionDeclarations is ignored. */
       const tools = toolsFor(spec);
       const modelId = toolModel(picked, tools);
-      const tail = (body as { tail?: unknown }).tail;
+
+      /* S6: an Eumae turn with tools runs its rounds here — the caller's rows
+         in this request's scope, every call screened and run by the dispatcher,
+         writes staged in `plans` — and streams text, then steps, the plan and
+         anything to open. The browser sends no tool results and gets no calls
+         to run. */
+      if (tools && tools.length) {
+        let asked: string | null;
+        try {
+          asked = await toolPrompt(spec, token, callerId);
+        } catch (e) {
+          if (e instanceof RowsTooBigError) return res.status(413).json({ error: ROWS_TOO_BIG });
+          throw e;
+        }
+        if (!asked) return res.status(400).json({ error: 'Unsupported request' });
+        const prompt = asked;
+        const threadId = threadIdOf(body);
+        if (threadId) markBusyChat(threadId);
+        return toolStream({
+          res,
+          signal,
+          apiKey: GEMINI_API_KEY ?? '',
+          modelId,
+          prompt,
+          tools,
+          message,
+          conversationHistory,
+          attachments,
+          token,
+          callerId,
+          heard: [...(conversationHistory ?? []).filter((m) => m.role === 'user').map((m) => m.content), message].join('\n'),
+          threadId,
+          planId: planIdOf(body),
+          useSearch: !asksTheClock(message),
+        });
+      }
+
+      const prompt = await promptFor(spec, token, callerId);
+      if (!prompt) {
+        return res.status(400).json({ error: 'Unsupported request' });
+      }
 
       let geminiRes: Response;
       try {
@@ -550,7 +739,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(
-              buildGeminiBody(prompt, message, conversationHistory, attachments, tools, tail)
+              buildGeminiBody(prompt, message, conversationHistory, attachments, tools, undefined, !asksTheClock(message))
             ),
             signal,
           }
@@ -571,10 +760,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         return res.status(502).json({ error: UPSTREAM_ERROR });
       }
 
-      res.setHeader('Content-Type', 'text/event-stream');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('X-Accel-Buffering', 'no');
+      startSse(res);
 
       const reader = geminiRes.body.getReader();
       const decoder = new TextDecoder();

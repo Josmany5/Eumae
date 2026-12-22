@@ -171,9 +171,21 @@ const ids = (list) => list.map((i) => i.id).sort().join(',');
   const out = mergeKind(def, [a], new Map(), baseOf([a]));
   check('partial-read-safe', ids(out.local) === 'a' && out.upserts.length === 0 && !!out.base.a, '');
 }
+// 16. Both changed and neither stamp is newer: the server's row wins the tie
+//     (S7). A plan approved on the server writes its rows there, and most rows
+//     carry no stamp of their own that moves (a task's createdAt never does).
+//     With a strict `>` the browser's stale copy won the tie and upserted over
+//     what the server had just written — the browser could undo an approval.
+{
+  const base = item('a', 'one', 5);
+  const mine = item('a', 'my stale copy', 12);
+  const theirs = item('a', 'server written', 12);
+  const out = mergeKind(def, [mine], remoteOf([theirs]), baseOf([base]));
+  check('both-tie-goes-to-server', out.local[0].t === 'server written' && out.upserts.length === 0, JSON.stringify({ local: out.local, upserts: out.upserts }));
+}
 
 if (failures.length) {
   console.error(`sync: ${failures.length} failed: ${failures.join(', ')}`);
   process.exit(1);
 }
-console.log('all 15 passed');
+console.log('all 16 passed');

@@ -11,23 +11,22 @@
  *  must exist (verify refuses before the plan card); reads run at once; a write
  *  is only staged here and runs on Approve, atomic with the whole plan. */
 
-import { CATALOG, GOAL_KINDS, LINKABLE } from './catalog';
-import type { Action, Args, ItemKind, PlanLine, Result, RunCtx, StageCtx } from './catalog';
-export type { Risk, ItemKind, PlanLine, Opened, Result, RunCtx, StageCtx, ToolMeta, Action, Args } from './catalog';
+import { CATALOG, GOAL_KINDS, LINKABLE } from './catalog.js';
+import type { Action, Args, ItemKind, PlanLine, Result, RunCtx, StageCtx } from './catalog.js';
+export type { Risk, ItemKind, PlanLine, Opened, Result, RunCtx, StageCtx, ToolMeta, Action, Args } from './catalog.js';
 
-import { getTasks, getTask, saveTask, createTask, deleteTask, getLists, addList, type Task } from '../tasks';
-import { getEvents, getEvent, saveEvent, deleteEvent, skipOccurrence, dayEvents, ymd, importanceOf, type CalEvent } from '../events';
-import { isOverdue, toConfirm } from '../due';
-import { getGoals, saveGoal, createGoal, deleteGoal, goalPct, goalCount, isActiveGoal, goalOf, goalLinkedIds, linkToGoal, unlinkFromGoal, type Goal, type GoalLinkKind } from '../goals';
-import { getProjects, getProject, saveProject, createProject, deleteProject, linkItem, unlinkItem, projectOf, linkedIds, projectCountLabel, type LinkKind } from '../projects';
-import { getNotes, getNote, saveNote, createNote, deleteNote, titleOf, noteText } from '../notes';
-import { newMilestone, type Milestone } from '../milestones';
-import { renameList, deleteList, renameSubtask, deleteSubtask } from '../tasks';
-import { setAttendance, rescheduleOccurrence, occursOn } from '../events';
-import { setProjectDone, setPinnedProjectId, getPinnedProjectId, setLinkMilestone } from '../projects';
-import { getFiles, getFavs, getTrash, allFolders, getFolders, folderOf, folderPrefs, setFolderPrefs, addFile, setBody, setStatus, renameFile, saveEdit, duplicateFile, toggleFav, restoreVersion, moveFile, movableFolders, trashFile, restoreTrash, emptyTrash, addFolder, renameFolder, deleteFolder, BUILT_IN_FOLDERS, type LibFile } from '../library';
-import { getThreads, getThread, saveThread, deleteThread, downloadThread, getCurrentThreadId, threadsChanged } from '../threads';
-import { setSkin } from '../skin';
+import { getTasks, getTask, saveTask, createTask, deleteTask, getLists, addList, type Task } from '../../src/tasks.js';
+import { getEvents, getEvent, saveEvent, deleteEvent, skipOccurrence, dayEvents, ymd, importanceOf, type CalEvent } from '../../src/events.js';
+import { isOverdue, toConfirm } from '../../src/due.js';
+import { getGoals, saveGoal, createGoal, deleteGoal, goalPct, goalCount, isActiveGoal, goalOf, goalLinkedIds, linkToGoal, unlinkFromGoal, type Goal, type GoalLinkKind } from '../../src/goals.js';
+import { getProjects, getProject, saveProject, createProject, deleteProject, linkItem, unlinkItem, projectOf, linkedIds, projectCountLabel, type LinkKind } from '../../src/projects.js';
+import { getNotes, getNote, saveNote, createNote, deleteNote, titleOf, noteText } from '../../src/notes.js';
+import { newMilestone, type Milestone } from '../../src/milestones.js';
+import { renameList, deleteList, renameSubtask, deleteSubtask } from '../../src/tasks.js';
+import { setAttendance, rescheduleOccurrence, occursOn } from '../../src/events.js';
+import { setProjectDone, getPinnedProjectId, setLinkMilestone } from '../../src/projects.js';
+import { getFiles, getFavs, getTrash, allFolders, getFolders, folderOf, folderPrefs, setFolderPrefs, addFile, setBody, setStatus, renameFile, saveEdit, duplicateFile, toggleFav, restoreVersion, moveFile, movableFolders, trashFile, restoreTrash, emptyTrash, addFolder, renameFolder, deleteFolder, BUILT_IN_FOLDERS, type LibFile } from '../../src/library.js';
+import { getThreads, getThread, saveThread, deleteThread, getCurrentThreadId, busyChatIds, threadsChanged } from '../../src/threads.js';
 
 const KIND_LABEL: Record<ItemKind, PlanLine['kind']> = { task: 'Task', event: 'Event', goal: 'Goal', project: 'Project', note: 'Note' };
 
@@ -229,19 +228,12 @@ function listById(v: unknown) {
 }
 
 /* A chat Eumae may be talking in must never be deleted from under it: the
-   reply would write it straight back. That is the open Chat thread, or a
-   thread an office tab has open (keys eumae:office:<tab>, Office.tsx). */
+   reply would write it straight back. src/threads.ts knows which those are —
+   the open Chat thread and any thread an office tab has open on the device,
+   or the chat this request is answering in on the server (S6) — so nothing
+   here touches localStorage directly. */
 function busyChat(id: string): boolean {
-  if (id === getCurrentThreadId()) return true;
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('eumae:office:') && localStorage.getItem(k) === id) return true;
-    }
-  } catch {
-    /* storage blocked */
-  }
-  return false;
+  return busyChatIds().includes(id);
 }
 
 const chatTitle = (id: string) => getThread(id)?.title;
@@ -588,10 +580,13 @@ const IMPLS: ActionImpl[] = [
       a.skin === 'yc'
         ? [{ kind: 'Skin', verb: 'Set', text: 'YC', detail: 'on the home screen' }]
         : [{ kind: 'Skin', verb: 'Set', text: 'No skin', detail: 'home screen back to its usual look' }],
-    run: (a) => {
-      setSkin(a.skin === 'yc' ? 'yc' : null);
-      return { ok: true, summary: a.skin === 'yc' ? 'Home screen is wearing the YC skin' : 'Took the skin off the home screen' };
-    },
+    /* S7: the skin lives on the device (src/skin.ts), so the server's approve
+       only decides; the browser applies this step and the receipt says where. */
+    run: (a) => ({
+      ok: true,
+      summary: a.skin === 'yc' ? 'Home screen is wearing the YC skin (on this device)' : 'Took the skin off the home screen (on this device)',
+      device: { act: 'skin', skin: a.skin },
+    }),
   },
   {
     name: 'update_task',
@@ -1052,11 +1047,12 @@ const IMPLS: ActionImpl[] = [
     name: 'pin_project',
     verify: (a) => (!getProject(a.id) ? missing('project', a.id) : getPinnedProjectId() === a.id ? `"${getProject(a.id)!.n}" is already pinned.` : null),
     preview: (a) => [{ kind: 'Project', verb: 'Pin', text: getProject(a.id)?.n ?? a.id }],
+    /* S7: the pin is a device preference (src/projects.ts), so the server
+       only decides; the browser applies this step. */
     run: (a) => {
       const p = getProject(a.id);
       if (!p) return { ok: false, summary: 'Project not found', error: missing('project', a.id) };
-      setPinnedProjectId(p.id);
-      return { ok: true, summary: `Pinned project "${p.n}"`, touched: [{ kind: 'project', id: p.id, title: p.n }] };
+      return { ok: true, summary: `Pinned project "${p.n}" (on this device)`, touched: [{ kind: 'project', id: p.id, title: p.n }], device: { act: 'pin', id: String(p.id) } };
     },
   },
   {
@@ -1136,14 +1132,10 @@ const IMPLS: ActionImpl[] = [
   {
     name: 'download_chat',
     verify: (a) => (getThread(a.id) ? null : noChat(a.id)),
-    run: (a) => {
-      try {
-        downloadThread(a.id);
-      } catch {
-        return { ok: false, summary: 'Download failed', error: 'The download could not start here.' };
-      }
-      return { ok: true, summary: `Downloaded chat "${chatTitle(a.id)}"` };
-    },
+    /* S7: a download is a device act. The server checks the chat exists (for
+       the person asking) and the browser's loop turns this step into the
+       actual file, so the step carries `device: { act: 'download', id }`. */
+    run: (a) => ({ ok: true, summary: `Downloaded chat "${chatTitle(a.id)}" (on this device)`, device: { act: 'download', id: String(a.id) } }),
   },
   {
     name: 'list_files',

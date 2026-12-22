@@ -15,7 +15,7 @@
  *
  *  Edit the wording HERE. The browser never sees it. */
 
-import { declarations } from '../src/eumae/catalog.js';
+import { declarations } from './_tools/catalog.js';
 import { THING_TURN } from '../src/eumae/thing.js';
 
 export const PROMPTS: Record<string, string> = {
@@ -195,8 +195,14 @@ export function composePrompt(spec: unknown, notes?: ServerNotes): string | null
     ? ['', '', 'CHAT SETTINGS (the user picked these in the + picker - follow them for this reply):', lines.join('\n')].join('\n')
     : '';
 
+  /* The clock line (2026-12-20). It used to say "use it … never take the time
+     from a web search" and the model searched anyway: asked the time at 8:04 PM
+     on Sunday in New York, one reply said it was Monday — a UTC clock from a
+     page, a day ahead of the person's own evening. The line now names the rule
+     as the fact it is: the weekday, day and hour written here ARE the person's,
+     whatever any page or UTC clock says. */
   const clock = now
-    ? `\n\nCurrent date and time: ${now}. This is the person's own clock right now. Use it for any question about the time or date; never take the time from a web search, and never guess it.`
+    ? `\n\nCurrent date and time: ${now}. This is the person's own clock right now: the weekday, date and time written in this line are correct for them, even if a web page, a search result or a UTC clock says a different day. Use this line for every question about the time, day or date; never take the time from a web search, and never guess it.`
     : '';
   /* The server's own notes (S4, S5) join Eumae's turns only, composed from the
      caller's rows: the state of their app, then the notes they asked Eumae to
@@ -237,4 +243,21 @@ export function toolsFor(spec: unknown): Record<string, unknown>[] | undefined {
   if (s.base !== 'eumae') return undefined;
   if (typeof s.context === 'string' && s.context.includes(THING_TURN)) return undefined;
   return declarations();
+}
+
+/* ── The clock is not a search (2026-12-20) ──────────────────────────────── */
+
+/* Whether this message is about the time or the date. Asked at 8:04 PM on
+ * Sunday in New York, a reply once said Monday: the model grounded the answer
+ * in a web page's UTC date. The prompt's clock line now says plainly that the
+ * person's own date wins (composePrompt), and this takes google_search off the
+ * turn altogether when the question is the clock — the model has the one clock
+ * it should use, and nothing to search about it. Any turn mentioning a day
+ * ("today", "tonight", "tomorrow") counts: a search adds nothing to those and
+ * has the wrong day on it. */
+export function asksTheClock(message: unknown): boolean {
+  if (typeof message !== 'string' || !message) return false;
+  return /\b(what|which)\s+(day|date|time|month|year)\b|\b(what's|whats|what\s+is)\s+(today|the\s+date|the\s+time|the\s+day|today's\s+date|the\s+time\s+now)\b|\b(today|tonight|tomorrow|yesterday)\b|\b(right\s+now|current\s+time)\b/i.test(
+    message,
+  );
 }

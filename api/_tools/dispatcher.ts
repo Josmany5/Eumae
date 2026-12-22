@@ -14,43 +14,25 @@
  *  Every outcome is an honest sentence: what ran, what was refused and why.
  *  Nothing here throws to the caller. */
 
-import { check } from './schema';
-import { resolveWhen } from './when';
-import { guessesIn } from './guess';
-import { getAction, type PlanLine, type Result, type Opened, type ItemKind } from './registry';
-import { DROP_LINES } from './catalog';
-import { snapshotTasks, restoreTasks } from '../tasks';
-import { snapshotEvents, restoreEvents } from '../events';
-import { snapshotGoals, restoreGoals } from '../goals';
-import { snapshotProjects, restoreProjects } from '../projects';
-import { snapshotNotes, restoreNotes } from '../notes';
-import { snapshotLibrary, restoreLibrary } from '../library';
+import { check } from './schema.js';
+import { resolveWhen } from './when.js';
+import { guessesIn } from './guess.js';
+import { getAction, type PlanLine, type Result, type Opened } from './registry.js';
+import { DROP_LINES } from './catalog.js';
+import { cardLines, newPlanId, type DeviceAct, type Plan, type PlanStep } from '../../src/eumae/plan.js';
+import { snapshotTasks, restoreTasks } from '../../src/tasks.js';
+import { snapshotEvents, restoreEvents } from '../../src/events.js';
+import { snapshotGoals, restoreGoals } from '../../src/goals.js';
+import { snapshotProjects, restoreProjects } from '../../src/projects.js';
+import { snapshotNotes, restoreNotes } from '../../src/notes.js';
+import { snapshotLibrary, restoreLibrary } from '../../src/library.js';
+
+export type { Plan, PlanStep, PlanStatus, DeviceAct } from '../../src/eumae/plan.js';
+export { planNote, detachFresh, cardLines } from '../../src/eumae/plan.js';
 
 export interface ToolCall {
   name: string;
   args: Record<string, unknown>;
-}
-
-export interface PlanStep {
-  name: string;
-  args: Record<string, unknown>;
-  lines: PlanLine[];
-  danger: boolean;
-  /** Added in the latest turn (the card marks these "new" when older lines sit beside them). */
-  fresh?: boolean;
-}
-
-export type PlanStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'undone';
-
-export interface Plan {
-  id: string;
-  steps: PlanStep[];
-  status: PlanStatus;
-  /** After it ran: one sentence per step, and what can be opened. */
-  receipt?: { summary: string; ok: boolean }[];
-  touched?: { kind: ItemKind; id: string; title: string }[];
-  error?: string;
-  ranAt?: number;
 }
 
 /** What one call came back as, for Eumae (functionResponse) and the steps row. */
@@ -65,13 +47,6 @@ export interface CallOutcome {
 }
 
 /* ───────────── the plan card, as numbered lines ───────────── */
-
-/** The card list as numbered lines, with where each sits in its step. */
-function cardLines(plan: Plan): { step: number; line: number; text: string }[] {
-  const out: { step: number; line: number; text: string }[] = [];
-  plan.steps.forEach((st, si) => st.lines.forEach((l, li) => out.push({ step: si, line: li, text: `${l.verb} ${l.kind.toLowerCase()}: ${l.text}${l.detail ? ` (${l.detail})` : ''}` })));
-  return out;
-}
 
 /** Drop card lines. A step that makes several items from one list (three tasks
  *  in one create_tasks) loses just that item; a one-line step goes whole. */
@@ -108,13 +83,6 @@ export function continuePlan(open: Plan): Plan {
   const copy: Plan = JSON.parse(JSON.stringify(open));
   copy.steps = copy.steps.map((st) => ({ ...st, fresh: false }));
   return copy;
-}
-
-/** The person decided the old card while Eumae was answering: keep only what
- *  this turn added, as a card of its own. */
-export function detachFresh(plan: Plan): Plan | null {
-  const steps = plan.steps.filter((st) => st.fresh);
-  return steps.length ? { ...newPlan(), steps } : null;
 }
 
 /* ───────────── one model turn's calls ───────────── */
@@ -281,6 +249,9 @@ export function executePlan(plan: Plan): Plan {
   const refs = new Map<string, string>();
   const receipt: { summary: string; ok: boolean }[] = [];
   const touched: NonNullable<Plan['touched']> = [];
+  /* S7: the four device acts (skin, pin, download, open) are decided here and
+     applied by the browser; nothing is written to the account for them. */
+  const device: DeviceAct[] = [];
   for (let i = 0; i < plan.steps.length; i++) {
     const st = plan.steps[i];
     const action = getAction(st.name);
@@ -303,6 +274,7 @@ export function executePlan(plan: Plan): Plan {
           else {
             receipt.push({ summary: r.summary, ok: true });
             if (r.touched) touched.push(...r.touched);
+            if (r.device) device.push(r.device);
           }
         } catch (e) {
           fail = (e as Error)?.message ?? 'unknown error';
@@ -315,7 +287,7 @@ export function executePlan(plan: Plan): Plan {
     }
   }
   undoSnaps.set(plan.id, snap);
-  return { ...plan, status: 'done', receipt, touched, ranAt: Date.now() };
+  return { ...plan, status: 'done', receipt, touched, ranAt: Date.now(), ...(device.length ? { device } : {}) };
 }
 
 /** Put everything back to before the plan ran. */
@@ -328,18 +300,7 @@ export function undoPlan(plan: Plan): Plan {
 }
 
 export function newPlan(): Plan {
-  return { id: `plan${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`, steps: [], status: 'pending' };
-}
-
-/** How a finished plan is told back to Eumae on the next turn, so she knows
- *  what exists now without guessing. */
-export function planNote(plan: Plan): string {
-  if (plan.status === 'done') return `[Plan approved and done: ${(plan.receipt ?? []).map((r) => r.summary).join('; ')}. Ids: ${(plan.touched ?? []).map((t) => `${t.kind} ${t.id} "${t.title}"`).join(', ')}]`;
-  if (plan.status === 'failed') return `[Plan failed, nothing changed: ${plan.error}]`;
-  if (plan.status === 'cancelled') return '[The person cancelled that plan. Nothing was changed.]';
-  if (plan.status === 'undone') return '[The person approved that plan, then undid it. Nothing from it remains.]';
-  const ls = cardLines(plan);
-  return `[Plan card STILL WAITING for approval, nothing made yet. It holds: ${ls.map((l, i) => `${i + 1}. ${l.text}`).join('; ')}. Anything new you stage is ADDED to this same card; never stage these lines again. To change or remove a line, use drop_plan_lines (then stage the corrected one).]`;
+  return { id: newPlanId(), steps: [], status: 'pending' };
 }
 
 function plural(n: number, w: string): string {

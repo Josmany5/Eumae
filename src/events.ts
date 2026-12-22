@@ -45,10 +45,11 @@ export interface CalEvent {
 
 export type EventType = 'class' | 'meeting' | 'appointment' | 'other';
 
-/** How much it matters (his idea, Oct 21). Absent = 'should'. The list itself
- *  is owned by eumae/catalog.ts (the model reads that one) and re-exported. */
+/** How much it matters (his idea, Oct 21). Absent = 'should'. The list lives
+ *  here, where the data is (S7); api/_tools/catalog.ts imports it for the
+ *  model's enum, so the picker and the tool read one list. */
 export type EventImportance = 'must' | 'should' | 'optional';
-export { EVENT_IMPORTANCE } from './eumae/catalog.js';
+export const EVENT_IMPORTANCE: EventImportance[] = ['must', 'should', 'optional'];
 export const IMPORTANCE_LABEL: Record<EventImportance, string> = { must: 'Must go', should: 'Should go', optional: 'Optional' };
 export function importanceOf(e: Pick<CalEvent, 'imp'>): EventImportance {
   return e.imp === 'must' || e.imp === 'optional' ? e.imp : 'should';

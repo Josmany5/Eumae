@@ -24,43 +24,27 @@
  *    dispatcher stages them on the plan card, and they run on Approve. */
 
 import { toGemini, type ObjectParam, type Param } from './schema.js';
+import type { DeviceAct, ItemKind, Opened, PlanLine } from '../../src/eumae/plan.js';
+export type { ItemKind, Opened, PlanLine } from '../../src/eumae/plan.js';
+/* The literal sets the forms advertise are owned where the data lives — the
+   library's kinds by src/library.ts, an event's kind and importance by
+   src/events.ts — so the model's enum and the picker's list are one list. This
+   file moved out of src/ (S7) so the browser's bundle carries none of the tool
+   text; the sets it reads are plain words the browser already ships. */
+import { LIB_KINDS, type LibKind } from '../../src/library.js';
+import { EVENT_IMPORTANCE, EVENT_TYPES, type EventType, type EventImportance } from '../../src/events.js';
+export { LIB_KINDS, type LibKind, EVENT_IMPORTANCE, EVENT_TYPES, type EventType, type EventImportance };
 
 export type Risk = 'read' | 'write' | 'danger';
-export type ItemKind = 'task' | 'event' | 'goal' | 'project' | 'note';
 export const ITEM_KINDS: readonly ItemKind[] = ['task', 'event', 'goal', 'project', 'note'];
 
 /** The item kinds a project or goal can hold (no projects inside projects).
  *  Plain strings, not the store's type: the store's LinkKind is wider. */
 export const LINKABLE: readonly string[] = ['task', 'event', 'goal', 'note'];
 
-/* The literal sets the forms advertise as enums. They are spelled out here, not
- * imported from the stores: this file must stay importable on the server. The
- * stores' own types have the same members, so values pass between them as they
- * are. `EVENT_IMPORTANCE` is owned here and re-exported by events.ts, so the
- * list the model reads and the list the picker shows are one list. */
 export type TaskPriority = 'none' | 'important' | 'urgent' | 'critical';
-export type EventType = 'meeting' | 'appointment' | 'class' | 'other';
 export type GoalStatus = 'not-started' | 'in-progress' | 'completed' | 'let-go';
 export type GoalLinkKind = 'task' | 'event' | 'note';
-export type EventImportance = 'must' | 'should' | 'optional';
-export const EVENT_IMPORTANCE: EventImportance[] = ['must', 'should', 'optional'];
-export type LibKind = 'DOC' | 'PDF' | 'IMG' | 'WEB' | 'WIDGET' | 'GAME' | 'LINK' | 'ROUTINE' | 'COURSE' | 'DIGEST';
-export const LIB_KINDS: LibKind[] = ['DOC', 'PDF', 'IMG', 'WEB', 'WIDGET', 'GAME', 'LINK', 'ROUTINE', 'COURSE', 'DIGEST'];
-
-/** One line on the plan card: what kind of thing, what happens to it. */
-export interface PlanLine {
-  kind: 'Task' | 'Event' | 'Goal' | 'Project' | 'Note' | 'List' | 'Subtask' | 'Checklist line' | 'Milestone' | 'Phase' | 'Link' | 'Chat' | 'Attendance' | 'File' | 'Folder' | 'Trash' | 'Version' | 'Skin';
-  verb: 'Create' | 'Edit' | 'Complete' | 'Reopen' | 'Tick' | 'Untick' | 'Remove' | 'Move' | 'Add' | 'Log' | 'Link' | 'Unlink' | 'Delete' | 'Skip' | 'Rename' | 'Mark' | 'Pin' | 'Duplicate' | 'Restore' | 'Empty' | 'Favorite' | 'Unfavorite' | 'Set';
-  text: string;
-  detail?: string;
-  /** What Eumae filled in herself, in plain words ("due date, 30 min"). */
-  guess?: string;
-}
-
-export interface Opened {
-  k: 'task' | 'event' | 'goal';
-  id: string;
-}
 
 export interface Result {
   ok: boolean;
@@ -72,6 +56,10 @@ export interface Result {
   touched?: { kind: ItemKind; id: string; title: string }[];
   /** A UI action asked for (open_item). */
   open?: Opened;
+  /** S7: a step the browser applies after the server approves (the four device
+   *  acts — skin, pin, download, open). The server decides; nothing is written
+   *  to the account for these. */
+  device?: DeviceAct;
 }
 
 /** What a plan carries between its steps: refs a create_projects step named,
@@ -126,8 +114,6 @@ const list = (description: string, items: Param, extra: { minItems?: number; max
 const obj = (properties: Record<string, Param>, required: string[] = [], description?: string): ObjectParam => ({ type: 'object', properties, required, description });
 
 const PRIORITIES: readonly TaskPriority[] = ['none', 'important', 'urgent', 'critical'];
-
-const EVENT_TYPES: readonly EventType[] = ['meeting', 'appointment', 'class', 'other'];
 
 const GOAL_STATUSES: readonly GoalStatus[] = ['not-started', 'in-progress', 'completed', 'let-go'];
 

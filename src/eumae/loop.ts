@@ -1,34 +1,30 @@
-/* One Eumae turn, with tools.
+/* One Eumae turn, from the browser's side (S6).
  *
- *  send → the model answers with words and/or tool calls → the dispatcher
- *  runs the reads and stages the writes → the answers go back to the model →
- *  repeat until it only talks (at most MAX_ROUNDS). The person sees the words
- *  stream, a small row per step, and — when something would change — one plan
- *  card at the end, which nothing runs until they tap Approve. */
+ *  This used to be the whole round loop: post to the model, relay its tool
+ *  calls, run them against the device's copy of the app, send the answers back,
+ *  repeat, then build a plan card. Since S6 the server runs every round on the
+ *  caller's own rows (api/_tools/turn.ts) and writes the plan to `plans`; the
+ *  browser only sends the turn and draws what comes back. All this does now:
+ *
+ *   1. save what was typed a moment ago, so the server's turn sees it
+ *      (flushNow; if the save cannot finish the turn runs on the last state);
+ *   2. say where in the app the person is (withEumae) and which chat and card
+ *      this turn belongs to (threadId, planId) — plain values the server checks;
+ *   3. post once and hand back the reply, with the plan, steps and any item to
+ *      open carried on it from the stream's frames (src/chat.ts). */
 
-import { humanTimes } from './registry';
 import { streamChat, type Reply } from '../chat';
 import { flushNow } from '../sync';
 import type { ApiChatBody } from '../request';
-import { continuePlan, dispatch, newPlan, refused, type CallOutcome, type Plan } from './dispatcher';
-import type { Opened } from './registry';
-
-const MAX_ROUNDS = 6;
-
-export interface EumaeStep {
-  label: string;
-  ok: boolean;
-}
+import type { EumaeStep, Opened, Plan } from './plan';
 
 export interface EumaeReply extends Reply {
-  /** Present only when the turn staged at least one change. */
+  /** Present only when the turn staged or changed a plan. */
   plan?: Plan;
   steps: EumaeStep[];
   /** The last open_item the model asked for. */
   open?: Opened;
 }
-
-type Part = Record<string, unknown>;
 
 /** Swap the plain opening for Eumae's own, and say where the person is.
  *
@@ -53,9 +49,19 @@ export function withEumae(body: ApiChatBody, where: string): ApiChatBody {
   };
 }
 
-/** `open0` is the card still waiting in this thread, if any: this turn adds to
- *  it (or drops lines from it) instead of starting a new one (his call, Oct 19). */
-export async function runEumaeTurn(body: ApiChatBody, where: string, onText: (full: string) => void, open0?: Plan): Promise<EumaeReply> {
+/** Which chat this turn is in, and the card it may be adding to. */
+export interface TurnPlace {
+  threadId?: string | null;
+  openPlanId?: string | null;
+}
+
+/** One turn: flush, post, hand back what arrived. */
+export async function runEumaeTurn(
+  body: ApiChatBody,
+  where: string,
+  onText: (full: string) => void,
+  place: TurnPlace = {},
+): Promise<EumaeReply> {
   /* The server builds the state of the app from the account's rows (S5), so
      anything typed a second ago has to be saved up there before the turn asks.
      A save that cannot finish does not stop the turn: it runs on the last
@@ -66,71 +72,16 @@ export async function runEumaeTurn(body: ApiChatBody, where: string, onText: (fu
     /* Could not save — the turn goes on with what the server already holds. */
   }
   const base = withEumae(body, where);
-  const heard = [...body.data.conversationHistory.filter((m) => m.role === 'user').map((m) => m.content), body.data.message].join('\n');
-  const plan = open0 && open0.status === 'pending' ? continuePlan(open0) : newPlan();
-  const before = JSON.stringify(plan.steps);
-  const steps: EumaeStep[] = [];
-  const tail: { role: 'model' | 'user'; parts: Part[] }[] = [];
-  const said: string[] = [];
-  let sources: Reply['sources'] = [];
-  let open: Opened | undefined;
-  const show = (cur: string) => onText(humanTimes([...said, cur].filter((x) => x.trim()).join('\n\n')));
-
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const reply = await streamChat({ ...base, data: { ...base.data, ...(tail.length ? { tail } : {}) } }, show);
-    if (reply.text.trim()) said.push(reply.text.trim());
-    if (reply.sources.length) sources = reply.sources;
-    const calls = reply.calls ?? [];
-    if (!reply.ok || !calls.length) {
-      return finish(reply, said, sources, plan, steps, open, JSON.stringify(plan.steps) !== before);
-    }
-    /* A call the server screened out arrives marked `refused` (S3a): it is not
-       dispatched — the server already said no — but it still gets its answer
-       in the tail, word for word, so the model can fix it. Calls are answered
-       in the order they came, one at a time, so the card's steps keep order. */
-    const outcomes: CallOutcome[] = [];
-    for (const c of calls) {
-      if (c.refused) outcomes.push(refused(c.name, c.refused));
-      else outcomes.push(...dispatch([{ name: c.name, args: c.args }], plan, heard));
-    }
-    for (const o of outcomes) {
-      steps.push({ label: o.label, ok: o.ok });
-      if (o.open) open = o.open;
-    }
-    tail.push({
-      role: 'model',
-      parts: [
-        ...(reply.text ? [{ text: reply.text }] : []),
-        ...calls.map((c) => ({ functionCall: { name: c.name, args: c.args }, ...(c.sig ? { thoughtSignature: c.sig } : {}) })),
-      ],
-    });
-    tail.push({ role: 'user', parts: outcomes.map((o) => ({ functionResponse: { name: o.name, response: o.response } })) });
-  }
-  return finish(
-    { ok: true, text: '', error: null, call: null, calls: [], sources },
-    said.length ? said : ['I went around too many times on that one. Here is where I got to.'],
-    sources,
-    plan,
-    steps,
-    open,
-    JSON.stringify(plan.steps) !== before,
+  const reply = await streamChat(
+    {
+      ...base,
+      data: {
+        ...base.data,
+        ...(place.threadId ? { threadId: place.threadId } : {}),
+        ...(place.openPlanId ? { planId: place.openPlanId } : {}),
+      },
+    },
+    onText,
   );
-}
-
-function finish(reply: Reply, said: string[], sources: Reply['sources'], plan: Plan, steps: EumaeStep[], open: Opened | undefined, changed: boolean): EumaeReply {
-  let text = humanTimes(said.join('\n\n'));
-  /* Only a card this turn changed rides the reply; an untouched open card stays where it is. */
-  const staged = changed;
-  if (staged && !text) text = plan.steps.length ? 'Here is the plan. Approve it on the card and I will make it.' : 'Took that off. The card is empty now.';
-  const ok = reply.ok || (staged && !!text);
-  return {
-    ...reply,
-    ok,
-    text,
-    error: ok ? null : reply.error,
-    sources,
-    steps,
-    ...(staged ? { plan } : {}),
-    ...(open ? { open } : {}),
-  };
+  return { ...reply, steps: reply.steps ?? [] };
 }
