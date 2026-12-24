@@ -6,7 +6,8 @@ import { dispatch, newPlan, continuePlan, type CallOutcome } from './dispatcher.
 import { loadOpenPlan, insertPlan, updatePlanSteps, claimPlan } from './plans.js';
 import { fillScope, loadRows } from './rows.js';
 import { humanTimes } from './registry.js';
-import { newPlanId, type EumaeStep, type Opened, type Plan } from '../../src/eumae/plan.js';
+import { cardLines, newPlanId, type EumaeStep, type Opened, type Plan } from '../../src/eumae/plan.js';
+import { loggedCall, writeTurnLog, type LoggedCall, type TurnTrace } from '../_turnlog.js';
 
 /* One Eumae turn, with tools, run on the server (S6).
  *
@@ -81,6 +82,9 @@ export interface TurnInput {
   /** The plan card the browser has open in this thread, if any. */
   planId?: string;
   signal?: AbortSignal;
+  /** Present only for an account on the log list (api/_turnlog.ts): each round
+   *  is noted on it and one row is written before the turn hands back. */
+  trace?: TurnTrace;
   /** Each piece of reply text, already put in a human clock (humanTimes). */
   onText: (text: string) => void;
 }
@@ -112,6 +116,11 @@ interface RoundOut {
   usage?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number };
   grounding?: unknown;
   error?: string;
+  /** For Eumae's log only: what exactly went wrong upstream (status and
+   *  Google's own body), and how Google said the round ended. Neither ever
+   *  reaches the person. */
+  detail?: string;
+  finish?: string;
 }
 
 /* One round: one Gemini stream, its text pieces handed to onPiece as they
@@ -132,14 +141,14 @@ async function streamRound(inp: TurnInput, tail: unknown[], onPiece: (piece: str
   } catch (e) {
     if (inp.signal?.aborted) {
       console.error('tool turn stopped at the deadline');
-      return { text: '', calls: [], error: inp.upstream };
+      return { text: '', calls: [], error: inp.upstream, detail: 'Stopped at the endpoint deadline before Google answered.' };
     }
     throw e;
   }
   if (!res.ok || !res.body) {
     const detail = await res.text().catch(() => '');
     console.error('Gemini tool turn refused:', res.status, detail.slice(0, 500));
-    return { text: '', calls: [], error: inp.upstream };
+    return { text: '', calls: [], error: inp.upstream, detail: `HTTP ${res.status}: ${detail}` };
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -152,6 +161,7 @@ async function streamRound(inp: TurnInput, tail: unknown[], onPiece: (piece: str
       candidates?: {
         content?: { parts?: { text?: string; thoughtSignature?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }[] };
         groundingMetadata?: unknown;
+        finishReason?: string;
       }[];
       usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number };
     };
@@ -163,12 +173,14 @@ async function streamRound(inp: TurnInput, tail: unknown[], onPiece: (piece: str
     if (chunk.error) {
       console.error('Gemini tool turn stream error:', JSON.stringify(chunk.error).slice(0, 500));
       out.error = inp.upstream;
+      out.detail = `Stream error event: ${JSON.stringify(chunk.error)}`;
       return;
     }
     if (chunk.usageMetadata) out.usage = chunk.usageMetadata;
     const c = chunk.candidates?.[0];
     if (!c) return;
     if (c.groundingMetadata) out.grounding = c.groundingMetadata;
+    if (typeof c.finishReason === 'string') out.finish = c.finishReason;
     for (const p of c.content?.parts || []) {
       if (typeof p?.text === 'string' && p.text) {
         out.text += p.text;
@@ -208,6 +220,9 @@ async function streamRound(inp: TurnInput, tail: unknown[], onPiece: (piece: str
     if (inp.signal?.aborted) console.error('tool turn stopped at the deadline');
     else console.error('tool turn relay error:', e);
     out.error = inp.upstream;
+    out.detail = inp.signal?.aborted
+      ? 'Stopped at the endpoint deadline while Google was still answering.'
+      : `Relay error: ${e instanceof Error ? e.message : String(e)}`;
   }
   return out;
 }
@@ -231,7 +246,22 @@ export async function prepareTurnRows(token: string, callerId: string): Promise<
  *  RowsTooBigError when the account is past the load ceiling — the caller
  *  answers that before any stream has started. */
 export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
+  try {
+    return await runRounds(inp);
+  } catch (e) {
+    /* The turn broke outright (a database read, a bug): the person gets the
+       endpoint's 500, and the log still gets its row so the break is findable. */
+    if (inp.trace) {
+      inp.trace.error = inp.trace.error ?? `The server broke during the turn: ${e instanceof Error ? e.message : String(e)}`;
+      await writeTurnLog(inp.callerId, inp.trace, { text: '', shown: 'Something went wrong on the server.', card: false });
+    }
+    throw e;
+  }
+}
+
+async function runRounds(inp: TurnInput): Promise<TurnResult> {
   const started = Date.now();
+  const trace = inp.trace;
   if (inp.threadId) markBusyChat(inp.threadId);
 
   const open = await loadOpenPlan(inp.token, inp.callerId, inp.planId, inp.threadId);
@@ -296,6 +326,7 @@ export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
     if (round > 0 && Date.now() - started > turnBudgetMs()) {
       say(SLOW_TURN);
       hitCap = false;
+      if (trace) trace.ended = 'slow';
       break;
     }
     if (round > 0) {
@@ -317,9 +348,17 @@ export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
     }
 
     sep = out.trim().length > 0;
+    const roundStarted = Date.now();
     const got = await streamRound(inp, tail, onPiece);
     flushPending();
     sep = false;
+    /* The log's note of this round; its calls are added as they run below. */
+    const logged: LoggedCall[] = [];
+    if (trace) {
+      trace.rounds.push({ text: got.text, finish: got.finish ?? '', ms: Date.now() - roundStarted, calls: logged });
+      if (searchRequests(got.grounding) > 0) trace.searched = true;
+      if (got.detail) trace.error = got.detail;
+    }
     if (got.error) {
       error = got.error;
       break;
@@ -347,15 +386,20 @@ export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
     }
     const outcomes: CallOutcome[] = [];
     for (const c of got.calls) {
+      const callStarted = Date.now();
       try {
-        outcomes.push(...withPersonClock(inp.now, () => dispatch([{ name: c.name, args: c.args }], plan, inp.heard, inp.now)));
+        const got1 = withPersonClock(inp.now, () => dispatch([{ name: c.name, args: c.args }], plan, inp.heard, inp.now));
+        outcomes.push(...got1);
+        if (trace) logged.push(loggedCall(c.name, c.args, got1[0] ?? null, Date.now() - callStarted));
       } catch (e) {
+        const said = `That could not be run (${(e as Error)?.message ?? 'unknown error'}).`;
         outcomes.push({
           name: c.name,
           ok: false,
-          response: { ok: false, error: `That could not be run (${(e as Error)?.message ?? 'unknown error'}).` },
+          response: { ok: false, error: said },
           label: `Couldn't use ${c.name.replace(/_/g, ' ')}`,
         });
+        if (trace) logged.push(loggedCall(c.name, c.args, null, Date.now() - callStarted, said));
       }
     }
     for (const o of outcomes) {
@@ -374,7 +418,10 @@ export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
     });
     tail.push({ role: 'user', parts: outcomes.map((o) => ({ functionResponse: { name: o.name, response: o.response } })) });
   }
-  if (hitCap && !error) say(TOO_MANY_ROUNDS);
+  if (hitCap && !error) {
+    say(TOO_MANY_ROUNDS);
+    if (trace) trace.ended = 'too_many_rounds';
+  }
 
 
   /* The plan, saved: a changed card is written to `plans` before the browser
@@ -438,6 +485,18 @@ export async function runToolTurn(inp: TurnInput): Promise<TurnResult> {
   }
 
   const ok = !error || (!!replyPlan && !!out.trim());
+
+  /* Eumae's log: one row, written before the endpoint sends its last frame
+     (a Vercel function is stopped once the response ends). The card's lines
+     ride on the last round, so the log shows what the person was asked to
+     approve. */
+  if (trace) {
+    const staged = changed && !!replyPlan && replyPlan.steps.length > 0;
+    const last = trace.rounds[trace.rounds.length - 1];
+    if (staged && last) last.card = cardLines(replyPlan!).map((l, i) => `${i + 1}. ${l.text}`);
+    await writeTurnLog(inp.callerId, trace, { text: out, shown: ok ? null : error, card: staged });
+  }
+
   return {
     ok,
     text: out,

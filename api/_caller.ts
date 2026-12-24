@@ -41,7 +41,9 @@ export function callerClient(token: string) {
   });
 }
 
-export async function verifyCaller(req: VercelRequest): Promise<string | null> {
+/** `who`, when given, is filled with the caller's email — api/ai.ts uses it to
+ *  decide whether this account's turns go in Eumae's log (api/_turnlog.ts). */
+export async function verifyCaller(req: VercelRequest, who?: { email?: string }): Promise<string | null> {
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   if (!url || !anonKey) throw new Error('Supabase is not configured');
@@ -52,5 +54,6 @@ export async function verifyCaller(req: VercelRequest): Promise<string | null> {
   if (error || !data.user) return null;
   const user = data.user as { id: string; email?: string | null; is_anonymous?: boolean };
   if (user.is_anonymous === true || !user.email) return null;
+  if (who) who.email = user.email;
   return user.id;
 }

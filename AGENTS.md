@@ -76,6 +76,28 @@ Settings → API → service_role secret) to the Vercel env. Until both are done
 AI calls answer 503 "Usage can't be checked right now". Could not be tested from
 this machine: real Supabase sign-in + real Google calls (no keys locally).
 
+**Changed since then — Eumae's log and the live test (2026-12-24).** Step 1 of
+"see what's really happening": nothing about how a turn behaves was changed.
+- `api/_turnlog.ts` collects a trace through every chat turn (the tool loop in
+  `api/_tools/turn.ts` and the plain paths in `api/ai.ts`) and writes ONE row to
+  `public.turn_log` with the service key, before the last frame: the message,
+  model, outcome (ok/card/refused/error/slow/too_many_rounds/empty), seconds,
+  rounds, every tool call with its args and exactly what the model was told
+  back, Google's finishReason, the card's lines, and the exact upstream error
+  body. Only accounts on `LOG_EMAILS` (server env, comma list; the owner's
+  address when unset) are logged. Keys/tokens are cut; the write gives up after
+  2 s and never throws. **Owner click needed:** run `supabase/004_turn_log.sql`.
+  RLS lets a person read only their own rows; nobody but the service key writes.
+- Settings → Logs shows "Eumae's log" (`src/components/settings/TurnLog.tsx`,
+  `src/turnlog.ts`) only when the account has rows: newest 50, tap for steps,
+  Copy / Copy last 20 as plain text for pasting into a chat.
+- `npm run live:test` (`scripts/live-test.mjs`, NOT a check — it costs money)
+  sends ten real messages through the real endpoint to real Gemini on Auto and
+  Best, with an in-memory account (`checks/_harness.mjs`, shared with
+  `checks/server.mjs`) and the clock fixed at Tue 2026-12-22 10:00 New York,
+  scores each, and writes `docs/live-results/<date>-<sha>.md`. The
+  `live-test` GitHub workflow runs it on demand with `secrets.GEMINI_API_KEY`.
+
 **Next, in this order (from AUDIT + STANDARD + VISION):**
 1. Memory read path (VISION §11.8): `/api/ai` fetches the person's own memory by
    token and appends a fenced ≤2k block; add `remember` / `forget` tools with

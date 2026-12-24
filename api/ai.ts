@@ -15,6 +15,7 @@ import { screenCall } from './_tools/screen.js';
 import { RowsTooBigError } from './_tools/rows.js';
 import { prepareTurnRows, runToolTurn, searchRequests } from './_tools/turn.js';
 import { markBusyChat } from '../src/threads.js';
+import { newTrace, shouldLog, writeTurnLog, type TurnTrace } from './_turnlog.js';
 
 /* Google's Chirp 3: HD locales (cloud.google.com/text-to-speech/docs/chirp3-hd,
    read 2026-10-20). The client's list is src/voiceLang.ts. */
@@ -350,6 +351,7 @@ async function toolStream(opts: {
   threadId?: string;
   planId?: string;
   useSearch: boolean;
+  trace?: TurnTrace;
 }): Promise<void> {
   const { res } = opts;
   let opened = false;
@@ -377,6 +379,7 @@ async function toolStream(opts: {
       threadId: opts.threadId,
       planId: opts.planId,
       signal: opts.signal,
+      trace: opts.trace,
       onText: (text) => write({ text }),
     });
   } catch (e) {
@@ -465,8 +468,9 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
   // anonymous guests left over from the old build, are rejected before the API
   // key is ever touched.
   let callerId: string | null;
+  const who: { email?: string } = {};
   try {
-    callerId = await verifyCaller(req);
+    callerId = await verifyCaller(req, who);
   } catch {
     return res.status(500).json({ error: 'Sign-in service is not configured' });
   }
@@ -477,6 +481,11 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
      S5 state): callerClient sends it with every query, so row-level security
      is what keeps the answer to their own rows. */
   const token = callerToken(req);
+  /* Eumae's log (api/_turnlog.ts): only accounts on LOG_EMAILS — the owner's,
+     by default — have their turns written down. */
+  const logThis = shouldLog(who.email);
+  /* The model as the log names it: the one that answered, and the key asked for. */
+  const logModel = (used: string, asked: unknown) => `${used} (${typeof asked === 'string' && asked ? asked : 'auto'})`;
 
   /* The allowance: $2 of real AI spend a month per signed-in person
      (2026-12-16). Read from the usage table before any provider key is used.
@@ -567,6 +576,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         if (!asked) return res.status(400).json({ error: 'Unsupported request' });
         const prompt = asked;
         const threadId = threadIdOf(body);
+        const trace = logThis ? newTrace(message, logModel(modelId, (body as { model?: string }).model), threadId) : undefined;
         const turn = await runToolTurn({
           apiKey: GEMINI_API_KEY ?? '',
           modelId,
@@ -582,6 +592,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
           threadId,
           planId: planIdOf(body),
           signal,
+          trace,
           onText: () => {},
         });
         if (turn.error) {
@@ -604,9 +615,18 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       if (!prompt) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
+      /* A plain turn (no tools — a page, Studio, a base chat) is one round in
+         the log. */
+      const trace = logThis ? newTrace(message, logModel(modelId, (body as { model?: string }).model), threadIdOf(body)) : undefined;
+      const plainLog = async (text: string, shown: string | null, finish = '', detail?: string) => {
+        if (!trace) return;
+        trace.rounds.push({ text, finish, ms: Date.now() - trace.started, calls: [] });
+        if (detail) trace.error = detail;
+        await writeTurnLog(callerId as string, trace, { text, shown, card: false });
+      };
 
       let result: {
-        candidates?: { content?: { parts?: { text?: string; functionCall?: { name: string; args: unknown } }[] }; groundingMetadata?: unknown }[];
+        candidates?: { content?: { parts?: { text?: string; functionCall?: { name: string; args: unknown } }[] }; groundingMetadata?: unknown; finishReason?: string }[];
         usageMetadata?: { cachedContentTokenCount?: number; promptTokenCount?: number; candidatesTokenCount?: number };
       };
       try {
@@ -625,6 +645,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         if (!response.ok) {
           const detail = await response.text().catch(() => '');
           console.error('Gemini chat failed:', response.status, detail.slice(0, 500));
+          await plainLog('', UPSTREAM_ERROR, '', `HTTP ${response.status}: ${detail}`);
           return res.status(502).json({ error: UPSTREAM_ERROR });
         }
 
@@ -632,7 +653,10 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       } catch (e) {
         /* The deadline stopped it before Google answered (S3b): a plain 504
            with the sentence every provider failure uses. */
-        if (signal.aborted) return res.status(504).json({ error: UPSTREAM_ERROR });
+        if (signal.aborted) {
+          await plainLog('', UPSTREAM_ERROR, '', 'Stopped at the endpoint deadline before Google answered.');
+          return res.status(504).json({ error: UPSTREAM_ERROR });
+        }
         throw e;
       }
       const parts = (result.candidates?.[0]?.content?.parts) || [];
@@ -657,6 +681,8 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         cachedTokens: usage.cachedContentTokenCount || 0,
         searches: searchRequests(grounding),
       });
+      if (trace) trace.searched = searchRequests(grounding) > 0;
+      await plainLog(aiResponse, null, result.candidates?.[0]?.finishReason ?? '');
       return res.status(200).json({
         response: aiResponse,
         functionCalls,
@@ -715,6 +741,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         const prompt = asked;
         const threadId = threadIdOf(body);
         if (threadId) markBusyChat(threadId);
+        const trace = logThis ? newTrace(message, logModel(modelId, (body as { model?: string }).model), threadId) : undefined;
         return toolStream({
           res,
           signal,
@@ -732,6 +759,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
           threadId,
           planId: planIdOf(body),
           useSearch: !asksTheClock(message),
+          trace,
         });
       }
 
@@ -739,6 +767,17 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       if (!prompt) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
+      /* A plain turn is one round in the log (see the chat branch). */
+      const trace = logThis ? newTrace(message, logModel(modelId, (body as { model?: string }).model), threadIdOf(body)) : undefined;
+      let streamFinish = '';
+      let streamDetail: string | undefined;
+      let streamText = '';
+      const plainLog = async (shown: string | null) => {
+        if (!trace) return;
+        trace.rounds.push({ text: streamText, finish: streamFinish, ms: Date.now() - trace.started, calls: [] });
+        if (streamDetail) trace.error = streamDetail;
+        await writeTurnLog(callerId as string, trace, { text: streamText, shown, card: false });
+      };
 
       let geminiRes: Response;
       try {
@@ -756,13 +795,19 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       } catch (e) {
         /* The deadline stopped it before the stream opened (S3b): not one byte
            has been written, so this is still an ordinary answer. */
-        if (signal.aborted) return res.status(504).json({ error: UPSTREAM_ERROR });
+        if (signal.aborted) {
+          streamDetail = 'Stopped at the endpoint deadline before Google answered.';
+          await plainLog(UPSTREAM_ERROR);
+          return res.status(504).json({ error: UPSTREAM_ERROR });
+        }
         throw e;
       }
 
       if (!geminiRes.ok || !geminiRes.body) {
         const detail = await geminiRes.text().catch(() => '');
         console.error('Gemini stream refused:', geminiRes.status, detail.slice(0, 500));
+        streamDetail = `HTTP ${geminiRes.status}: ${detail}`;
+        await plainLog(UPSTREAM_ERROR);
         /* Not one byte has been sent yet, so this is still an ordinary failed
            request: the caller reads it off `res.ok` and never has to hunt for
            an error inside a stream that never opened. */
@@ -788,6 +833,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       const emitText = (text: string) => {
         if (!text) return;
         emittedAnything = true;
+        streamText += text;
         res.write(`data: ${JSON.stringify({ text })}\n\n`);
       };
       let streamGrounding: unknown = null;
@@ -819,7 +865,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         if (!payload || payload === '[DONE]') return;
         let chunk: {
           error?: { message?: string; status?: string };
-          candidates?: { content?: { parts?: { text?: string; thoughtSignature?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }[] }; groundingMetadata?: unknown }[];
+          candidates?: { content?: { parts?: { text?: string; thoughtSignature?: string; functionCall?: { name?: string; args?: Record<string, unknown> } }[] }; groundingMetadata?: unknown; finishReason?: string }[];
           usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number };
         };
         try {
@@ -835,12 +881,14 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         if (chunk.error) {
           console.error('Gemini stream error event:', JSON.stringify(chunk.error).slice(0, 500));
           streamError = UPSTREAM_ERROR;
+          streamDetail = `Stream error event: ${JSON.stringify(chunk.error)}`;
           return;
         }
         if (chunk.usageMetadata) streamUsage = chunk.usageMetadata;
         const c = chunk?.candidates?.[0];
         const parts = c?.content?.parts || [];
         if (c?.groundingMetadata) streamGrounding = c.groundingMetadata;
+        if (typeof c?.finishReason === 'string') streamFinish = c.finishReason;
         handleFunctionCallParts(parts);
         emitText(extractText(chunk));
       };
@@ -900,6 +948,9 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         if (signal.aborted) console.error('chatStream stopped at the deadline');
         else console.error('chatStream relay error:', e);
         streamError = UPSTREAM_ERROR;
+        streamDetail = signal.aborted
+          ? 'Stopped at the endpoint deadline while Google was still answering.'
+          : `Relay error: ${e instanceof Error ? e.message : String(e)}`;
       }
       /* Nothing came back at all and nothing said why. An empty reply is not a
          silent success either. */
@@ -947,6 +998,8 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
         }
         res.write(`data: ${JSON.stringify({ grounding: cleanGrounding(streamGrounding) })}\n\n`);
       }
+      if (trace) trace.searched = searchRequests(streamGrounding) > 0;
+      await plainLog(streamError);
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
       res.end();
       return;

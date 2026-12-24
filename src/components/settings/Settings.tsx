@@ -11,6 +11,7 @@ import { useAuth } from '../../auth';
 import { eraseDevice, lossBody, signOutUser } from '../../signout';
 import { flushNow, onSyncStatus, syncStatus } from '../../sync';
 import { ItemMenu, ConfirmDialog } from '../ItemMenu';
+import { TurnLog } from './TurnLog';
 import type { NotifyOpts } from '../../nav';
 import { refillLabel, refreshUsage, usageWarn, useUsage, useUsageWarn } from '../../usage';
 
@@ -1006,6 +1007,7 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
               )}
             </div>
             <div className="s m" style={{ marginTop: 8 }}>One log, filtered by area. It lives in this session — nothing is stored or exported yet.</div>
+            <TurnLog notify={notify} />
           </>
         )}
 
