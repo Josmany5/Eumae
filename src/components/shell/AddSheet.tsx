@@ -41,9 +41,8 @@ const ROLES = ['Default', 'Coach', 'Teacher', 'Sparring partner'];
 const THINKING: Thinking[] = ['Quick', 'Balanced', 'Deep'];
 
 const MODELS: { id: Model; desc: string }[] = [
-  { id: 'Auto', desc: 'The router picks' },
-  { id: 'Fast', desc: 'Cheapest quick answer' },
-  { id: 'Best', desc: 'Strongest model, costs more' },
+  { id: 'Auto', desc: 'Gemini 3.5 Flash-Lite: quick and cheap' },
+  { id: 'Best', desc: 'Gemini 3.8 Flash: strongest, costs more' },
 ];
 
 /** The whole window, in one sentence — the mockup's own tip (line 1290), which
@@ -264,7 +263,7 @@ export default function AddSheet({ open, onClose, onCreateRole }: AddSheetProps)
             key={m.id}
             label={m.id}
             desc={m.desc}
-            on={turn.model === m.id}
+            on={(turn.model === 'Fast' ? 'Auto' : turn.model) === m.id}
             onClick={pick({ model: m.id }, `Set model to ${m.id}`)}
           />
         ))}

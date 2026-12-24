@@ -90,14 +90,10 @@ export function buildRequest(turn: Turn, refs: readonly Ref[], text: string): Tu
 
 /** The label the chip shows is *not* the key the server reads.
  *
- *  `MODEL_IDS` (api/ai.ts:62) has two entries, `lite` and `best`, and the two chat
- *  branches resolve anything they do not recognise to the default (ai.ts:192 for
- *  `chat`, 246 for `chatStream`). So 'Fast' travelling
- *  as 'Fast' would not fail — it would quietly hand you the cheapest model under
- *  a label that promised a choice. Auto travels as *no key at all* (the mockup
- *  does the same, 1874) and lets the server default apply; note that with two
- *  entries in the table, Auto and Fast land on the same model today, which is
- *  why "The router picks" is still a promise and not a mechanism. */
+ *  The menu is Auto and Best (2026-12-24). Auto travels as no key at all and
+ *  gets the server default (gemini-3.5-flash-lite). 'Fast' is kept only so a
+ *  setting saved before the change still works: it sends 'lite', which the
+ *  server maps to the same model as Auto. */
 const MODEL_KEYS: Record<Model, string | undefined> = {
   Auto: undefined,
   Fast: 'lite',

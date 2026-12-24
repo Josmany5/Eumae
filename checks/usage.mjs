@@ -223,7 +223,7 @@ const jan = new Date('2027-01-01T00:00:00Z');
   });
   check(
     'every-model-has-a-price',
-    ids.size >= 4 && unpriced.length === 0,
+    ids.size >= 3 && unpriced.length === 0,
     unpriced.join(', ') || `ids: ${[...ids].join(', ')}`,
   );
 

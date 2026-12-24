@@ -23,7 +23,7 @@ const check = (name, got, expect) => cases.push({ name, got, expect });
 check(
   'finds every model the code sends, and only those',
   names,
-  ['gemini-2.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].sort(),
+  ['gemini-3.1-flash-lite-image', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].sort(),
 );
 
 /* Which entry a request that names no model lands on is the whole of Auto, and
@@ -36,7 +36,7 @@ check(
   ['auto', 'auto'],
 );
 
-check('knows which entry Auto is', ids.get('gemini-2.5-flash-lite'), 'MODEL_IDS.auto');
+check('knows which entry Auto is', ids.get('gemini-3.5-flash-lite'), 'MODEL_IDS.auto');
 
 check(
   'ignores the retired IDs that only appear in comments',

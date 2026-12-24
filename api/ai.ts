@@ -90,9 +90,11 @@ const REFILL_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nume
  * which is what Auto sends, since `MODEL_KEYS.Auto` is undefined
  * (src/request.ts) — and a request naming something this table does not have.
  * Both chat branches fall back to `MODEL_IDS.auto`, so this line is the answer
- * to "what answers by default", and the owner set it to `gemini-2.5-flash-lite`
- * (2026-10-08): Auto is the quick reply, and Fast and Best are the two rungs
- * above it.
+ * to "what answers by default", and the owner set it to `gemini-3.5-flash-lite`
+ * (2026-12-24, replacing 2.5 Flash-Lite): what the menu says is what answers.
+ * The old setup quietly moved every turn with tools from 2.5 to 3.5 Flash-Lite
+ * (2.5 cannot search and call tools in one request), so Auto and Fast were the
+ * same model under two labels. The switch is gone and the menu is Auto and Best.
  *
  * One caution belongs beside that choice. Google's deprecation page says the 2.5
  * generation is served only to accounts that used it while it was current — "we
@@ -115,20 +117,12 @@ const REFILL_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nume
  * next retirement is found by running a command rather than by a broken reply.
  */
 const MODEL_IDS: Record<string, string> = {
-  auto: 'gemini-2.5-flash-lite',
+  // 'lite' is what the old "Fast" option sent; it is the same model as Auto now.
   lite: 'gemini-3.5-flash-lite',
+  auto: 'gemini-3.5-flash-lite',
   best: 'gemini-3.8-flash',
 };
 
-/* Tool turns need a model that can use search and the app's tools in one
-   request; the 2.5 generation can't combine them and is the weakest at picking
-   the right tool. So a tool turn on a 2.5 model moves up to the lite 3.x rung.
-   `tools` is the list the server built for this turn (toolsFor), never the
-   caller's (S3a). */
-function toolModel(modelId: string, tools: unknown[] | undefined): string {
-  const on = Array.isArray(tools) && tools.length > 0;
-  return on && /^gemini-2\./.test(modelId) ? MODEL_IDS.lite : modelId;
-}
 
 /* The largest request this endpoint will even look at. */
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
@@ -561,7 +555,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       /* The tool list is built here from the spec, not read from the request
          (S3a): a caller's own functionDeclarations is ignored. */
       const tools = toolsFor(spec);
-      const modelId = toolModel(picked, tools);
+      const modelId = picked;
 
       /* S6: an Eumae turn with tools runs the round loop right here, on the
          caller's own rows, and answers in one JSON body. */
@@ -722,7 +716,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       /* The tool list is built here from the spec, not read from the request
          (S3a): a caller's own functionDeclarations is ignored. */
       const tools = toolsFor(spec);
-      const modelId = toolModel(picked, tools);
+      const modelId = picked;
 
       /* S6: an Eumae turn with tools runs its rounds here — the caller's rows
          in this request's scope, every call screened and run by the dispatcher,

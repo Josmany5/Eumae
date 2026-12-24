@@ -630,7 +630,7 @@ function ContextTab() {
       </div>
       <div className="oPick">
         <span className="fsub">Model</span>
-        <Seg<Model> value={turn.model} options={['Auto', 'Fast', 'Best']} onPick={(v) => set({ model: v }, `Model set to ${v}`)} />
+        <Seg<Model> value={turn.model === 'Fast' ? 'Auto' : turn.model} options={['Auto', 'Best']} onPick={(v) => set({ model: v }, `Model set to ${v}`)} />
       </div>
       <p className="oIntro">The same settings as the + window. Change them in either place.</p>
     </>
