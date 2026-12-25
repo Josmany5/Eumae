@@ -15,7 +15,17 @@
  *
  * S2 holds the price on the server: every built file in dist/assets is read
  * and searched for a dollar rate, a per-million unit or the model price table
- * (api/_usage.ts). The tool-text half of that check comes with S7.
+ * (api/_usage.ts). A tool-text half was planned for S7 and dropped once S7
+ * moved the catalog under api/_tools/: no tool description ships to the
+ * browser, so there is nothing left to scan for.
+ *
+ * S4-S7 (the rest of the file): memory and state come from the caller's own
+ * rows, the round loop is the server's (api/_tools/turn.ts), and plans are
+ * staged in `public.plans` and approved, cancelled or undone by api/act.ts.
+ * The last three checks hold the approval itself: a plan edited in the
+ * database is re-verified and refused, a failing step writes nothing, and the
+ * service key lives only in the meter and the log (api/_usage.ts,
+ * api/_turnlog.ts).
  *
  * Exit codes: 0 everything holds, 1 something does not.
  */
@@ -494,7 +504,8 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
  * threshold (api/usage.ts, src/usage.ts). This is the half that can be held
  * from outside: anything that reached the browser arrived in dist/assets, so
  * every built file is read and searched for the price book's own words. The
- * tool-text half — what the model is told about prices — comes with S7. */
+ * tool-text half was planned for S7 and dropped: by then the catalog lived
+ * under api/_tools/ and the built bundle carried no tool text to scan for. */
 
 {
   const distDir = root + 'dist/assets';
@@ -667,6 +678,29 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
     'server-bundle-import-scan-sees-imports',
     scanned >= 3 && specCount >= 6,
     `scanned ${scanned} files, found ${specCount} relative specifiers`,
+  );
+}
+
+/* ── S7: the service key lives only in the meter and the log ───────────────── *
+ *  SUPABASE_SERVICE_ROLE_KEY sees every row in every table — row-level security
+ *  does not apply to it. Every user-row query goes as the caller instead
+ *  (callerClient: the anon key plus the request's own token). The key lives in
+ *  exactly two files, each writing one server-only table the browser can never
+ *  reach: api/_usage.ts (`ai_usage`, 002_usage.sql) and api/_turnlog.ts
+ *  (`turn_log`, 004_turn_log.sql), both RLS-on with no policies. A third file
+ *  naming it would be a new way around RLS, and the one place a leak could
+ *  start. Comments are stripped first, so prose about the key is not the key;
+ *  the count of files scanned is part of the verdict so an empty walk cannot
+ *  pass. */
+{
+  const apiFiles = srcFiles(root + 'api').map((p) => ({ path: p.slice(root.length), code: bare(readFileSync(p, 'utf8')) }));
+  const KEY_WORDS = /SUPABASE_SERVICE_ROLE_KEY|\bservice_role\b/;
+  const holders = apiFiles.filter((f) => KEY_WORDS.test(f.code)).map((f) => f.path).sort();
+  const SANCTIONED = ['api/_turnlog.ts', 'api/_usage.ts'];
+  check(
+    'service-key-only-in-meter-and-log',
+    holders.length === SANCTIONED.length && holders.every((h, i) => h === SANCTIONED[i]) && apiFiles.length >= 15,
+    `holders: ${holders.join(', ') || 'none'} (${apiFiles.length} files scanned)`,
   );
 }
 
@@ -1524,6 +1558,81 @@ function sseReply(events, signal) {
       JSON.stringify(badRow),
     );
     delete process.env.LOG_EMAILS;
+  }
+
+  // 9. Steps edited in the database are re-checked at approve: a step that no
+  //    longer holds against the caller's rows refuses the whole plan. The card
+  //    the browser once drew is not trusted — only the row, the rows, and the
+  //    same registry check the read path uses.
+  {
+    const edited = {
+      id: 'plan-edit',
+      user_id: 'u-check',
+      thread_id: 'th1',
+      steps: [
+        { name: 'complete_tasks', args: { ids: ['ghost'] }, lines: [{ kind: 'Task', verb: 'Complete', text: 'ghost' }], danger: false, fresh: false },
+      ],
+      before: null,
+      status: 'pending',
+      created_at: '2026-12-20T00:00:00Z',
+    };
+    AIROWS.tables = { items: [TASK_ROW], plans: [edited] };
+    AIROWS.inserts = [];
+    const r = await actCall('approve', 'plan-edit');
+    const row = AIROWS.tables.plans.find((x) => x.id === 'plan-edit');
+    check(
+      's7-edited-steps-refused',
+      r.statusCode === 200 &&
+        r.body?.plan?.status === 'failed' &&
+        /Step 1 failed: No task with id "ghost"/.test(r.body?.error ?? '') &&
+        r.body?.rows === undefined &&
+        row.status === 'failed' &&
+        /Step 1 failed: No task with id "ghost"/.test(row.error ?? '') &&
+        AIROWS.inserts.length === 0 &&
+        AIROWS.tables.items.length === 1 &&
+        AIROWS.tables.items[0].id === 't1' &&
+        !AIROWS.tables.items[0].deleted_at,
+      JSON.stringify({ code: r.statusCode, body: r.body, row, inserts: AIROWS.inserts, items: AIROWS.tables.items }),
+    );
+  }
+
+  // 10. A plan that fails half way writes nothing: the first step's change is
+  //    rolled back before anything reaches `items`, no receipt is written, the
+  //    plan row is marked failed with the sentence, and the browser gets no
+  //    rows to apply.
+  {
+    const half = {
+      id: 'plan-half',
+      user_id: 'u-check',
+      thread_id: 'th1',
+      steps: [
+        { ...STEP, fresh: false },
+        { name: 'complete_tasks', args: { ids: ['ghost'] }, lines: [{ kind: 'Task', verb: 'Complete', text: 'ghost' }], danger: false, fresh: false },
+      ],
+      before: null,
+      status: 'pending',
+      created_at: '2026-12-20T00:00:00Z',
+    };
+    AIROWS.tables = { items: [TASK_ROW], plans: [half] };
+    AIROWS.inserts = [];
+    const r = await actCall('approve', 'plan-half');
+    const row = AIROWS.tables.plans.find((x) => x.id === 'plan-half');
+    check(
+      's7-failing-step-writes-nothing',
+      r.statusCode === 200 &&
+        r.body?.plan?.status === 'failed' &&
+        /Step 2 failed: No task with id "ghost"/.test(r.body?.error ?? '') &&
+        /Nothing was changed\./.test(r.body?.error ?? '') &&
+        r.body?.rows === undefined &&
+        row.status === 'failed' &&
+        /Nothing was changed\./.test(row.error ?? '') &&
+        AIROWS.inserts.length === 0 &&
+        AIROWS.tables.items.length === 1 &&
+        AIROWS.tables.items[0].id === 't1' &&
+        AIROWS.tables.items[0].data?.t === 'Existing' &&
+        !AIROWS.tables.items[0].deleted_at,
+      JSON.stringify({ code: r.statusCode, body: r.body, row, inserts: AIROWS.inserts, items: AIROWS.tables.items }),
+    );
   }
 
   globalThis.fetch = realFetch;

@@ -9,10 +9,11 @@ Repo: `github.com/Josmany5/Eumae` — a solo project. The owner is a designer an
 product thinker, not a career engineer: explain trade-offs in plain language,
 skip jargon, and never state something as working unless you actually ran it.
 
-## 0. Start here (handoff, 2026-11-26)
+## 0. Start here (handoff, 2026-12-25)
 
-The long sections below are history and reference; parts are stale (the code map
-was counted Oct 23 and says 30,928 lines). For the current truth read, in order:
+The long sections below are history and reference; parts are stale (§3, §6–§8
+predate the server migration — where they conflict with this section, this
+section wins). For the current truth read, in order:
 
 1. `VISION.md` §11 — the 2026-11-26 decisions: objects not modes, three hand
    editors, Desk as a view not a launcher, lenses not learning paths, one
@@ -23,8 +24,9 @@ was counted Oct 23 and says 30,928 lines). For the current truth read, in order:
    limit.
 4. `IDEAS.md` I44–I64 — the owner's full list, transcribed, plus the new ideas.
 
-**State at `4ef1b4a`:** 27/27 checks pass (`node checks/all.mjs`; `check:models`
-skipped without a Google key). Eumae has 58 tools (`src/eumae/registry.ts`):
+**State at `4ef1b4a` (history; today is the S0–S7 entry below):** 27/27 checks
+passed then (`node checks/all.mjs`; `check:models` skipped without a Google key).
+Eumae has 58 tools (then `src/eumae/registry.ts`; now `api/_tools/registry.ts`):
 tasks, events, goals, projects, notes, lists, subtasks, chats, Library. It cannot
 yet act on Flows, Console layout, Studio, Classroom, Guild or settings.
 Sync to Supabase is live for 16 kinds + memories (`src/sync.ts`); guests signed in
@@ -76,6 +78,59 @@ Settings → API → service_role secret) to the Vercel env. Until both are done
 AI calls answer 503 "Usage can't be checked right now". Could not be tested from
 this machine: real Supabase sign-in + real Google calls (no keys locally).
 
+**Changed since then — Eumae's turns moved to the server (S0–S7, 2026-12-18 to
+12-21), then the turn log and the live test (12-24; HEAD `b783e01`).** Today:
+**31 `check:*` scripts, 30 pass** under `node checks/all.mjs` (`check:models`
+skips without a Google key; `check:server` 85 verdicts, `check:sync` 16);
+`npm run build` green.
+- **S0 (`07be854`)**: `checks/server.mjs` opens with the two source rules the
+  device wipe rests on — every browser key under `eumae:`, one IndexedDB
+  database (`eumae-uploads`).
+- **S1 (`2d0f564`, `e44fc9d`)**: sign-out saves first (with real pending counts),
+  then wipes the device to default (`src/wipe.ts`, `src/signout.ts`); sign-out
+  ends this device's session only, and a tab that sees the session end stops
+  writing and reloads.
+- **S2 (`e44fc9d`)**: the price stays on the server — every built file in
+  `dist/assets` is scanned for a dollar rate, a per-million unit or the price
+  table.
+- **S3a (`08db144`, `b3258de`, `3f78076`)**: the server picks the tools and
+  screens every call (`api/_tools/catalog.ts`, `screen.ts`; pure modules spell
+  their `.js`), the browser sends no declarations, and a refused call rides its
+  frame. **S3b (`9b6626c`)**: one storage scope per request (`api/_scope.ts`,
+  AsyncLocalStorage) and a 50-second deadline per `/api/ai` request.
+- **The clock (`3f78076`)**: the prompt's time and date are values the browser
+  sends (`today`, `mins`, `tz`, `now`); a turn that asks the time gets no
+  `google_search`.
+- **S4/S5 (`d74b8c7`)**: memory and CURRENT STATE come from the caller's own rows
+  (`api/_memory.ts` reads `public.memories`; `api/_state.ts` builds the block
+  from the caller's `items`). `src/eumae/prompt.ts` is gone; the browser sends
+  no memory or state text (`checks/prompt.mjs` holds that). Settings flushes a
+  memory at the tap; a save that cannot finish does not stop the turn.
+- **S6/S7 (`107f12c`)**: the tool loop and every plan decision run on the
+  server. `api/_tools/turn.ts` runs up to 6 rounds inside 40 s (one usage row a
+  round); `api/_tools/rows.ts` reads/writes the caller's `items` (1,000 a page,
+  4 MB a turn); `api/_tools/plans.ts` stages a plan in `public.plans` —
+  **`supabase/003_plans.sql`** (table + `own_rows` RLS), **run by the owner
+  2026-12-21** — and claims it with a conditional `pending → running` update.
+  `api/act.ts` (+ `src/act.ts`, one POST) approves, cancels and undoes as the
+  caller: steps are re-verified, a failure rolls everything back, Undo restores
+  from `before` snapshots, a second tap runs nothing, another person's plan is a
+  404, and the four device acts (skin, pin, download, open) ride back to the
+  browser. `src/eumae/loop.ts` is a single POST now.
+- **Deliberate behaviour change (owner's call):** `src/sync.ts`'s both-changed,
+  equal-stamp tie now goes to the **server** — a stale tab cannot overwrite an
+  approved write. The concurrent-edit side effect is accepted.
+- **Confirmed live:** Approve and Undo work on the deployed site since
+  `003_plans.sql`. Not yet watched live: a whole S6 tool turn end to end (local
+  checks stub Supabase and Gemini — no keys on this machine).
+- **S7 checks added 2026-12-21:** `s7-edited-steps-refused` (steps edited in the
+  database are re-verified at approve), `s7-failing-step-writes-nothing` (a
+  failing step leaves `items` untouched, no receipts, no rows to apply), and
+  `service-key-only-in-meter-and-log` (only `api/_usage.ts` and, since 12-24,
+  `api/_turnlog.ts` name the service key — each writes one RLS-locked table;
+  every user-row query goes as the caller). The bundle tool-text scan was
+  dropped — the catalog lives under `api/_tools/` and no tool text ships.
+
 **Changed since then — Eumae's log and the live test (2026-12-24).** Step 1 of
 "see what's really happening": nothing about how a turn behaves was changed.
 - `api/_turnlog.ts` collects a trace through every chat turn (the tool loop in
@@ -98,13 +153,13 @@ this machine: real Supabase sign-in + real Google calls (no keys locally).
   scores each, and writes `docs/live-results/<date>-<sha>.md`. The
   `live-test` GitHub workflow runs it on demand with `secrets.GEMINI_API_KEY`.
 
-**Next, in this order (from AUDIT + STANDARD + VISION):**
-1. Memory read path (VISION §11.8): `/api/ai` fetches the person's own memory by
-   token and appends a fenced ≤2k block; add `remember` / `forget` tools with
-   receipts. Send Personalization the same way. Today both are saved and unread.
+**Next, in this order:**
+1. The live pass on the deployed site (owner, a couple of minutes): sign in →
+   ask for a small task → the plan card appears and nothing is written →
+   Approve → the row appears, Undo removes it → a second account gets "not found".
 2. Long threads (AUDIT row 2): summarize before turn 25 drops turn 1.
 3. Sync gaps (AUDIT row 10): uploaded files first, then Personalization,
-   Automations, pinned project.
+   Automations, pinned project (threads are still device-only too).
 4. Honesty on screen before any demo: Connectors "2 connected" and the two
    seeded automations (rows 11, 12) — wire or label them; Guild `?invite=` (13).
 5. `by: 'you' | 'eumae'` on every write (I64) — cheapest trust feature.
@@ -115,6 +170,18 @@ House rules that still hold: the owner does not code; explain in plain words,
 repeat a two-screen ask back before building, discuss scope before features,
 small UI fixes ship directly, push to `main` (Vercel deploys), never call
 something working unless a check or a person watched it.
+
+**The owner's standing rules (2026-12-21) — these outrank anything below:**
+- **Never assume, ask first.** When a request leaves a choice open — a name, a
+  path, two ways to do it — ask before building. The owner answers quickly; a
+  wrong guess costs more than the question.
+- **Harness over a bigger model.** Trust comes from the machinery around the
+  model — checks, the plan gate, verify and Undo — not from a smarter model.
+  When something goes wrong, look for the missing guard before a better prompt.
+- **Lean checks: only for data loss, leaks or broken chat.** A new `check:*`
+  earns its place only if it stops one of those three. Style preferences and
+  busywork assertions do not. (That is why the S7 bundle tool-text scan was
+  dropped: no tool text ships to the browser.)
 
 ---
 
@@ -169,49 +236,81 @@ dependency for accounts.
 
 ## 2. Ground truth
 
-### Code map (30,928 lines across src/ + api/, counted 2026-10-23)
+### Code map (39,035 lines across src/ + api/, counted 2026-12-25)
 
-That number is `find src api -type f | xargs wc -l | tail -1`: every TS, TSX and
-CSS line under the two directories, counted rather than remembered. Recount it
-when you touch this section; `checks/` is not counted. The 30 largest files:
+That number is `find src api -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.css' \) | xargs wc -l | tail -1`: every TS, TSX and CSS line under the two directories, counted rather than remembered. Recount it when you touch this section; `checks/` is not counted. The 30 largest files:
 
 | File | Lines |
 | --- | --- |
-| `src/eumae/registry.ts` | 1224 |
-| `src/screens/ChatScreen.tsx` | 973 |
-| `src/components/settings/Settings.tsx` | 963 |
-| `src/components/shell/ItemTab.tsx` | 948 |
-| `src/components/shell/Office.tsx` | 810 |
-| `src/voice.ts` | 798 |
+| `src/styles/tokens.css` | 2658 |
+| `src/components/shell/ItemTab.tsx` | 1427 |
+| `api/_tools/registry.ts` | 1408 |
+| `api/ai.ts` | 1224 |
+| `src/components/settings/Settings.tsx` | 1057 |
+| `src/screens/ChatScreen.tsx` | 1023 |
+| `src/App.tsx` | 894 |
+| `src/voice.ts` | 818 |
+| `src/components/shell/Office.tsx` | 814 |
 | `src/pages/ProjectPage.tsx` | 752 |
-| `src/pages/TasksPage.tsx` | 747 |
-| `api/ai.ts` | 725 |
-| `src/screens/LibraryScreen.tsx` | 697 |
+| `api/_tools/catalog.ts` | 741 |
+| `src/pages/TasksPage.tsx` | 715 |
+| `src/screens/LibraryScreen.tsx` | 702 |
+| `src/sync.ts` | 697 |
 | `src/components/shell/guildWidgets.tsx` | 612 |
-| `src/App.tsx` | 593 |
-| `src/pages/CalendarPage.tsx` | 582 |
-| `src/guild.ts` | 573 |
-| `src/components/shell/widgets.tsx` | 489 |
+| `src/pages/NoteViewPage.tsx` | 585 |
+| `src/guild.ts` | 572 |
+| `src/pages/CalendarPage.tsx` | 542 |
+| `api/_tools/turn.ts` | 513 |
+| `src/library.ts` | 503 |
+| `src/components/shell/widgets.tsx` | 493 |
 | `src/components/shell/PagedDash.tsx` | 474 |
-| `src/components/QuickAdd.tsx` | 466 |
-| `src/library.ts` | 445 |
+| `src/studioGuide.ts` | 458 |
+| `src/screens/ClassroomScreen.tsx` | 447 |
 | `src/components/ItemMenu.tsx` | 433 |
-| `src/screens/StudioScreen.tsx` | 401 |
-| `src/pages/NoteViewPage.tsx` | 391 |
-| `src/screens/ClassroomScreen.tsx` | 385 |
-| `src/eumae/dispatcher.ts` | 360 |
-| `src/components/shell/AddSheet.tsx` | 344 |
-| `src/studio.ts` | 340 |
-| `src/components/shell/Timeline.tsx` | 332 |
-| `src/tasks.ts` | 302 |
-| `src/threads.ts` | 297 |
-| `src/request.ts` | 291 |
-| `src/pages/GoalsPage.tsx` | 290 |
+| `src/flows.ts` | 429 |
+| `src/chat.ts` | 390 |
+| `src/studio.ts` | 381 |
+| `src/components/shell/AddSheet.tsx` | 343 |
+| `src/tasks.ts` | 332 |
 
-Also: `src/styles/tokens.css` (all tokens and component styles), `src/pages/`
-(about 30 sub-pages, mapped in `src/pages/index.tsx`), `src/screens/index.tsx`
-(TabId → screen). The older per-file table that lived here described the
-7,722-line app of early October and was retired.
+(`src/components/shell/Timeline.tsx` ties at 332.) `src/styles/tokens.css` is in
+the table now because this count includes CSS and the old one did not; it is all
+tokens and component styles. Also: `src/pages/` (about 30 sub-pages, mapped in
+`src/pages/index.tsx`), `src/screens/index.tsx` (TabId → screen). The older
+per-file table that lived here described the 7,722-line app of early October and
+was retired.
+
+#### The server — `api/` (2,591 lines + `api/_tools/` 3,868)
+
+| File | Lines | What it is |
+| --- | --- | --- |
+| `api/ai.ts` | 1224 | the AI endpoint: chat, chatStream, speak, generateImage; caller check, $2/month gate, 50 s deadline, the tool loop (through `_tools/turn.ts`), the clock from the values the browser sends |
+| `api/_usage.ts` | 322 | the price book, the cost math, the service-key client (one of **two** files naming `SUPABASE_SERVICE_ROLE_KEY`, with `api/_turnlog.ts`) and every `ai_usage` read/write |
+| `api/_prompts.ts` | 263 | Eumae's instructions — the browser sends a spec of values, never text that is obeyed |
+| `api/act.ts` | 253 | POST /api/act — approve, cancel or undo a plan as the caller |
+| `api/_turnlog.ts` | 209 | the turn's trace and its ONE `turn_log` row, written with the service key (`004_turn_log.sql`), 2 s cap, never throws |
+| `api/_state.ts` | 95 | the CURRENT STATE block, built from the caller's own `items` rows |
+| `api/_memory.ts` | 63 | the caller's live memories from `public.memories` (retired rows left out) |
+| `api/_caller.ts` | 59 | `verifyCaller` (signed-in, non-anonymous people only) and `callerClient` (acts as the caller; RLS decides) |
+| `api/usage.ts` | 42 | GET /api/usage — `{ usedPct, refillsAt }` and nothing else |
+| `api/_cors.ts` | 33 | CORS for our own origin / localhost (shared by /api/ai and /api/act) |
+| `api/_scope.ts` | 28 | one storage scope per request (AsyncLocalStorage) |
+
+`api/_tools/` — Eumae's server side (moved out of `src/` in S3a–S7):
+
+| File | Lines | What it is |
+| --- | --- | --- |
+| `api/_tools/registry.ts` | 1408 | every action: risk, form, `verify`, `preview` (plan-card lines), `run` |
+| `api/_tools/catalog.ts` | 741 | the tool declarations the model is sent — name, risk, description, form, declared refs; imports only `./schema` |
+| `api/_tools/turn.ts` | 513 | the round loop in `/api/ai`: up to 6 rounds, 40 s budget, one usage row a round, the trace `_turnlog.ts` writes |
+| `api/_tools/dispatcher.ts` | 313 | the single door: reads run at once, writes stage on a plan; `executePlan` / `undoPlan` |
+| `api/_tools/when.ts` | 261 | dates and times worked out by code from the person's words (`"tomorrow"`, `"7 pm"`) |
+| `api/_tools/rows.ts` | 197 | the caller's `items` rows: paged reads, 4 MB a turn, strict scope, write-back and restore |
+| `api/_tools/plans.ts` | 132 | `public.plans`: stage, read (caller only, own thread only), conditional claim (`pending → running`), finish |
+| `api/_tools/schema.ts` | 125 | the form language and `check(p, v)` |
+| `api/_tools/guess.ts` | 98 | flags a detail the person never said, so the model names it before approval |
+| `api/_tools/screen.ts` | 51 | refuses an unknown name, a bad form or an unreadable date/time before dispatch |
+| `api/_tools/clock.ts` | 29 | the person's clock for one turn (`withPersonClock`, `personNow`) — plugged into `src/clock.ts` so the server's UTC day never decides "Tomorrow" |
 
 ### Branches
 
@@ -1469,6 +1568,11 @@ against wove-branch, desktop + mobile together.
 
 ## 7. Known gaps and deliberately deferred work
 
+> **Note (2026-12-21):** entries below were written before the server migration
+> (S0–S7, §0). Where one conflicts with §0 — "no tool runs", "nothing replies
+> yet", "the server answers only two actions" — §0 wins; the rest is still the
+> list of open work.
+
 - **The owner's open ideas live in `IDEAS.md`.** They are neither defects nor
   commitments: the file says whether each one landed in a phase or is still
   waiting. I1-I4 landed in Phase 5 (2026-10-07, struck through there). Still open:
@@ -1652,11 +1756,21 @@ commit — this file is the handoff, and a stale handoff is worse than none.*
 the real name and address from the file contents of 2 commits, so every hash in older
 notes and links is dead. The pre-rewrite tip survives locally as `backup/pre-rewrite`.*
 
-## Eumae's tools (src/eumae/)
+## Eumae's tools (api/_tools/ + src/eumae/ + api/act.ts)
+
+Moved from `src/eumae/` to `api/_tools/` in S3a–S7 (2026-12-19 to 21): the
+server runs the real registry, and the browser only sends the turn, draws the
+plan card and posts the person's decision. The code map is in §2.
 - `schema.ts`: the tool form language. It's sent to Gemini and checked deep on every call (every item in a list, real dates, HH:MM, enums, unknown fields refused).
+- `catalog.ts`: the words of every action — name, risk, the description the model reads, the form, the declared refs. Imports only `./schema`; `/api/ai` builds its tool list from this one file.
 - `registry.ts`: every action Eumae can take. Each has a name, risk (read/write/danger), form, `verify` (ids exist, events have times…), `preview` (plan-card lines) and `run` (calls the store functions). Every create takes a LIST, with no singular creates. Tasks are things you finish; events happen at a time.
 - `dispatcher.ts`: the single door. Reads run at once. Writes are staged on a plan and never run when the model calls them. `executePlan` runs the approved plan as one unit (snapshot, run, roll back everything on any failure), and `undoPlan` restores it.
-- `prompt.ts`: Eumae's stable prompt plus a small per-turn state block. Data is read through tools, not pasted in.
-- `loop.ts`: one turn. Stream, dispatch, send functionResponses back as `tail` (with thought signatures), up to 6 rounds.
+- `screen.ts`: refuses an unknown name, a bad form or an unreadable date/time before dispatch, in the dispatcher's own sentences.
+- `when.ts`, `guess.ts`: dates and times worked out by code from the person's words; a detail the person never said is flagged so the model names it before approval.
+- `rows.ts`: the caller's own `items` rows — paged reads (1,000 a page), a 4 MB ceiling a turn, write-back and restore as the caller.
+- `plans.ts`: `public.plans` (`supabase/003_plans.sql`) — stage, read, conditional claim (`pending → running`), finish.
+- `turn.ts`: one turn on the server. Stream, dispatch, feed each result back, up to 6 rounds inside a 40-second budget, one usage row per round.
+- Browser side (`src/eumae/`, 232 lines): `loop.ts` (one POST to `/api/ai`), `plan.ts` (the `Plan`/`PlanStep` types both sides share), `thing.ts` (the "make me a thing" rule, pure so the server can read it). `src/act.ts` is the POST to `/api/act`; `api/act.ts` is approve / cancel / undo as the caller — re-verifies every step, writes nothing on a failure, keeps the `before` snapshots Undo restores, and returns the four device acts (skin, pin, download, open) to the browser.
+- `prompt.ts` is gone: the prompt lives in `api/_prompts.ts`, and memory + CURRENT STATE come from the caller's own rows (`api/_memory.ts`, `api/_state.ts`).
 - UI: `components/PlanCard.tsx` (Approve / Cancel, receipt, Undo, open chips), used in ChatScreen and the office Eumae chat.
 - Adding a manual feature means adding its action here, so Eumae can do it too (parity rule). Then add a case to `checks/eumae.mjs`.
