@@ -26,7 +26,7 @@ interface RoomSheetProps {
   onClose: () => void;
 }
 
-/** A rail or shortcut room as a bottom sheet. Opens half up; drag the top
+/** A rail or shortcut room as a bottom sheet. Opens full screen (Dec 26); drag the top
  *  (or the body, scroll-then-gesture) to full height or down to put it away. Inside is the room's existing page,
  *  untouched — with its own add and edit controls, which stay usable at full
  *  height. A wide screen shows the same sheet as a panel on the right. */
@@ -96,9 +96,11 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
         if (cancelled) return settle(from);
         const y = Math.max(0, startY + dy);
         let to: SheetHeight | 'closed';
-        if (vy > 0.6) to = from === 'full' && y < halfY ? 'half' : 'closed';
+        /* Rooms open full screen and close straight down (his call, Dec 26):
+           no half stop on the way. */
+        if (vy > 0.6) to = 'closed';
         else if (vy < -0.6) to = 'full';
-        else to = y < halfY / 2 ? 'full' : y < halfY + (H - halfY) * 0.35 ? 'half' : 'closed';
+        else to = y < H * 0.3 ? 'full' : 'closed';
         settle(to);
       },
     };
@@ -111,7 +113,6 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
     startDrag(e, {
       decide: (dx, dy) => Math.abs(dy) > Math.abs(dx),
       ...follow(height),
-      tap: () => setHeight(height === 'half' ? 'full' : 'half'),
     });
   };
 

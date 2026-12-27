@@ -128,7 +128,7 @@ function Shell() {
   const [barOpen, setBarOpen] = useState(false);
   const [room, setRoom] = useState<RoomKey | null>(null);
   const [roomFrom, setRoomFrom] = useState<Origin>(null);
-  const [sheetHeight, setSheetHeight] = useState<SheetHeight>('half');
+  const [sheetHeight, setSheetHeight] = useState<SheetHeight>('full');
   const [sheetStack, setSheetStack] = useState<SheetPage[]>([]);
 
   /* The space follows what you're looking at: chat's accent on chat, the
@@ -239,7 +239,7 @@ function Shell() {
   const openRoom = useCallback((key: string, from: Origin = null) => {
     if (!ROOMS.some((r) => r.key === key)) return;
     setSheetStack([]);
-    setSheetHeight('half');
+    setSheetHeight('full');
     setRoomFrom(from);
     setRoom(key as RoomKey);
   }, []);
