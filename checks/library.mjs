@@ -94,8 +94,32 @@ function run(js, setup, body) {
   check('hist-migration', JSON.stringify(out) === '["y"]', JSON.stringify(out));
 }
 
+// 9. One row per file (Dec 26): files and settings split and join back.
+{
+  const { out } = run(lib, () => {}, `(() => {
+    const files = getLibFilesRaw();
+    const settings = snapshotLibSettings();
+    restoreLibFiles([...files, { id: 'n1', t: 'New', k: 'DOC', st: 'live', v: 1, b: '', createdAt: 5 }, { id: 'bad' }]);
+    const afterFiles = getFiles().map((f) => f.id);
+    restoreLibSettings({ ...settings, folders: ['Work'], favs: ['n1'] });
+    return { n: files.length, hasFilesInSettings: 'files' in settings, afterFiles, folders: getFolders(), favs: getFavs(), keptFiles: getFiles().length };
+  })()`);
+  check('split-files-settings', out.n === 4 && !out.hasFilesInSettings && out.afterFiles.includes('n1') && !out.afterFiles.includes('bad') && JSON.stringify(out.folders) === '["Work"]' && JSON.stringify(out.favs) === '["n1"]' && out.keptFiles === 5, JSON.stringify(out));
+}
+
+// 10. An old one-row shelf hands over its files only when the device has none.
+{
+  const { out } = run(lib, (store) => { store['eumae:library'] = JSON.stringify({ files: [], folders: [], favs: [], trash: [], filed: {}, prefs: {} }); }, `(() => {
+    restoreLibSettings({ files: [{ id: 'old', t: 'Old', k: 'DOC', st: 'live', v: 1, b: '', createdAt: 1 }], folders: [], favs: [], trash: [], filed: {}, prefs: {} });
+    const first = getFiles().map((f) => f.id);
+    restoreLibSettings({ files: [{ id: 'other', t: 'Other', k: 'DOC', st: 'live', v: 1, b: '', createdAt: 1 }], folders: [], favs: [], trash: [], filed: {}, prefs: {} });
+    return { first, second: getFiles().map((f) => f.id) };
+  })()`);
+  check('legacy-shelf', JSON.stringify(out.first) === '["old"]' && JSON.stringify(out.second) === '["old"]', JSON.stringify(out));
+}
+
 if (failures.length) {
   console.error('library: ' + failures.length + ' failed: ' + failures.join(', '));
   process.exit(1);
 }
-console.log('all 8 passed');
+console.log('all 10 passed');

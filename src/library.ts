@@ -463,6 +463,49 @@ export function restoreLibrary(snap: LibState): void {
   save(JSON.parse(JSON.stringify(snap)));
 }
 
+/* ── One row per file (Dec 26) ─────────────────────────────────────
+ * The shelf used to sync as ONE items row ('library'), so every file of an
+ * account rode in a single blob. Now each file is its own 'file' row and the
+ * 'library' row keeps only the shelf's settings (folders, favourites, trash,
+ * filing, view prefs). The device store is unchanged: these four functions
+ * split the store into those two parts and put them back together. */
+
+/** The shelf's settings: everything but the files. */
+export type LibSettings = Omit<LibState, 'files'>;
+
+export function emptyLibSettings(): LibSettings {
+  const { files: _f, ...rest } = emptyLibState();
+  void _f;
+  return rest;
+}
+
+/** Every file on the shelf, one entry per file (drafts included). */
+export function getLibFilesRaw(): LibFile[] {
+  return load().files.map((f) => ({ ...f }));
+}
+
+/** Put the files back, keeping the settings as they are. Bad rows drop. */
+export function restoreLibFiles(files: unknown[]): void {
+  const s = load();
+  save({ ...s, files: (Array.isArray(files) ? files : []).filter(isLibFile).map((f) => ({ ...f })) });
+}
+
+/** The settings part of the shelf. */
+export function snapshotLibSettings(): LibSettings {
+  const { files: _f, ...rest } = load();
+  void _f;
+  return JSON.parse(JSON.stringify(rest));
+}
+
+/** Put the settings back, keeping the files. An old one-row shelf (it still
+ *  carries files) gives its files only when the device has none yet. */
+export function restoreLibSettings(v: unknown): void {
+  const s = load();
+  const n = normalize({ ...emptyLibState(), ...(v && typeof v === 'object' ? (v as object) : {}) });
+  const legacyFiles = Array.isArray((v as { files?: unknown })?.files) ? n.files : [];
+  save({ ...n, files: s.files.length || !legacyFiles.length ? s.files : legacyFiles });
+}
+
 export function emptyTrash(): void {
   const s = load();
   save({ ...s, trash: [] });

@@ -4,7 +4,7 @@ import { getEvents, restoreEvents } from './events';
 import { getGoals, restoreGoals } from './goals';
 import { getProjects, getPinnedProjectId, restoreProjects, setPinnedProjectId } from './projects';
 import { getNotes, restoreNotes } from './notes';
-import { restoreLibrary } from './library';
+import { getLibFilesRaw, restoreLibFiles, restoreLibSettings } from './library';
 import { getThreads, restoreThreads, downloadThread } from './threads';
 import { setSkin } from './skin';
 import { setFocus } from './focus';
@@ -48,7 +48,7 @@ export function applyRows(rows: ActRow[]): void {
   for (const [kind, mine] of byKind) {
     if (kind === 'library') {
       const one = mine[0];
-      if (one) restoreLibrary(one.data as never);
+      if (one) restoreLibSettings(one.data);
       continue;
     }
     const table: Record<string, { read: () => unknown[]; restore: (v: unknown[]) => void }> = {
@@ -59,6 +59,7 @@ export function applyRows(rows: ActRow[]): void {
       goal: { read: () => getGoals(), restore: (v) => restoreGoals(v as never[]) },
       project: { read: () => getProjects(), restore: (v) => restoreProjects({ projects: v as never[], pin: getPinnedProjectId() }) },
       thread: { read: () => getThreads(), restore: (v) => restoreThreads(v as never[]) },
+      file: { read: () => getLibFilesRaw(), restore: (v) => restoreLibFiles(v) },
     };
     const def = table[kind];
     if (!def) continue;

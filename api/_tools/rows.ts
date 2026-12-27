@@ -2,6 +2,18 @@ import { callerClient } from '../_caller.js';
 import { currentScope } from '../../src/storage.js';
 import { emptyLibState } from '../../src/library.js';
 
+/* The Library store holds the whole shelf; its rows are split in two parts
+ * (Dec 26): 'file' rows (one per file) and one 'library' row (settings). */
+type Part = 'files' | 'settings';
+function partOf(part: Part | undefined, raw: string): unknown {
+  if (!part) return raw ? JSON.parse(raw) : null;
+  const whole = (raw ? JSON.parse(raw) : {}) as Record<string, unknown>;
+  if (part === 'files') return Array.isArray(whole.files) ? whole.files : [];
+  const { files: _f, ...rest } = whole;
+  void _f;
+  return rest;
+}
+
 /* The caller's own rows, on the server (S6).
  *
  *  The server runs the real registry, not a copy of it (the plan's decision A):
@@ -42,6 +54,8 @@ export interface ToolKind {
   single?: boolean;
   /** What a scope gets when the account has no row yet. */
   empty?: () => unknown;
+  /** Which part of a shared store this kind is (the Library shelf). */
+  part?: Part;
 }
 
 /** Every kind the tools read or write. A kind the browser syncs and this table
@@ -55,7 +69,8 @@ export const TOOL_KINDS: ToolKind[] = [
   { kind: 'project', key: 'eumae:projects' },
   { kind: 'note', key: 'eumae:notes' },
   { kind: 'thread', key: 'eumae:threads' },
-  { kind: 'library', key: 'eumae:library', single: true, empty: emptyLibState },
+  { kind: 'file', key: 'eumae:library', part: 'files' },
+  { kind: 'library', key: 'eumae:library', single: true, empty: emptyLibState, part: 'settings' },
 ];
 
 /** What Eumae's CURRENT STATE block counts (S5): these five only. */
@@ -102,8 +117,25 @@ export async function loadRows(token: string, callerId: string, kinds: ToolKind[
  *  kind with no rows is given its empty value — never a seed. */
 export function fillScope(rows: Row[], kinds: ToolKind[] = TOOL_KINDS): void {
   const scope = currentScope();
+  const shelves = new Map<string, Record<string, unknown>>();
   for (const def of kinds) {
     const mine = rows.filter((r) => r.kind === def.kind);
+    if (def.part) {
+      const shelf = shelves.get(def.key) ?? (emptyLibState() as unknown as Record<string, unknown>);
+      if (def.part === 'files') {
+        shelf.files = mine.map((r) => r.data);
+      } else if (mine[0] && mine[0].data && typeof mine[0].data === 'object') {
+        const { files: legacy, ...settings } = mine[0].data as Record<string, unknown>;
+        Object.assign(shelf, settings);
+        /* An old one-row shelf still carries its files: use them only when
+           there are no file rows. */
+        const hasFileRows = rows.some((r) => r.kind === 'file');
+        if (!hasFileRows && Array.isArray(legacy)) shelf.files = legacy;
+      }
+      shelves.set(def.key, shelf);
+      scope.kv.set(def.key, JSON.stringify(shelf));
+      continue;
+    }
     if (def.single) {
       scope.kv.set(def.key, JSON.stringify(mine[0] ? mine[0].data : def.empty ? def.empty() : {}));
     } else {
@@ -126,7 +158,10 @@ export interface ChangedRow {
 export function snapshotScope(kinds: ToolKind[] = TOOL_KINDS): Map<string, string> {
   const scope = currentScope();
   const out = new Map<string, string>();
-  for (const def of kinds) out.set(def.kind, scope.kv.get(def.key) ?? '');
+  for (const def of kinds) {
+    const raw = scope.kv.get(def.key) ?? '';
+    out.set(def.kind, def.part ? JSON.stringify(partOf(def.part, raw)) : raw);
+  }
   return out;
 }
 
@@ -137,7 +172,8 @@ export function diffScope(before: Map<string, string>, kinds: ToolKind[] = TOOL_
   const out: ChangedRow[] = [];
   for (const def of kinds) {
     const was = before.get(def.kind) ?? '';
-    const now = scope.kv.get(def.key) ?? '';
+    const rawNow = scope.kv.get(def.key) ?? '';
+    const now = def.part ? JSON.stringify(partOf(def.part, rawNow)) : rawNow;
     if (was === now) continue;
     if (def.single) {
       const prev: unknown = was ? JSON.parse(was) : null;

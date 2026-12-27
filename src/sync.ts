@@ -11,7 +11,7 @@ import { getFlows, restoreFlows } from './flows';
 import { getThreads, restoreThreads } from './threads';
 import { snapshotSbx, restoreSbx } from './sandbox';
 import { getSessions, restoreSessions } from './studioChat';
-import { snapshotLibrary, restoreLibrary } from './library';
+import { getLibFilesRaw, restoreLibFiles, snapshotLibSettings, restoreLibSettings } from './library';
 import { snapshotDash, restoreDash } from './dash';
 import { snapshotGuildDash, restoreGuildDash } from './gdash';
 import { snapshotGuild, restoreGuild } from './guild';
@@ -59,13 +59,18 @@ const KINDS: (KindDef & { key: string })[] = [
   { key: 'eumae:threads', kind: 'thread', single: false, read: () => getThreads(), restore: (v) => restoreThreads(v as never[]), idOf: byId },
   { key: 'eumae:sandbox', kind: 'sandbox', single: false, read: () => snapshotSbx(), restore: (v) => restoreSbx(v as never[]), idOf: byId },
   { key: 'eumae:studioChats3', kind: 'studioChat', single: false, read: () => getSessions(), restore: (v) => restoreSessions(v as never[]), idOf: byId },
-  { key: 'eumae:library', kind: 'library', single: true, idOf: stateId, ...single(() => snapshotLibrary(), (v) => restoreLibrary(v as never)) },
+  /* The Library shelf is two kinds over one store: each file is its own row,
+     and one 'library' row keeps the shelf's settings (Dec 26). */
+  { key: 'eumae:library', kind: 'file', single: false, read: () => getLibFilesRaw(), restore: (v) => restoreLibFiles(v), idOf: byId },
+  { key: 'eumae:library', kind: 'library', single: true, idOf: stateId, ...single(() => snapshotLibSettings(), (v) => restoreLibSettings(v)) },
   { key: 'eumae:dash', kind: 'dash', single: true, idOf: stateId, ...single(() => snapshotDash(), (v) => restoreDash(v as never)) },
   { key: 'eumae:gdash', kind: 'gdash', single: true, idOf: stateId, ...single(() => snapshotGuildDash(), (v) => restoreGuildDash(v as never)) },
   { key: 'eumae:guild', kind: 'guild', single: true, idOf: stateId, ...single(() => snapshotGuild(), (v) => restoreGuild(v as never)) },
   { key: 'eumae:classroom', kind: 'classroom', single: true, idOf: stateId, ...single(() => snapshotClassroom(), (v) => restoreClassroom(v as never)) },
 ];
-const BY_KEY: Record<string, (typeof KINDS)[number]> = Object.fromEntries(KINDS.map((d) => [d.key, d]));
+/* A store key can feed more than one kind (the Library shelf does). */
+const BY_KEY: Record<string, (typeof KINDS)[number][]> = {};
+for (const d of KINDS) (BY_KEY[d.key] ??= []).push(d);
 const BY_KIND: Record<string, (typeof KINDS)[number]> = Object.fromEntries(KINDS.map((d) => [d.kind, d]));
 
 /* The item's own clock, when it carries one. Stamps settle only the
@@ -277,9 +282,9 @@ export async function startSync(): Promise<void> {
   started = true;
   for (const def of KINDS) seedHashes.set(def.kind, new Set(def.read().map(hashOf)));
   onStoreWrite((key) => {
-    const def = BY_KEY[key];
-    if (def && !applying && !stopped) {
-      dirty.add(def.kind);
+    const defs = BY_KEY[key];
+    if (defs && !applying && !stopped) {
+      for (const def of defs) dirty.add(def.kind);
       scheduleFlush();
     }
   });
