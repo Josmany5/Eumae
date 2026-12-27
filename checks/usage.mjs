@@ -33,7 +33,6 @@ const aiSrc = read('../api/ai.ts');
 const usageSrc = read('../api/_usage.ts');
 const endpointSrc = read('../api/usage.ts');
 const clientSrc = read('../src/usage.ts');
-const lineSrc = read('../src/components/shell/UsageLine.tsx');
 const settingsSrc = read('../src/components/settings/Settings.tsx');
 const sqlSrc = read('../supabase/002_usage.sql');
 
@@ -153,8 +152,9 @@ const unrecorded = (text) => actionBranches(text).filter((b) => !b.body.includes
 
 {
   // 5. The client draws a percentage and a refill date. No dollar sign in the
-  //    meter module, the line under the composer, or the Usage pane.
-  const clientCode = bare(clientSrc) + bare(lineSrc);
+  //    meter module or the Usage pane. (The line under the composer was
+  //    removed Dec 26, his call: usage lives in Settings only.)
+  const clientCode = bare(clientSrc);
   check('client-meter-has-no-dollars', !/\$\s?\d/.test(clientCode) && !/cost_usd|costUsd/.test(clientCode), '');
   /* Anchored on `{view === 'usage'` — the pane branch — because `view === 'usage'`
      also appears in the effect that refreshes the meter when the pane opens. */

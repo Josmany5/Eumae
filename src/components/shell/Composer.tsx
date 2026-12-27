@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useNav, DEFAULT_TURN } from '../../nav';
 import { armVisibility, stopListening, toggleMic, type VoiceTyping } from '../../voice';
-import UsageLine from './UsageLine';
 
 interface ComposerProps {
   /** `byVoice` is true when the mic sent this rather than the keyboard — the
@@ -271,7 +270,6 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
       </div>
 
       {/* The month's AI usage, one slim line under the box. Percentage only. */}
-      <UsageLine />
     </div>
   );
 }
