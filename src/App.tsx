@@ -466,9 +466,10 @@ function Shell() {
 
   /* ── Gestures from chat ──
      Swipe right on chat: the menu follows your finger. Swipe left: the rail.
-     Swipe up, once the chat is scrolled to the bottom: the shortcut bar
-     (scroll-then-gesture — not at the bottom, the chat just scrolls). Swipe
-     down on the open bar: it goes away. Touch only, through touch events
+     Swipe up, once the chat is scrolled to the bottom: the shortcut panel
+     rises flush from the bottom edge, 1:1 with the finger (scroll-then-gesture:
+     not at the bottom, the chat just scrolls). Swiping it back down is the
+     panel's own (ShortcutBar). Touch only, through touch events
      (drag.ts says why): on a desktop a mouse drag over chat is text
      selection, and the buttons do the job. A touch that starts in the
      iPhone's home-indicator strip is the system's. */
@@ -498,20 +499,10 @@ function Shell() {
     const t = e.changedTouches[0];
     if (t.clientY > window.innerHeight - HOME_ZONE) return null;
     const target = e.target as Element;
-    if (!(target instanceof Element) || target.closest('.shGrip, .shBarHead, .shTop')) return null;
+    /* The shortcut panel and its dim area handle their own swipe down
+       (ShortcutBar binds them). */
+    if (!(target instanceof Element) || target.closest('.shTop, .shBar, .shBarScrim')) return null;
     const bar = barCtl.current;
-
-    /* On the open bar: a swipe down anywhere puts it away (its tiles row
-       keeps its own sideways scroll). */
-    if (target.closest('.shBar')) {
-      if (!barOpen || !bar) return null;
-      return {
-        maybe: (dx, dy) => dy > 0 && dy >= Math.abs(dx),
-        decide: (dx, dy) => dy > 0 && dy > Math.abs(dx),
-        move: (_dx, dy) => bar.follow(clamp(1 - dy / bar.height(), 0, 1)),
-        end: (_dx, dy, _vx, vy, cancelled) => bar.settle(cancelled ? true : !(dy > 40 || vy > 0.5)),
-      };
-    }
 
     const sideways = ownsSideways(target, chatCol.current);
     const field = !!target.closest('input, textarea, select, [contenteditable="true"]');
@@ -545,7 +536,7 @@ function Shell() {
           drawPanel(railEl.current, 'right', p);
           drawScrim(railScrimEl.current, p, 0.4);
         } else if (bar) {
-          bar.follow(clamp(-dy / (bar.height() * 0.9), 0, 1));
+          bar.follow(clamp(-dy / bar.height(), 0, 1));
         }
       },
       end: (dx, dy, vx, vy, cancelled) => {
@@ -560,7 +551,7 @@ function Shell() {
           flushSync(() => setRailOpen(open));
           clearDrawn(railEl.current, railScrimEl.current);
         } else if (bar) {
-          bar.settle(!cancelled && (-dy > 48 || vy < -0.5));
+          bar.settle(!cancelled && ((-dy > bar.height() * 0.3 && vy < 0.3) || vy < -0.5));
         }
       },
     };
@@ -621,18 +612,6 @@ function Shell() {
     if (railEl.current) offs.push(bindTouch(railEl.current, () => g.current.railGesture()));
     if (railScrimEl.current) offs.push(bindTouch(railScrimEl.current, () => g.current.railGesture()));
     return () => offs.forEach((f) => f());
-  }, []);
-
-  /* The bar sits just above the composer: follow the composer's height. */
-  useEffect(() => {
-    const col = chatCol.current;
-    const foot = col?.querySelector('.chatFoot');
-    if (!col || !foot) return;
-    const put = () => col.style.setProperty('--shCompH', `${(foot as HTMLElement).offsetHeight}px`);
-    put();
-    const ro = new ResizeObserver(put);
-    ro.observe(foot);
-    return () => ro.disconnect();
   }, []);
 
   /* Escape closes the top-most thing, one at a time. */
