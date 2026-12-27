@@ -11,7 +11,7 @@ import Office from './components/shell/Office';
 import Rail from './components/shell/Rail';
 import RoomSheet, { type SheetHeight, type SheetPage } from './components/shell/RoomSheet';
 import PushPages, { SLIDE_MS } from './components/shell/PushPages';
-import ShortcutBar, { type BarCtl } from './components/shell/ShortcutBar';
+import ShortcutBar, { type BarCtl, type BarExtra } from './components/shell/ShortcutBar';
 import { ROOMS, SH_ICONS, type RoomKey } from './components/shell/rooms';
 import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, HOME_ZONE, type TouchGesture } from './components/shell/drag';
 import ChatScreen from './screens/ChatScreen';
@@ -464,11 +464,21 @@ function Shell() {
 
   const kbdOpen = useKeyboardOpen();
 
+  /* The shortcut panel's tiles that aren't rooms: the menu's own pages. They
+     open over the panel and, closed, land back on it (like a room). */
+  const onBarExtra = (k: BarExtra) => {
+    if (k === 'office') return openPanel('context');
+    if (k === 'settings') return openSettings();
+    setLeaving(false);
+    setStack([{ page: k }]);
+  };
+
   /* ── Gestures from chat ──
      Swipe right on chat: the menu follows your finger. Swipe left: the rail.
      Swipe up, once the chat is scrolled to the bottom: the shortcut panel
-     rises flush from the bottom edge, 1:1 with the finger (scroll-then-gesture:
-     not at the bottom, the chat just scrolls). Swiping it back down is the
+     rises flush from the bottom edge, 1:1 with the finger, to its rail stop
+     or on up to the full-screen grid (scroll-then-gesture: not at the
+     bottom, the chat just scrolls). Swiping it back down is the
      panel's own (ShortcutBar). Touch only, through touch events
      (drag.ts says why): on a desktop a mouse drag over chat is text
      selection, and the buttons do the job. A touch that starts in the
@@ -536,7 +546,7 @@ function Shell() {
           drawPanel(railEl.current, 'right', p);
           drawScrim(railScrimEl.current, p, 0.4);
         } else if (bar) {
-          bar.follow(clamp(-dy / bar.height(), 0, 1));
+          bar.drag(Math.max(0, -dy));
         }
       },
       end: (dx, dy, vx, vy, cancelled) => {
@@ -551,7 +561,7 @@ function Shell() {
           flushSync(() => setRailOpen(open));
           clearDrawn(railEl.current, railScrimEl.current);
         } else if (bar) {
-          bar.settle(!cancelled && ((-dy > bar.height() * 0.3 && vy < 0.3) || vy < -0.5));
+          bar.release(Math.max(0, -dy), vy, cancelled);
         }
       },
     };
@@ -654,6 +664,7 @@ function Shell() {
             setOpen={setBarOpen}
             active={roomFrom === 'bar' ? room : null}
             onPick={(k) => openRoom(k, 'bar')}
+            onExtra={onBarExtra}
           />
         </div>
 

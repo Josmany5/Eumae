@@ -52,7 +52,7 @@ html[data-theme="light"]{
 .shRailScrim.open{ opacity:.4; pointer-events:auto; }
 
 /* The menu: a drawer from the left. */
-.shMenu{ position:fixed; top:0; bottom:0; left:0; width:min(82%, 340px); z-index:31; background:var(--x-menu); color:var(--x-text);
+.shMenu{ position:fixed; top:0; bottom:0; left:0; width:min(72%, 280px); z-index:31; background:var(--x-menu); color:var(--x-text);
   border-right:1px solid var(--x-border); box-shadow:20px 0 50px rgba(0,0,0,.4);
   transform:translate3d(-100%,0,0); visibility:hidden;
   transition:transform .34s var(--x-glide), visibility 0s linear .34s; }
@@ -149,38 +149,61 @@ html[data-theme="light"]{
 .shSbody .pageBody{ overscroll-behavior:contain; }
 .shSbody .backbar{ display:none !important; }
 
-/* The shortcut panel (mock 52, Dec 26): nothing at rest, no handle. A swipe
-   up on the chat raises it flush from the screen's bottom edge, over the
-   composer (covered, not pushed), with the chat dimmed behind. Fixed to the
-   viewport; z under the menu and rail scrims (30) and room sheets (34+). */
+/* The shortcut panel (his feedback, Dec 26): nothing at rest, no handle.
+   Two stops, both flush from the screen's bottom edge over the composer
+   (covered, not pushed), the chat dimmed behind: the rail (a short panel
+   with one sideways-scrolling row of app tiles) and full screen (an app
+   grid). The panel is a full-viewport box slid down: put away it sits one
+   whole height below, at the rail only --railH of it shows, full it sits at
+   0. --t (0 rail → 1 full) eases the corners and the top inset; the finger
+   sets it inline while dragging. Fixed to the viewport; z under the menu and
+   rail scrims (30) and room sheets (34+). */
 .shBarScrim{ position:fixed; inset:0; z-index:20; background:#000; opacity:0; pointer-events:none;
   transition:opacity .34s ease; touch-action:none; }
 .shBarScrim.open{ opacity:.5; pointer-events:auto; }
+.shBarScrim.open.full{ opacity:.7; }
 #app.shDragging .shBarScrim{ transition:none !important; }
-.shBar{ position:fixed; left:0; right:0; bottom:0; z-index:21; max-height:68dvh; display:flex; flex-direction:column;
-  background:var(--x-sheet); color:var(--x-text); border:1px solid var(--x-border); border-bottom:0; border-radius:22px 22px 0 0;
+.shBar{ --railH:calc(150px + env(safe-area-inset-bottom, 0px)); --t:0;
+  position:fixed; left:0; right:0; top:0; bottom:0; z-index:21; display:flex; flex-direction:column;
+  background:var(--x-sheet); color:var(--x-text); border:1px solid var(--x-border); border-bottom:0;
+  border-radius:calc(22px * (1 - var(--t))) calc(22px * (1 - var(--t))) 0 0;
   box-shadow:0 -18px 50px rgba(0,0,0,.5);
-  padding-bottom:env(safe-area-inset-bottom);
   transform:translate3d(0,100%,0); visibility:hidden; pointer-events:none;
-  transition:transform .38s var(--x-glide), visibility 0s linear .38s; }
-.shBar.open{ transform:none; visibility:visible; pointer-events:auto;
-  transition:transform .38s var(--x-glide), visibility 0s; }
+  transition:transform .38s var(--x-glide), border-radius .38s var(--x-glide), visibility 0s linear .38s; }
+.shBar.open{ transform:translate3d(0,calc(100% - var(--railH)),0); visibility:visible; pointer-events:auto;
+  transition:transform .38s var(--x-glide), border-radius .38s var(--x-glide), visibility 0s; }
+.shBar.open.full{ --t:1; transform:none; }
 #app.shDragging .shBar{ visibility:visible; }
-.shBarHead{ flex:none; padding:8px 20px 6px; user-select:none; -webkit-user-select:none; }
-.shBarHead i{ display:block; width:36px; height:4px; border-radius:2px; background:var(--x-border-2); margin:0 auto 10px; }
-.shBarT{ margin:0; font-size:calc(20px + var(--fsUp, 0px)); font-weight:700; letter-spacing:-.01em; color:var(--x-text); }
-.shBarS{ margin:2px 0 0; font-size:13px; color:var(--x-muted); }
-.shList{ flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:none;
-  padding:6px 8px 14px; }
-.shList::-webkit-scrollbar{ display:none; }
-.shItem{ width:100%; display:flex; align-items:center; gap:14px; min-height:56px; padding:7px 12px; border-radius:14px; text-align:left; }
-.shItem:active, .shItem.active{ background:var(--x-surface); }
-@media (hover:hover){ .shItem:hover{ background:var(--x-surface); } }
-.shIbox{ flex:none; width:36px; height:36px; border-radius:10px; display:grid; place-items:center; color:#fff; }
-.shIbox .shI{ width:20px; height:20px; stroke-width:2; }
-.shItxt{ min-width:0; display:flex; flex-direction:column; gap:1px; }
-.shIt{ font-size:calc(15px + var(--fsUp, 0px)); font-weight:700; color:var(--x-text); }
-.shIs{ font-size:12.5px; color:var(--x-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shBarRailH{ position:absolute; top:0; left:0; width:0; height:var(--railH); visibility:hidden; pointer-events:none; }
+.shBarHead{ flex:none; display:block; width:100%; padding:calc(9px + env(safe-area-inset-top, 0px) * var(--t)) 0 9px;
+  user-select:none; -webkit-user-select:none; transition:padding .38s var(--x-glide); }
+#app.shDragging .shBarHead{ transition:none; }
+.shBarHead i{ display:block; width:36px; height:4px; border-radius:2px; background:var(--x-border-2); margin:0 auto; }
+.shBarBody{ position:relative; flex:1; min-height:0; }
+/* The rail: one row, scrolls sideways like a dock. */
+.shDock{ position:absolute; top:0; left:0; right:0; display:flex; gap:4px; overflow-x:auto; overflow-y:hidden;
+  padding:6px 12px 10px; touch-action:pan-x; overscroll-behavior:contain; scrollbar-width:none;
+  transition:opacity .22s ease; }
+.shDock::-webkit-scrollbar{ display:none; }
+/* The grid: every room and page, 4 across on a phone. */
+.shGrid{ position:absolute; inset:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:none;
+  display:grid; grid-template-columns:repeat(4, 1fr); align-content:start; gap:18px 6px;
+  padding:14px 14px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  opacity:0; pointer-events:none; transition:opacity .22s ease; }
+.shGrid::-webkit-scrollbar{ display:none; }
+.shBar.full .shDock{ opacity:0; pointer-events:none; }
+.shBar.full .shGrid{ opacity:1; pointer-events:auto; }
+#app.shDragging .shDock, #app.shDragging .shGrid{ transition:none; }
+.shApp{ flex:none; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; padding:4px 0; border-radius:16px; }
+.shDock .shApp{ width:70px; }
+.shAbox{ width:54px; height:54px; border-radius:15px; display:grid; place-items:center; color:#fff;
+  box-shadow:0 4px 14px rgba(0,0,0,.25); transition:transform .16s ease; }
+.shGrid .shAbox{ width:58px; height:58px; border-radius:16px; }
+.shAbox .shI{ width:26px; height:26px; stroke-width:1.9; }
+.shApp:active .shAbox{ transform:scale(.92); }
+.shApp.active .shAbox{ outline:2px solid var(--x-text); outline-offset:2px; }
+.shAlbl{ max-width:100%; font-size:calc(12px + var(--fsUp, 0px)); color:var(--x-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (min-width:600px){ .shGrid{ grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); } }
 
 /* Wide screens: same model. The menu and rail stay drawers; a room opens as
    a panel on the right instead of a bottom sheet (no half height, no drag). */
@@ -207,15 +230,21 @@ html[data-theme="light"]{
 @media (prefers-reduced-motion: reduce){
   .shPage{ animation:shFadeIn .18s linear backwards; }
   .shPage.leaving{ transform:none; opacity:0; }
-  .shMenu, .shRail, .shBar{ transform:none !important; opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+  .shMenu, .shRail{ transform:none !important; opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+  .shMenu.open, .shRail.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
+  .shBar{ opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+  .shBar:not(.open){ transform:translate3d(0,calc(100% - var(--railH)),0); }
+  .shBar.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
+  .shBarHead{ transition:none; }
   #app.shDragging .shBar{ transition:none !important; }
-  .shMenu.open, .shRail.open, .shBar.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
   .shSheet{ transition:opacity .18s linear !important; }
   .shSheet.closed{ opacity:0; }
 }
 html[data-motion="reduce"] .shPage{ animation:none; }
-html[data-motion="reduce"] .shBar{ transform:none !important; opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+html[data-motion="reduce"] .shBar{ opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+html[data-motion="reduce"] .shBar:not(.open){ transform:translate3d(0,calc(100% - var(--railH)),0); }
 html[data-motion="reduce"] .shBar.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
+html[data-motion="reduce"] .shBarHead{ transition:none; }
 html[data-motion="reduce"] #app.shDragging .shBar{ transition:none !important; }
 html[data-motion="reduce"] .shPage.leaving{ opacity:0; }
 @keyframes shFadeIn{ from{ opacity:0; } to{ opacity:1; } }
