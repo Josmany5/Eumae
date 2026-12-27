@@ -1,4 +1,3 @@
-import { StudioBuildTab } from '../StudioChat';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from './icons';
 import type { TabId } from './TabBar';
@@ -35,7 +34,7 @@ import { getGoals, goalPct, goalCount } from '../../goals';
  *
  *  Every page's office is the same shape: Eumae, the page's own tab, the Desk and
  *  the Logbook (eumae-right-panel.md, locked Oct 18). Chat has no Eumae tab
- *  because the chat *is* Eumae; Guild's Eumae lives inside each huddle.
+ *  because the chat *is* Eumae.
  *
  *  Nothing here pretends. The Desk stays empty until Eumae can really notice and
  *  propose; the Logbook reads the app's one log, the memories you saved, and
@@ -55,29 +54,6 @@ const OFFICE: Record<TabId, OTab[]> = {
     { id: 'desk', label: 'Desk' },
     { id: 'logbook', label: 'Logbook' },
   ],
-  studio: [
-    { id: 'eumae', label: 'Eumae' },
-    { id: 'build', label: 'Build' },
-    { id: 'desk', label: 'Desk' },
-    { id: 'logbook', label: 'Logbook' },
-  ],
-  library: [
-    { id: 'eumae', label: 'Eumae' },
-    { id: 'details', label: 'Details' },
-    { id: 'desk', label: 'Desk' },
-    { id: 'logbook', label: 'Logbook' },
-  ],
-  classroom: [
-    { id: 'eumae', label: 'Eumae' },
-    { id: 'notes', label: 'My notes' },
-    { id: 'desk', label: 'Desk' },
-    { id: 'logbook', label: 'Logbook' },
-  ],
-  guild: [
-    { id: 'huddles', label: 'Huddles' },
-    { id: 'desk', label: 'Desk' },
-    { id: 'logbook', label: 'Logbook' },
-  ],
 };
 
 /** The reading this page can show: the one you were on if this page has it,
@@ -89,7 +65,7 @@ export function fitView(tab: TabId, view: PanelView, hasItem = false): PanelView
 }
 
 const AREA: Record<TabId, LogFiled> = {
-  chat: 'Chat', console: 'Console', studio: 'Studio', library: 'Library', classroom: 'Classroom', guild: 'Guild',
+  chat: 'Chat', console: 'Console',
 };
 
 /** Who Eumae is on each page. Sent with every question asked from the office. */
@@ -99,24 +75,6 @@ const ROLE: Partial<Record<TabId, { name: string; intro: string; prompt: string;
     intro: 'I can see your open tasks and this week. Ask me what to do first, or to plan your day.',
     prompt: '\u27E6role:console\u27E7',
     hint: 'What should I do first?',
-  },
-  studio: {
-    name: 'Coach',
-    intro: 'Tell me what you want to make. I\'ll ask what I need and give you tips as you go.',
-    prompt: '\u27E6role:studio\u27E7',
-    hint: 'Help me make a one-pager',
-  },
-  library: {
-    name: 'Ask this file',
-    intro: 'Ask me about your files. Open one and I\'ll focus on it.',
-    prompt: '\u27E6role:library\u27E7',
-    hint: 'Ask about your files',
-  },
-  classroom: {
-    name: 'Tutor',
-    intro: 'Ask me to explain anything from your lessons, or to quiz you.',
-    prompt: '\u27E6role:classroom\u27E7',
-    hint: 'Explain this simply',
   },
 };
 
@@ -317,9 +275,9 @@ function EumaeTab({ tab }: { tab: TabId }) {
       null,
     );
     /* Which room asked, and what that room can see: the Console adds its state
-       and the focus card, every room carries the focus card. Only the four
-       rooms with a persona have a name on the server side. */
-    if (ROLE[tab]) body.data.prompt.room = tab as 'console' | 'studio' | 'library' | 'classroom';
+       and the focus card, every room carries the focus card. Only the Console
+       has a persona on the server side. */
+    if (ROLE[tab]) body.data.prompt.room = 'console';
     const ctx = `${tab === 'console' ? consoleContext() : ''}${focusContext()}`;
     /* Same rule as Chat: a "make me a thing" ask gets a page, not a project card.
        A bare no is a no (Oct 20: "no" came back as a 300-line page). */
@@ -794,14 +752,6 @@ export default function Office({ tab, open, view, onView, onClose, onToggle }: O
             <ContextTab />
           ) : v === 'sandbox' ? (
             <SandboxTab />
-          ) : v === 'build' ? (
-            <StudioBuildTab />
-          ) : v === 'details' ? (
-            <Empty title="No file open" note="Open a file in the Library and its details show here: type, size, where it's used." />
-          ) : v === 'notes' ? (
-            <Empty title="No notes yet" note="Notes you take during a lesson will collect here. Coming soon." />
-          ) : v === 'huddles' ? (
-            <Empty title="No huddles yet" note="A huddle is a shared chat with Eumae, one-on-one or in a group. Eumae only uses what's shared there. Coming soon." />
           ) : v === 'desk' ? (
             <Desk />
           ) : (

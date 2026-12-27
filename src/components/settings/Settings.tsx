@@ -851,8 +851,7 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
           <>
             <div className="sg">
               <Row icon="chat" soon title="How Chat modes work" onClick={() => notify('Full help comes soon. Short answer: Ask, Build, Learn. Eumae switches, you can override.')} />
-              <Row icon="chat" soon title="Where do files live?" onClick={() => notify('Full help comes soon. Short answer: the Library, one true home per file.')} />
-              <Row icon="chat" soon title="What is the Guild handshake?" onClick={() => notify('Full help comes soon. Short answer: nothing sends until you say so.')} />
+              <Row icon="chat" soon title="Where do files live?" onClick={() => notify('Full help comes soon. Short answer: in your files, one true home per file. Ask Eumae to find one.')} />
             </div>
             <div className="btns">
               <button className="pri soon" onClick={() => notify('Support chat arrives in a later stage')}>Contact support</button>
@@ -1029,7 +1028,7 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
               <div className="kv"><span className="m">Stage</span><span>Building</span></div>
               <div className="kv"><span className="m">Your data</span><span>Local only</span></div>
             </div>
-            <div className="s m">One window: Chat, Console, Studio, Library, Classroom and Guild — six views on one app.</div>
+            <div className="s m">One window: Chat and Console — two views on one app.</div>
           </>
         )}
 

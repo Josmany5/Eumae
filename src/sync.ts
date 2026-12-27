@@ -10,12 +10,8 @@ import { getRoles, restoreRoles } from './roles';
 import { getFlows, restoreFlows } from './flows';
 import { getThreads, restoreThreads } from './threads';
 import { snapshotSbx, restoreSbx } from './sandbox';
-import { getSessions, restoreSessions } from './studioChat';
 import { getLibFilesRaw, restoreLibFiles, snapshotLibSettings, restoreLibSettings } from './library';
 import { snapshotDash, restoreDash } from './dash';
-import { snapshotGuildDash, restoreGuildDash } from './gdash';
-import { snapshotGuild, restoreGuild } from './guild';
-import { snapshotClassroom, restoreClassroom } from './classroom';
 import { listUploads } from './uploads';
 
 /* Sync: the local stores stay the working copy (the app boots and runs from
@@ -28,7 +24,8 @@ import { listUploads } from './uploads';
  * Not synced, on purpose: uploads (their bytes live in this device's
  * IndexedDB — an index row without its file would arrive broken), the
  * project pin and current thread (per-device), and device preferences
- * (theme, home toggles, the Studio drawer). */
+ * (theme, home toggles). Rows of retired kinds (studioChat, guild, gdash,
+ * classroom: rooms removed Dec 26) stay in the table and are left alone. */
 
 interface KindDef {
   kind: string;
@@ -58,15 +55,11 @@ const KINDS: (KindDef & { key: string })[] = [
   { key: 'eumae:flows', kind: 'flow', single: false, read: () => getFlows(), restore: (v) => restoreFlows(v as never[]), idOf: byId },
   { key: 'eumae:threads', kind: 'thread', single: false, read: () => getThreads(), restore: (v) => restoreThreads(v as never[]), idOf: byId },
   { key: 'eumae:sandbox', kind: 'sandbox', single: false, read: () => snapshotSbx(), restore: (v) => restoreSbx(v as never[]), idOf: byId },
-  { key: 'eumae:studioChats3', kind: 'studioChat', single: false, read: () => getSessions(), restore: (v) => restoreSessions(v as never[]), idOf: byId },
   /* The Library shelf is two kinds over one store: each file is its own row,
      and one 'library' row keeps the shelf's settings (Dec 26). */
   { key: 'eumae:library', kind: 'file', single: false, read: () => getLibFilesRaw(), restore: (v) => restoreLibFiles(v), idOf: byId },
   { key: 'eumae:library', kind: 'library', single: true, idOf: stateId, ...single(() => snapshotLibSettings(), (v) => restoreLibSettings(v)) },
   { key: 'eumae:dash', kind: 'dash', single: true, idOf: stateId, ...single(() => snapshotDash(), (v) => restoreDash(v as never)) },
-  { key: 'eumae:gdash', kind: 'gdash', single: true, idOf: stateId, ...single(() => snapshotGuildDash(), (v) => restoreGuildDash(v as never)) },
-  { key: 'eumae:guild', kind: 'guild', single: true, idOf: stateId, ...single(() => snapshotGuild(), (v) => restoreGuild(v as never)) },
-  { key: 'eumae:classroom', kind: 'classroom', single: true, idOf: stateId, ...single(() => snapshotClassroom(), (v) => restoreClassroom(v as never)) },
 ];
 /* A store key can feed more than one kind (the Library shelf does). */
 const BY_KEY: Record<string, (typeof KINDS)[number][]> = {};

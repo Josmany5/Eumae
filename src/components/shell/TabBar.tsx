@@ -1,15 +1,11 @@
 import { Icon } from './icons';
 
-export type TabId = 'chat' | 'console' | 'studio' | 'library' | 'classroom' | 'guild';
+export type TabId = 'chat' | 'console';
 
 /** The one list of tabs. The phone tab bar and the desktop rail both read it. */
 export const TABS: { id: TabId; label: string }[] = [
   { id: 'chat', label: 'Chat' },
   { id: 'console', label: 'Console' },
-  { id: 'studio', label: 'Studio' },
-  { id: 'library', label: 'Library' },
-  { id: 'classroom', label: 'Classroom' },
-  { id: 'guild', label: 'Guild' },
 ];
 
 interface TabBarProps {

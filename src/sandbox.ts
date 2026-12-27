@@ -9,11 +9,9 @@ import { createStore } from './storage';
  * Wove didn't do: the frame gets a lock rule that blocks the network (a made
  * page never calls outside — the hosted-pages ruling, Oct 15), and the code is
  * pulled out of the reply, so chat shows one compact row instead of a wall of
- * html. Nothing goes live in the Library until the person taps Save; a page
- * Studio asked for is its Studio draft from the first version (syncDraft). */
+ * html. Nothing goes live in the Library until the person taps Save. */
 
-import { getFiles, saveEdit, addFileWith, setStatus, snapshotLibrary, restoreLibrary } from './library';
-import { takeArmedDraft } from './studio';
+import { getFiles, saveEdit, snapshotLibrary, restoreLibrary } from './library';
 
 export interface SbxVersion {
   html: string;
@@ -188,7 +186,7 @@ export function addFromReply(threadId: string | null, html: string, label: strin
       },
     };
   }
-  let item: SbxItem = {
+  const item: SbxItem = {
     id: 's' + Date.now().toString(36),
     threadId,
     title: titleOfHtml(html),
@@ -196,9 +194,6 @@ export function addFromReply(threadId: string | null, html: string, label: strin
     cur: 0,
     createdAt: Date.now(),
   };
-  /* A page Studio asked for is that Studio draft: link it, so Studio shows it. */
-  const armed = takeArmedDraft();
-  if (armed && getFiles().some((f) => f.id === armed)) item = syncDraft({ ...item, fileId: armed, savedV: undefined });
   save([item, ...items]);
   return {
     item,
@@ -212,7 +207,7 @@ export function addFromReply(threadId: string | null, html: string, label: strin
 }
 
 /* While the linked file is still a draft, each new page version is a new
-   version of the Studio draft too. A live file changes only on Save. */
+   version of that draft file too. A live file changes only on Save. */
 function syncDraft(item: SbxItem): SbxItem {
   if (!item.fileId) return item;
   const f = getFiles().find((x) => x.id === item.fileId);
@@ -222,7 +217,7 @@ function syncDraft(item: SbxItem): SbxItem {
   return saveEdit(f.id, item.title || f.t, html) ? { ...item, savedV: item.cur + 1 } : item;
 }
 
-/** Every page made in a chat, newest first (Studio lists the unsaved ones). */
+/** Every page made in a chat, newest first. */
 export function allSbx(): SbxItem[] {
   return load().slice();
 }
@@ -235,16 +230,6 @@ export function restoreSbx(snap: SbxItem[]): void {
 export function removeSbx(id: string): void {
   if (openId === id) openId = null;
   save(load().filter((x) => x.id !== id));
-}
-
-/** Keep a chat's page as a Studio draft (not live yet). */
-export function keepAsDraft(id: string): string | null {
-  const it = load().find((x) => x.id === id);
-  if (!it || it.fileId) return it?.fileId ?? null;
-  const f = addFileWith(it.title || 'Untitled page', 'WEB', it.versions[it.cur]?.html || '');
-  setStatus(f.id, 'draft');
-  save(load().map((x) => (x.id === id ? { ...x, fileId: f.id, savedV: x.cur + 1 } : x)));
-  return f.id;
 }
 
 export function setCur(id: string, cur: number): void {

@@ -75,7 +75,7 @@ export function EumaeSteps({ steps, plan }: { steps?: EumaeStep[]; plan?: Plan }
   );
 }
 
-export function PlanCard({ plan, onChange, notify, area = 'Chat' }: { plan: Plan; onChange: (p: Plan) => void; notify: Notify; area?: 'Chat' | 'Console' | 'Studio' | 'Library' | 'Classroom' | 'Guild' }) {
+export function PlanCard({ plan, onChange, notify, area = 'Chat' }: { plan: Plan; onChange: (p: Plan) => void; notify: Notify; area?: 'Chat' | 'Console' }) {
   const { go, goTab } = useNav();
   const [busy, setBusy] = useState<'approve' | 'cancel' | null>(null);
   const lines = plan.steps.flatMap((s) => s.lines.map((l) => ({ ...l, danger: s.danger, fresh: !!s.fresh })));

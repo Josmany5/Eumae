@@ -274,7 +274,7 @@ function deadlineMs(): number {
  * asked Eumae to remember, both read from their own rows — api/_state.ts and
  * api/_memory.ts — never from the request. The spec is checked first, so a
  * request that is not the app's never reaches the database; a plain chat turn
- * (Studio included) is composed without them. Null is the 400. */
+ * is composed without them. Null is the 400. */
 async function promptFor(spec: unknown, token: string, callerId: string): Promise<string | null> {
   if (!composePrompt(spec)) return null;
   const s = spec as { base?: unknown } & StateSpec;
@@ -609,7 +609,7 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       if (!prompt) {
         return res.status(400).json({ error: 'Unsupported request' });
       }
-      /* A plain turn (no tools — a page, Studio, a base chat) is one round in
+      /* A plain turn (no tools — a page, a base chat) is one round in
          the log. */
       const trace = logThis ? newTrace(message, logModel(modelId, (body as { model?: string }).model), threadIdOf(body)) : undefined;
       const plainLog = async (text: string, shown: string | null, finish = '', detail?: string) => {

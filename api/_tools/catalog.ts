@@ -629,7 +629,7 @@ export const libraryTools: ToolMeta[] = [
   {
     name: 'set_file_status',
     risk: 'write',
-    description: 'Make files live (shown everywhere) or draft (only in Studio and All).',
+    description: 'Make files live (shown everywhere) or draft (not live yet).',
     params: obj({ ids: ids('Files.'), status: s('live or draft.', { enum: ['live', 'draft'] }) }, ['ids', 'status']),
   },
   {

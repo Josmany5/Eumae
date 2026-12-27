@@ -14,12 +14,11 @@ export type WidgetId =
   | 'goals8'
   | 'brief8'
   | 'pj8'
-  | 'art8'
-  | 'nts8';
+  | 'art8';
 
 export type WidgetSize = 'quick' | 'full';
 
-export const WIDGET_IDS: WidgetId[] = ['tl8', 'today8', 'week8', 'goals8', 'brief8', 'pj8', 'art8', 'nts8'];
+export const WIDGET_IDS: WidgetId[] = ['tl8', 'today8', 'week8', 'goals8', 'brief8', 'pj8', 'art8'];
 
 export const WIDGET_TITLES: Record<WidgetId, string> = {
   tl8: 'Timeline',
@@ -29,7 +28,6 @@ export const WIDGET_TITLES: Record<WidgetId, string> = {
   brief8: 'Eumae noticed',
   pj8: 'Pinned project',
   art8: 'Latest artifact',
-  nts8: 'Notifications',
 };
 
 /* Widget icons, from the mockup's WIC10 — all exist in icons.tsx. */
@@ -41,7 +39,6 @@ export const WIDGET_ICONS: Record<WidgetId, string> = {
   brief8: 'zap',
   pj8: 'fol',
   art8: 'doc',
-  nts8: 'clk',
 };
 
 /* Half-width widgets when 2+ share a page — the mockup's HALC. */
@@ -65,8 +62,27 @@ const KEY = 'eumae:dash';
 
 const store = createStore<Dashboard>(KEY, {
   seed: () => seed(),
-  normalize: (parsed) => (isDashboard(parsed) ? migrate(parsed) : seed()),
+  normalize: (parsed) => {
+    const d = dropRetired(parsed);
+    return isDashboard(d) ? migrate(d) : seed();
+  },
 });
+
+/* Widgets retired with their rooms: the Guild's Notifications widget ('nts8')
+   went with the Guild (clean cut, Dec 26). A saved layout that still holds it
+   keeps everything else instead of resetting. */
+const RETIRED = ['nts8'];
+function dropRetired(d: unknown): unknown {
+  if (!d || typeof d !== 'object') return d;
+  const o = d as Record<string, unknown>;
+  if (!Array.isArray(o.pages)) return d;
+  const pages = o.pages.map((p) => (Array.isArray(p) ? p.filter((w) => !RETIRED.includes(w as string)) : p));
+  let sizes = o.sizes;
+  if (sizes && typeof sizes === 'object') {
+    sizes = Object.fromEntries(Object.entries(sizes as Record<string, unknown>).filter(([k]) => !RETIRED.includes(k)));
+  }
+  return { ...o, pages, sizes };
+}
 
 function load(): Dashboard {
   return store.read();
@@ -76,10 +92,10 @@ function load(): Dashboard {
 export const CONSOLE_PAGE_NAMES = ['Today', 'Work'];
 
 /* Oct 18 seed (his call): one column. Today = the Timeline, the This week
-   mini strip, the briefing and notifications; the rest swipe to Work. The
+   mini strip and the briefing; the rest swipe to Work. The
    old task-list widget stays in + Add. */
 const SEED_PAGES: WidgetId[][] = [
-  ['tl8', 'week8', 'brief8', 'nts8'],
+  ['tl8', 'week8', 'brief8'],
   ['goals8', 'pj8', 'art8'],
 ];
 
@@ -216,7 +232,8 @@ export function snapshotDash(): Dashboard {
 }
 
 export function restoreDash(s: Dashboard): void {
-  save(s);
+  const d = dropRetired(s);
+  save(isDashboard(d) ? d : s);
 }
 
 /** The Console page index that shows this project, or -1. */

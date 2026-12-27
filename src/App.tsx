@@ -1,4 +1,3 @@
-import { setDraftsOpen } from './studio';
 import { discardFresh } from './focus';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Header from './components/shell/Header';
@@ -48,14 +47,6 @@ const CON_PAGES: { label: string; page: string | null }[] = [
   { label: 'Notes', page: 'notes' },
   { label: 'Flows', page: 'flows' },
 ];
-
-/* Home mode (phone): each app's own pages as pills along the top, in place
-   of the side menu. Console uses CON_PAGES above; these are the others whose
-   menu rows open real pages. */
-const APP_PILLS: Partial<Record<TabId, string[]>> = {
-  library: ['Favorites', 'Recent', 'Trash'],
-  guild: ['Contacts', 'Messages', 'Requests', 'Assigned work', 'Activity', 'Shared work', 'Marketplace'],
-};
 
 /** A sub-page pushed on top of the current tab — the mockup's pageSt entry. */
 interface Pushed {
@@ -131,7 +122,8 @@ function Shell() {
      overlays. First render already knows — no effect-driven nav, which would
      flash chat for a frame on every reload of Library/Studio/notes/Settings. */
   const [tab, setTab] = useState<TabId>(() => snap.tab);
-  const [stack, setStack] = useState<Pushed[]>(() => snap.stack);
+  /* A saved page that no longer exists (a removed room's) is dropped, not shown as missing. */
+  const [stack, setStack] = useState<Pushed[]>(() => snap.stack.filter((p) => p.page in PAGES));
   /* Graphite Midnight: the accent follows the space. Layout effect so the
      first paint already has the right color, with no blue flash on reload
      into Console or Guild. */
@@ -434,15 +426,6 @@ function Shell() {
 
   const top = stack.length ? stack[stack.length - 1] : null;
   const def = top ? PAGES[top.page] : undefined;
-  /* A page whose title is its item's name (a Studio chat) re-reads it when the
-     item is renamed. Only a real change re-renders. */
-  const [, setLiveTitle] = useState('');
-  useEffect(() => {
-    if (!top || !def?.titleOf) return;
-    const f = () => setLiveTitle(def.titleOf!(top.arg));
-    window.addEventListener('eumae:studioChats', f);
-    return () => window.removeEventListener('eumae:studioChats', f);
-  }, [top, def]);
   const Screen = SCREENS[tab];
 
   // One handler for the rail and the drawer, so a row behaves the same
@@ -477,25 +460,6 @@ function Shell() {
         go('projects');
         return;
       }
-      /* The Library rail's rows open the Library's own views. One page on
-         the Library tab at a time: goTab clears the stack first. */
-      const libView = { Favorites: 'view:Favorites', Recent: 'view:Recent', Trash: 'trash' }[label];
-      if (libView && tab === 'library') {
-        goTab('library');
-        go('libf', libView);
-        return;
-      }
-      /* Studio's rail rows: both live on the Studio root (Drafts opens its
-         section). */
-      if (label === 'Published' || label === 'Drafts') {
-        if (label === 'Drafts') setDraftsOpen(true);
-        goTab('studio');
-        return;
-      }
-      if (label === 'Sources') {
-        notify('Sources comes soon: the pages and links Eumae reads for you will collect here.');
-        return;
-      }
       /* Menu rows that navigate: every page they point at exists in PAGES.
          Labels come from PAGE_MENU (rail + drawer share it). Anything
          without a row here toasts, as before. */
@@ -506,33 +470,6 @@ function Shell() {
         Goals: { tab: 'console', page: 'goals' },
         Projects: { tab: 'console', page: 'projects' },
         Flows: { tab: 'console', page: 'flows' },
-        Contacts: { tab: 'guild', page: 'gsec', arg: 'Contacts' },
-        Messages: { tab: 'guild', page: 'gmsg' },
-        Requests: { tab: 'guild', page: 'greq' },
-
-        Activity: { tab: 'guild', page: 'gsec', arg: 'Activity' },
-        'Shared work': { tab: 'guild', page: 'gsec', arg: 'Shared work' },
-        Marketplace: { tab: 'guild', page: 'gsec', arg: 'Marketplace' },
-        'Shared with me': { tab: 'guild', page: 'gsec', arg: 'Shared work' },
-        'Assigned work': { tab: 'guild', page: 'asn' },
-        'Spanish \u00b7 Lesson 5': { tab: 'classroom', page: 'course', arg: 'Spanish' },
-        'AI Engineering \u00b7 Ch 3': { tab: 'classroom', page: 'course', arg: 'AI Engineering' },
-        'Sales onboarding \u00b7 assigned to you': { tab: 'classroom', page: 'cxsec', arg: 'Training' },
-        'Onboarding \u00b7 you assigned': { tab: 'classroom', page: 'cxsec', arg: 'Training' },
-        'gbrain teardown': { tab: 'classroom', page: 'cxsec', arg: 'Digest' },
-        'Speech as programming': { tab: 'classroom', page: 'cxsec', arg: 'Digest' },
-        'Using Studio': { tab: 'classroom', page: 'tut', arg: 'Using Studio' },
-        'Using Guild': { tab: 'classroom', page: 'tut', arg: 'Using Guild' },
-        'New course': { tab: 'classroom' },
-        'New guild': { tab: 'guild' },
-        'All courses': { tab: 'classroom', page: 'cxsec', arg: 'Courses' },
-        Videos: { tab: 'classroom', page: 'cxsec', arg: 'Digest' },
-        Articles: { tab: 'classroom', page: 'cxsec', arg: 'Digest' },
-        Links: { tab: 'classroom', page: 'cxsec', arg: 'Digest' },
-        Uploads: { tab: 'classroom', page: 'cxsec', arg: 'Digest' },
-        'Training assigned to you': { tab: 'classroom', page: 'cxsec', arg: 'Training' },
-        'Eumae tutorials': { tab: 'classroom', page: 'cxsec', arg: 'App tutorials' },
-        'Best practices': { tab: 'classroom', page: 'cxsec', arg: 'App tutorials' },
       }[label];
       if (hit) {
         const ht = hit as { tab?: TabId; page?: string; arg?: unknown };
@@ -549,7 +486,6 @@ function Shell() {
   const [curApp, setCurApp] = useState<string | null>(null);
   const [openApps, setOpenApps] = useState<{ key: string; title: string; tab: TabId; stack: Pushed[] }[]>([]);
   const [switcher, setSwitcher] = useState(false);
-  const [pillSel, setPillSel] = useState<string | null>(null);
   const saveCur = useCallback(() => {
     if (!curApp) return;
     const t = stack.length ? pageTitle(stack[stack.length - 1].page, stack[stack.length - 1].arg) : LABELS[tab];
@@ -655,7 +591,7 @@ function Shell() {
 
   const kbdOpen = useKeyboardOpen();
   const appMode = homeEnabled && !showHome && isPhone();
-  const pillPage = !!top && stack.length === 1 && (CON_PAGES.some((c) => c.page === top.page) || !!APP_PILLS[tab]);
+  const pillPage = !!top && stack.length === 1 && CON_PAGES.some((c) => c.page === top.page);
 
   /* Desktop Home: which tile the window shows, which apps are open (dock
      dots), and whether the window is closed or minimized. */
@@ -767,10 +703,7 @@ function Shell() {
                      first page goes Home. Chat keeps its menu (threads). */
                   top
                   ? pillPage
-                    ? () => {
-                        setStack([]);
-                        setPillSel(null);
-                      }
+                    ? () => setStack([])
                     : back
                   : tab === 'chat'
                     ? undefined
@@ -782,27 +715,6 @@ function Shell() {
                     : undefined
             }
           />
-          {appMode && APP_PILLS[tab] ? (
-            <nav className="conBar" aria-label={LABELS[tab] + ' pages'}>
-              {[LABELS[tab], ...APP_PILLS[tab]!].map((label, i) => {
-                const on = i === 0 ? !top : !!top && pillSel === label;
-                return (
-                  <button
-                    key={label}
-                    className={on ? 'on' : ''}
-                    aria-current={on ? 'page' : undefined}
-                    onClick={() => {
-                      setStack([]);
-                      setPillSel(i === 0 ? null : label);
-                      if (i > 0) pickMenu(label);
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </nav>
-          ) : null}
           <main id="mn" className={`tab-${tab}`}>
             {top ? (
               <div className="pageWrap">

@@ -17,7 +17,7 @@ function allTiles(): Placed[] {
 }
 
 /** The dock's own apps, in the mockup's order; open ones not here join after. */
-const DOCK = ['Today', 'Tasks', 'Calendar', 'Goals', 'Studio', 'Library', 'Classroom', 'Guild', 'Eumae'];
+const DOCK = ['Today', 'Tasks', 'Calendar', 'Goals', 'Eumae'];
 
 function useClock(): Date {
   const [now, setNow] = useState(() => new Date());

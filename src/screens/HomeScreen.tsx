@@ -61,20 +61,16 @@ export function homeSections(overdue = 0): Section[] {
       ],
     },
     {
-      n: 'Create & learn',
+      n: 'Create',
       sp: 'studio',
       tiles: [
-        { n: 'Studio', icon: 'img', to: { tab: 'studio' } },
-        { n: 'Library', icon: 'arch', to: { tab: 'library' } },
-        { n: 'Classroom', icon: 'cap', to: { tab: 'classroom' } },
         { n: 'Games', icon: 'vid', to: { soon: 'Games' } },
       ],
     },
     {
-      n: 'People & you',
+      n: 'You',
       sp: 'guild',
       tiles: [
-        { n: 'Guild', icon: 'acc', to: { tab: 'guild' } },
         { n: 'Settings', icon: 'gear', to: { settings: true } },
       ],
     },

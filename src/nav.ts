@@ -11,11 +11,10 @@ import type { TabId } from './components/shell/TabBar';
  *  readings — two tabs holding two versions of nothing, with no artifact
  *  between them. */
 export type PanelView =
-  | 'eumae' | 'context' | 'sandbox' | 'build' | 'details' | 'notes' | 'huddles'
-  | 'desk' | 'logbook' | 'item';
+  | 'eumae' | 'context' | 'sandbox' | 'desk' | 'logbook' | 'item';
 
 export const PANEL_VIEWS: PanelView[] = [
-  'eumae', 'context', 'sandbox', 'build', 'details', 'notes', 'huddles', 'desk', 'logbook', 'item',
+  'eumae', 'context', 'sandbox', 'desk', 'logbook', 'item',
 ];
 
 /** A reference attached to this conversation — the mockup's `S.refs` entry. It

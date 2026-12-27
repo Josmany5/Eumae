@@ -53,7 +53,7 @@ const panelType = navSrc.match(/export type PanelView =[^;]*;/)[0].replace('expo
 const panelViews = navSrc.match(/export const PANEL_VIEWS[^;]*;/)[0].replace('export ', '');
 
 const js = transformSync(
-  `interface ThreadTurn { role: string; text: string; }\ntype TabId = 'chat' | 'console' | 'studio' | 'library' | 'classroom' | 'guild';\n${panelType}\n${panelViews}\n${storageBody}\n${threadsBody}\n${bootBody}\nboot;`,
+  `interface ThreadTurn { role: string; text: string; }\ntype TabId = 'chat' | 'console';\n${panelType}\n${panelViews}\n${storageBody}\n${threadsBody}\n${bootBody}\nboot;`,
   { loader: 'ts' },
 ).code
   // The sources use `export` — strip it so the bundle runs in a Function.
@@ -236,13 +236,26 @@ function run(setup) {
     local['eumae:threads'] = JSON.stringify([
       { id: 't1', title: 'Old', createdAt: 1, updatedAt: 2, messages: [] },
     ]);
-    local['eumae:nav'] = JSON.stringify({ tab: 'library', stack: [{ page: 'notes' }] });
+    local['eumae:nav'] = JSON.stringify({ tab: 'console', stack: [{ page: 'notes' }] });
   });
   check(
     'reload-restores-nav',
-    out.tab === 'library' && out.stack.length === 1 && out.stack[0].page === 'notes',
+    out.tab === 'console' && out.stack.length === 1 && out.stack[0].page === 'notes',
     JSON.stringify({ tab: out.tab, stack: out.stack }),
   );
+}
+// 8b. A reload onto a tab that was removed (Library, Studio, Classroom, Guild:
+//     the clean cut of Dec 26) lands on chat, never on nowhere.
+{
+  const { out } = run(({ local, session }) => {
+    session['eumae:session'] = '1';
+    local['eumae:currentThread'] = 't1';
+    local['eumae:threads'] = JSON.stringify([
+      { id: 't1', title: 'Old', createdAt: 1, updatedAt: 2, messages: [] },
+    ]);
+    local['eumae:nav'] = JSON.stringify({ tab: 'library', stack: [{ page: 'notes' }] });
+  });
+  check('reload-retired-tab-lands-chat', out.tab === 'chat', JSON.stringify({ tab: out.tab, stack: out.stack }));
 }
 // 9. Cold open lands on chat with an empty stack, whatever was stored.
 {

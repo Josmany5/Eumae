@@ -12,22 +12,20 @@ import { dayEvents, ymd } from '../../events';
 import { getGoals, goalPct, goalCount, isActiveGoal } from '../../goals';
 import { getPinnedProject, linkedIds, projectPercent, projectCountLabel, type Project } from '../../projects';
 import { listUploads } from '../../uploads';
-import { getGuild } from '../../guild';
 import { useLog } from '../../log';
 import { WIDGET_TITLES, WIDGET_ICONS, type Dashboard, type WidgetId } from '../../dash';
 import { Icon } from './icons';
 import { Timeline, WeekStrip } from './Timeline';
 
 /** Where a quick-view tap lands — the mockup's WNAV8. */
-export const WIDGET_NAV: Record<WidgetId, { tab?: string; page?: string }> = {
+export const WIDGET_NAV: Record<WidgetId, { page?: string }> = {
   tl8: {},
   today8: { page: 'tasks' },
   week8: { page: 'cal' },
   goals8: { page: 'goals' },
   brief8: { page: 'brief' },
   pj8: { page: 'projects' },
-  art8: { tab: 'lib' },
-  nts8: { tab: 'guild' },
+  art8: {},
 };
 
 /* Quick views: one glance each. Tapping navigates (handled by the card);
@@ -161,38 +159,6 @@ function QuickArtifact() {
     </>
   );
 }
-
-function QuickNotes({ onOpen }: { onOpen: () => void }) {
-  const guild = getGuild();
-  const n = guild.reqIn.filter((r) => r.st === 'new').length;
-  return (
-    <>
-      {guild.act.slice(0, 3).map((a, i) => (
-        <div key={`${a.a}${i}`} className="hi">
-          <span className={`dt ${a.s}`} />
-          <div className="s">
-            {a.a}
-            <div className="xs m">
-              {a.t} · {a.w}
-            </div>
-          </div>
-        </div>
-      ))}
-      <div className="xs m" style={{ marginTop: 4 }}>
-        <button
-          className="fb"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpen();
-          }}
-        >
-          {n} requests waiting in Guild
-        </button>
-      </div>
-    </>
-  );
-}
-
 
 /* Full views: the whole thing inline. Only where the mockup built one
    (FB10); every full view ends in an "open the full page" door. */
@@ -419,9 +385,9 @@ export function WidgetCard({
         </div>
       ) : null}
       {full ? (
-        <WidgetFull id={id} editing={editing} onBrief={onBrief} onRefresh={onRefresh} onNavigate={go} />
+        <WidgetFull id={id} editing={editing} onBrief={onBrief} onRefresh={onRefresh} />
       ) : (
-        <WidgetQuick id={id} onBrief={onBrief} onRefresh={onRefresh} onNavigate={go} />
+        <WidgetQuick id={id} onBrief={onBrief} onRefresh={onRefresh} />
       )}
     </div>
   );
@@ -431,12 +397,10 @@ function WidgetQuick({
   id,
   onBrief,
   onRefresh,
-  onNavigate,
 }: {
   id: WidgetId;
   onBrief: () => void;
   onRefresh: () => void;
-  onNavigate: () => void;
 }) {
   switch (id) {
     case 'tl8':
@@ -453,8 +417,6 @@ function WidgetQuick({
       return <QuickPinned />;
     case 'art8':
       return <QuickArtifact />;
-    case 'nts8':
-      return <QuickNotes onOpen={onNavigate} />;
   }
 }
 
@@ -463,13 +425,11 @@ function WidgetFull({
   editing,
   onBrief,
   onRefresh,
-  onNavigate,
 }: {
   id: WidgetId;
   editing: boolean;
   onBrief: () => void;
   onRefresh: () => void;
-  onNavigate: () => void;
 }) {
   switch (id) {
     case 'tl8':
@@ -486,8 +446,6 @@ function WidgetFull({
       return <FullPinned refresh={onRefresh} />;
     case 'art8':
       return <QuickArtifact />;
-    case 'nts8':
-      return <QuickNotes onOpen={onNavigate} />;
   }
 }
 

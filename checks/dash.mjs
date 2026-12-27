@@ -56,10 +56,10 @@ function run(setup, body) {
 }
 
 /* The seeded pages, as dash.ts states them (his Oct 18 call: Timeline, This
-   week, Eumae noticed and Notifications on Today; goals, pinned project and
-   latest artifact on Work). */
+   week and Eumae noticed on Today; goals, pinned project and latest artifact
+   on Work). Notifications left with the Guild (Dec 26). */
 const SEED = [
-  ['tl8', 'week8', 'brief8', 'nts8'],
+  ['tl8', 'week8', 'brief8'],
   ['goals8', 'pj8', 'art8'],
 ];
 
@@ -82,7 +82,7 @@ const SEED = [
     () => {},
     `(() => { removeWidget(0, 'week8'); const n1 = getDashboard().pages[0].length; addWidget(0, 'week8'); addWidget(1, 'week8'); const p = getDashboard().pages; return { n1, flat: p.flat().filter((w) => w === 'week8').length }; })()`,
   );
-  check('remove-add', out.n1 === 3 && out.flat === 1, JSON.stringify(out));
+  check('remove-add', out.n1 === 2 && out.flat === 1, JSON.stringify(out));
 }
 
 // 4. Move reorders within a page and across pages.
@@ -93,7 +93,7 @@ const SEED = [
   );
   check(
     'move-reorders',
-    JSON.stringify(out.p0) === JSON.stringify(['week8', 'brief8', 'tl8', 'nts8']) && out.moved === 'week8' && JSON.stringify(out.left) === JSON.stringify(['brief8', 'tl8', 'nts8']),
+    JSON.stringify(out.p0) === JSON.stringify(['week8', 'brief8', 'tl8']) && out.moved === 'week8' && JSON.stringify(out.left) === JSON.stringify(['brief8', 'tl8']),
     JSON.stringify(out),
   );
 }
@@ -125,6 +125,26 @@ const SEED = [
   check(
     'migrate-adds-timeline',
     JSON.stringify(out.pages) === JSON.stringify([...SEED, ['today8']]) && out.sizes.week8 === 'full' && JSON.stringify(out.names?.slice(0, 2)) === JSON.stringify(['Mine', 'Work']),
+    JSON.stringify(out),
+  );
+}
+
+// 6b. A saved layout still holding the Guild's retired Notifications widget
+//     keeps everything else (no reset to seeds), loaded or restored by sync.
+{
+  const { out } = run(
+    (store) => {
+      store['eumae:dash'] = JSON.stringify({ pages: [['tl8', 'nts8', 'goals8'], ['pj8']], sizes: { nts8: 'full', goals8: 'full' }, names: ['Mine'] });
+    },
+    `(() => { const d = getDashboard(); restoreDash({ pages: [['nts8', 'art8']], sizes: { nts8: 'full' } }); return { pages: d.pages, sizes: d.sizes, names: d.names, restored: getDashboard().pages, rsizes: getDashboard().sizes }; })()`,
+  );
+  check(
+    'retired-widget-dropped',
+    JSON.stringify(out.pages) === JSON.stringify([['tl8', 'goals8'], ['pj8']]) &&
+      JSON.stringify(out.sizes) === JSON.stringify({ goals8: 'full' }) &&
+      out.names?.[0] === 'Mine' &&
+      JSON.stringify(out.restored) === JSON.stringify([['art8']]) &&
+      JSON.stringify(out.rsizes) === '{}',
     JSON.stringify(out),
   );
 }

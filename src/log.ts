@@ -1,11 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
-/* The areas a row can be filed under — the six tabs in their tab-bar order, plus
-   `All`. `All` is a view of the list, not an area; everything else is a
-   destination that can hold something worth auditing, which is why Library is
-   here even though the mockup's own filter row (line 1434) forgot it. Keeping
-   the order identical to the tab bar means the filter reads like the app. */
-export const LOG_AREAS = ['All', 'Chat', 'Console', 'Studio', 'Library', 'Classroom', 'Guild'] as const;
+/* The areas a row can be filed under — the tabs in their tab-bar order, plus
+   `All`. `All` is a view of the list, not an area. Keeping the order identical
+   to the tab bar means the filter reads like the app. */
+export const LOG_AREAS = ['All', 'Chat', 'Console'] as const;
 
 export type LogArea = (typeof LOG_AREAS)[number];
 

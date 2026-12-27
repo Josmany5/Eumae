@@ -49,12 +49,10 @@ export interface PromptSpec {
   /** The language to reply in, by its English name. */
   lang?: string;
   /** Which room of the app is asking. */
-  room?: 'console' | 'studio' | 'library' | 'classroom';
-  /** Studio's two jobs: make the thing, or answer a question about it. */
-  studio?: 'make' | 'answer';
+  room?: 'console';
   /** Ask for the shape rules of a thing to use — one complete page, nothing
-   *  loaded from outside. Studio sets it (it builds pages whatever mode the
-   *  picker is on); the server adds its own words. */
+   *  loaded from outside, whatever mode the picker is on; the server adds its
+   *  own words. */
   visual?: boolean;
   /** What the app knows this turn — a page's code, a spec, a hint. Since S5
    *  the state of the app is not here: the server builds it from the person's

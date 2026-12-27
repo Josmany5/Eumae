@@ -23,7 +23,7 @@ export interface MenuSection {
  *  got "Pinned project" and "Customize" from — is dead code. Console's real
  *  menu is "Full pages", and New chat is chat-scoped, not global.
  *
- *  The desktop rail renders these under the six tabs; the phone drawer renders
+ *  The desktop rail renders these under the tabs; the phone drawer renders
  *  the same list behind the hamburger. */
 export const PAGE_MENU: Record<TabId, MenuSection[]> = {
   chat: [
@@ -46,87 +46,6 @@ export const PAGE_MENU: Record<TabId, MenuSection[]> = {
         { label: 'Goals', icon: 'str' },
         { label: 'Projects', icon: 'fol' },
         { label: 'Flows', icon: 'zap' },
-      ],
-    },
-  ],
-  studio: [
-    {
-      items: [
-        { label: 'Published', icon: 'globe' },
-        { label: 'Drafts', icon: 'ed' },
-      ],
-    },
-    {
-      heading: 'People',
-      items: [
-        { label: 'Shared with me', icon: 'lnk' },
-        { label: 'Marketplace', icon: 'str' },
-      ],
-    },
-  ],
-  library: [
-    {
-      items: [
-        { label: 'Favorites', icon: 'str' },
-        { label: 'Recent', icon: 'clk' },
-        { label: 'Shared with me', icon: 'lnk' },
-        { label: 'Trash', icon: 'doc' },
-        { label: 'Sources', icon: 'lnk', soon: true },
-      ],
-    },
-  ],
-  guild: [
-    {
-      items: [{ label: 'New guild', icon: 'pls' }],
-    },
-    {
-      heading: 'People',
-      items: [
-        { label: 'Contacts', icon: 'lnk' },
-        { label: 'Messages', icon: 'chat' },
-        { label: 'Requests', icon: 'chk' },
-      ],
-    },
-    {
-      heading: 'Work',
-      items: [
-        { label: 'Assigned work', icon: 'cap' },
-        { label: 'Shared work', icon: 'lnk' },
-        { label: 'Activity', icon: 'clk' },
-        { label: 'Marketplace', icon: 'str' },
-      ],
-    },
-  ],
-  classroom: [
-    {
-      items: [{ label: 'New course', icon: 'pls' }],
-    },
-    {
-      heading: 'Continue',
-      items: [
-        { label: 'Spanish · Lesson 5', icon: 'cap' },
-        { label: 'AI Engineering · Ch 3', icon: 'cap' },
-      ],
-    },
-    {
-      heading: 'Courses',
-      items: [{ label: 'All courses', icon: 'cap' }],
-    },
-    {
-      heading: 'Digest',
-      items: [
-        { label: 'Videos', icon: 'vid' },
-        { label: 'Articles', icon: 'doc' },
-        { label: 'Links', icon: 'lnk' },
-        { label: 'Uploads', icon: 'upl' },
-      ],
-    },
-    {
-      heading: 'More',
-      items: [
-        { label: 'Training assigned to you', icon: 'chk' },
-        { label: 'Eumae tutorials', icon: 'cap' },
-        { label: 'Best practices', icon: 'str' },
       ],
     },
   ],

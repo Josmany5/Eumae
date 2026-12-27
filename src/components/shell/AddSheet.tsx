@@ -29,7 +29,7 @@ import { logEv } from '../../log';
 
 const MODES: { id: Mode; desc: string }[] = [
   { id: 'Ask', desc: 'Just talk, plan, decide' },
-  { id: 'Build', desc: 'Make something — drafts land in Studio' },
+  { id: 'Build', desc: 'Make something — it opens in the Sandbox' },
   { id: 'Learn', desc: 'Lessons and explanations' },
 ];
 

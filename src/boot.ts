@@ -63,7 +63,7 @@ export interface BootPlace {
 /* The valid tabs, mirrored from TabBar's TABS (the UI list owns labels; this
    owns boot validity). A hand-edited or stale stored tab boots to chat, never
    to nowhere. Update both if tabs change. */
-const BOOT_TABS: TabId[] = ['chat', 'console', 'studio', 'library', 'classroom', 'guild'];
+const BOOT_TABS: TabId[] = ['chat', 'console'];
 
 const NAV_KEY = 'eumae:nav';
 

@@ -19,10 +19,6 @@ interface Dest {
 const DESTS: Dest[] = [
   { id: 'chat', label: 'Chat', kind: 'Tab', icon: 'chat' },
   { id: 'console', label: 'Console', kind: 'Tab', icon: 'clk' },
-  { id: 'studio', label: 'Studio', kind: 'Tab', icon: 'zap' },
-  { id: 'library', label: 'Library', kind: 'Tab', icon: 'fol' },
-  { id: 'classroom', label: 'Classroom', kind: 'Tab', icon: 'cap' },
-  { id: 'guild', label: 'Guild', kind: 'Tab', icon: 'bel' },
   { id: 'settings', label: 'Settings', kind: 'Settings', icon: 'gear' },
 ];
 

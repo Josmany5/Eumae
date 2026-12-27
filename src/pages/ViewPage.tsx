@@ -128,12 +128,7 @@ export default function ViewPage({ arg }: PageProps) {
         <div className="card">
           <b>Empty file</b>
           <div className="s m" style={{ marginTop: 4 }}>
-            Ask Eumae to summarize — or open it in Studio and write the first line.
-          </div>
-          <div className="btns">
-            <button className="gho" onClick={() => go('sitem', f.id)}>
-              Open in Studio
-            </button>
+            Tap Edit to write the first line, or ask Eumae to fill it in.
           </div>
         </div>
       )}
@@ -162,6 +157,16 @@ export default function ViewPage({ arg }: PageProps) {
             <span className="m">Version</span>
             <span>v{f.v}</span>
           </div>
+          {/* Older versions open read-only, with Restore (the Studio item page
+              that listed them went with Studio, Dec 26). */}
+          {(f.hist ?? []).slice().reverse().map((h) => (
+            <div key={h.v} className="kv">
+              <span className="m">v{h.v}</span>
+              <button className="fb" onClick={() => go('ver', `${f.id}|${h.v}`)}>
+                View
+              </button>
+            </div>
+          ))}
         </div>
       ) : null}
     </div>

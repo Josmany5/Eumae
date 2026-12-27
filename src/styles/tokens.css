@@ -177,7 +177,7 @@ input,textarea,select{ font-family:inherit; }
   border:1px solid var(--hair); border-radius:30px;
   box-shadow:0 10px 32px rgba(0,0,0,.28); z-index:20; }
 .tbar .ind{ position:absolute; top:4px; bottom:4px; left:4px;
-  width:calc((100% - 8px)/6); border-radius:24px;
+  width:calc((100% - 8px)/2); border-radius:24px;
   background:color-mix(in srgb, var(--ac) 16%, transparent);
   transition:transform .25s ease; }
 .tbar button{ position:relative; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;

@@ -50,7 +50,7 @@ export default function EditPage({ arg }: PageProps) {
           Cancel
         </button>
       </div>
-      <div className="s m">The old text stays in the version list in Studio.</div>
+      <div className="s m">The old text stays in the file's version list (Info).</div>
     </div>
   );
 }

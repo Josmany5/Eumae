@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Goals + projects + flows + guild check — seeds + validation, real code.
+/* Goals + projects + flows check — seeds + validation, real code.
  *
  * The checks/notes.mjs pattern, four small stores in one runner (each is
  * storage-only TypeScript with no imports). No browser, no network.
@@ -69,7 +69,6 @@ function run(js, setup, body, realDate = false) {
 const goals = loadMod('../src/goals.ts');
 const projects = loadMod('../src/projects.ts');
 const flows = loadMod('../src/flows.ts');
-const guild = loadMod('../src/guild.ts');
 
 // Goals: two labeled seeds, bad status dropped.
 {
@@ -169,73 +168,6 @@ const guild = loadMod('../src/guild.ts');
     JSON.stringify(out.half.d) === '[0]' && out.half.fin === false && out.full.fin === true && out.full.s === 1 && out.two === 2 && out.hs === 1 && out.od === 'On demand' && out.ods === 0,
     JSON.stringify(out),
   );
-}
-
-// Guild: people + threads + requests + shared + market + assigned + groups,
-// verbatim counts. Shared rows default to view access.
-{
-  const { out } = run(
-    guild,
-    () => {},
-    `(() => { const g = getGuild(); return { people: g.people.length, threads: g.threads.length, reqIn: g.reqIn.length, reqOut: g.reqOut.length, act: g.act.length, shared: g.shared.length, market: g.market.length, assigned: g.assigned.length, groups: g.groups.length, perm: g.shared[0].perm }; })()`,
-  );
-  check(
-    'guild-seed-counts',
-    out.people === 4 && out.threads === 3 && out.reqIn === 3 && out.reqOut === 3 && out.act === 4 && out.shared === 4 && out.market === 3 && out.assigned === 4 && out.groups === 2 && out.perm === 'view',
-    JSON.stringify(out),
-  );
-}
-
-// Guild ops: accept flips to found, decline removes, take flips got,
-// not-yet flips back to new, assign appends, message sends.
-{
-  const { out } = run(
-    guild,
-    () => {},
-    `(() => { const a = answerRequest(0, 1); const st = getGuild().reqIn[0].st; const t = takeMarketplace(0); const got = getGuild().market[0].got; answerRequest(0, 3); const back = getGuild().reqIn[0].st; const asg = assignWork('Review deck', 0); const sm = sendGuildMessage(1, 'Hello'); const th = threadWith(3); return { a, st, t, got, back, asg, sm, th }; })()`,
-  );
-  check(
-    'guild-ops',
-    out.st === 'found' &&
-      out.got === 1 &&
-      /finding it/.test(out.a) &&
-      /Studio/.test(out.t) &&
-      out.back === 'new' &&
-      /Marcus/.test(out.asg) &&
-      out.sm === 'Sent.' &&
-      out.th === 0,
-    JSON.stringify(out),
-  );
-}
-
-// Guild: old saves without assigned/groups still load.
-{
-  const { out } = run(
-    guild,
-    (store) => {
-      store['eumae:guild'] = JSON.stringify({
-        people: [],
-        threads: [],
-        reqIn: [],
-        reqOut: [],
-        act: [],
-        shared: [],
-        market: [],
-      });
-    },
-    `(() => { const g = getGuild(); return { assigned: g.assigned.length, groups: g.groups.length }; })()`,
-  );
-  check('guild-old-saves', out.assigned === 0 && out.groups === 0, JSON.stringify(out));
-}
-
-// Guild shared access: set + unshare round-trip.
-{
-  const { out } = run(
-    guild,
-    () => {},
-    `(() => { setSharedPerm(0, 'edit'); const p = getGuild().shared[0].perm; const u = unshare(0); return { p, u, n: getGuild().shared.length }; })()`,
-  );
-  check('guild-perm', out.p === 'edit' && out.u === 'Unshared.' && out.n === 3, JSON.stringify(out));
 }
 
 if (failures.length) {

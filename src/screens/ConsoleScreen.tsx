@@ -35,7 +35,7 @@ import { ProjectView } from '../pages/ProjectPage';
  */
 
 export default function ConsoleScreen() {
-  const { notify, go, goTab } = useNav();
+  const { notify, go } = useNav();
   const [tasks, setTasks] = useState<Task[]>(() => getTasks());
   const [dash, setDash] = useState<Dashboard>(() => getDashboard());
   const [editing, setEditing] = useState(false);
@@ -66,10 +66,6 @@ export default function ConsoleScreen() {
 
   const navigate = (id: WidgetId) => {
     const nav = WIDGET_NAV[id];
-    if (nav.tab === 'library' || nav.tab === 'guild') {
-      goTab(nav.tab);
-      return;
-    }
     /* A pinned project opens its own page, not the Projects list (his call). */
     if (id === 'pj8') {
       const p = getPinnedProject();
