@@ -11,9 +11,9 @@ import Office from './components/shell/Office';
 import Rail from './components/shell/Rail';
 import RoomSheet, { type SheetHeight, type SheetPage } from './components/shell/RoomSheet';
 import PushPages, { SLIDE_MS } from './components/shell/PushPages';
-import ShortcutBar from './components/shell/ShortcutBar';
+import ShortcutBar, { type BarCtl } from './components/shell/ShortcutBar';
 import { ROOMS, SH_ICONS, type RoomKey } from './components/shell/rooms';
-import { startDrag, clamp, ownsSideways, reducedMotion } from './components/shell/drag';
+import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, HOME_ZONE, type TouchGesture } from './components/shell/drag';
 import ChatScreen from './screens/ChatScreen';
 import { PAGES } from './pages';
 import { NavContext, DEFAULT_TURN, type Nav, type PanelView, type Ref, type Turn, type NotifyOpts, type ToastMsg } from './nav';
@@ -466,12 +466,17 @@ function Shell() {
 
   /* ── Gestures from chat ──
      Swipe right on chat: the menu follows your finger. Swipe left: the rail.
-     Touch only — on a desktop a mouse drag over chat is text selection, and
-     the two buttons do the job. Up and down stay the chat's own scroll. */
+     Swipe up, once the chat is scrolled to the bottom: the shortcut bar
+     (scroll-then-gesture — not at the bottom, the chat just scrolls). Swipe
+     down on the open bar: it goes away. Touch only, through touch events
+     (drag.ts says why): on a desktop a mouse drag over chat is text
+     selection, and the buttons do the job. A touch that starts in the
+     iPhone's home-indicator strip is the system's. */
   const chatCol = useRef<HTMLDivElement>(null);
   const menuEl = useRef<HTMLElement>(null);
   const railEl = useRef<HTMLElement>(null);
   const railScrimEl = useRef<HTMLDivElement>(null);
+  const barCtl = useRef<BarCtl | null>(null);
   const anyOver = menuOpen || railOpen || !!room || stack.length > 0 || settingsOpen || addOpen;
 
   const drawPanel = (el: HTMLElement | null, side: 'left' | 'right', p: number) => {
@@ -485,81 +490,138 @@ function Shell() {
     for (const el of els) if (el instanceof HTMLElement) el.removeAttribute('style');
   };
   const menuScrim = () => menuEl.current?.previousElementSibling;
+  const menuW = () => menuEl.current?.offsetWidth || 300;
+  const railW = () => railEl.current?.offsetWidth || 92;
 
-  const onChatPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' || e.button > 0 || anyOver) return;
-    if (ownsSideways(e.target, chatCol.current)) return;
-    if ((e.target as Element).closest('.shBar, .shGrip, .shTop')) return;
-    let side: 'left' | 'right' | null = null;
-    startDrag(e, {
+  const chatGesture = (e: TouchEvent): TouchGesture | null => {
+    if (anyOver) return null;
+    const t = e.changedTouches[0];
+    if (t.clientY > window.innerHeight - HOME_ZONE) return null;
+    const target = e.target as Element;
+    if (!(target instanceof Element) || target.closest('.shGrip, .shBarHead, .shTop')) return null;
+    const bar = barCtl.current;
+
+    /* On the open bar: a swipe down anywhere puts it away (its tiles row
+       keeps its own sideways scroll). */
+    if (target.closest('.shBar')) {
+      if (!barOpen || !bar) return null;
+      return {
+        maybe: (dx, dy) => dy > 0 && dy >= Math.abs(dx),
+        decide: (dx, dy) => dy > 0 && dy > Math.abs(dx),
+        move: (_dx, dy) => bar.follow(clamp(1 - dy / bar.height(), 0, 1)),
+        end: (_dx, dy, _vx, vy, cancelled) => bar.settle(cancelled ? true : !(dy > 40 || vy > 0.5)),
+      };
+    }
+
+    const sideways = ownsSideways(target, chatCol.current);
+    const field = !!target.closest('input, textarea, select, [contenteditable="true"]');
+    const sc = chatCol.current?.querySelector<HTMLElement>('.chatScroll') ?? null;
+    const inner = scrollerOf(target, chatCol.current);
+    /* Up is ours only when nothing under the finger can scroll further down. */
+    const upOk = !barOpen && !!bar && !field && atBottom(sc) && atBottom(inner);
+    let mode: 'menu' | 'rail' | 'bar' | null = null;
+    return {
+      maybe: (dx, dy) => upOk && dy < 0 && -dy >= Math.abs(dx),
       decide: (dx, dy) => {
-        if (Math.abs(dx) < Math.abs(dy) * 1.2) return false;
-        side = dx > 0 ? 'left' : 'right';
-        if (barOpen) setBarOpen(false);
-        return true;
+        if (Math.abs(dx) >= Math.abs(dy) * 1.2) {
+          if (sideways) return false;
+          mode = dx > 0 ? 'menu' : 'rail';
+          if (barOpen) setBarOpen(false);
+          return true;
+        }
+        if (upOk && dy < 0 && -dy > Math.abs(dx)) {
+          mode = 'bar';
+          return true;
+        }
+        return false;
       },
-      move: (dx) => {
-        if (side === 'left') {
-          const p = clamp(dx / (menuEl.current?.offsetWidth || 300), 0, 1);
+      move: (dx, dy) => {
+        if (mode === 'menu') {
+          const p = clamp(dx / menuW(), 0, 1);
           drawPanel(menuEl.current, 'left', p);
           drawScrim(menuScrim(), p, 0.6);
-        } else {
-          const p = clamp(-dx / (railEl.current?.offsetWidth || 92), 0, 1);
+        } else if (mode === 'rail') {
+          const p = clamp(-dx / railW(), 0, 1);
           drawPanel(railEl.current, 'right', p);
           drawScrim(railScrimEl.current, p, 0.4);
+        } else if (bar) {
+          bar.follow(clamp(-dy / (bar.height() * 0.9), 0, 1));
         }
       },
-      end: (dx, _dy, vx, _vy, cancelled) => {
-        if (side === 'left') {
-          const p = clamp(dx / (menuEl.current?.offsetWidth || 300), 0, 1);
+      end: (dx, dy, vx, vy, cancelled) => {
+        if (mode === 'menu') {
+          const p = clamp(dx / menuW(), 0, 1);
           const open = !cancelled && ((p > 0.4 && vx > -0.3) || vx > 0.5);
           flushSync(() => setMenuOpen(open));
           clearDrawn(menuEl.current, menuScrim());
-        } else {
-          const p = clamp(-dx / (railEl.current?.offsetWidth || 92), 0, 1);
+        } else if (mode === 'rail') {
+          const p = clamp(-dx / railW(), 0, 1);
           const open = !cancelled && ((p > 0.4 && vx < 0.3) || vx < -0.5);
           flushSync(() => setRailOpen(open));
           clearDrawn(railEl.current, railScrimEl.current);
+        } else if (bar) {
+          bar.settle(!cancelled && (-dy > 48 || vy < -0.5));
         }
       },
-    });
+    };
   };
 
-  /* Swipe the menu back left, or the rail back right, to close it. A thread
-     row's own swipe (Delete, Export) is left alone. */
-  const onMenuPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' || e.button > 0 || stack.length) return;
-    if ((e.target as Element).closest('.swipeRow, input')) return;
-    startDrag(e, {
-      decide: (dx, dy) => dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.2,
+  /* Swipe the menu back left, or the rail back right, to close it: anywhere on
+     the panel (over its lists too) or on the dimmed chat beside it. The
+     finger leads; release past the middle or with a flick and it closes. */
+  const menuGesture = (e: TouchEvent): TouchGesture | null => {
+    if (!menuOpen || stack.length) return null;
+    const target = e.target as Element;
+    if (target instanceof Element && target.closest('input') && target.closest('input') === document.activeElement) return null;
+    return {
+      maybe: (dx, dy) => dx < 0 && -dx > Math.abs(dy),
+      decide: (dx, dy) => dx < 0 && -dx > Math.abs(dy),
       move: (dx) => {
-        const p = clamp(1 + dx / (menuEl.current?.offsetWidth || 300), 0, 1);
+        const p = clamp(1 + dx / menuW(), 0, 1);
         drawPanel(menuEl.current, 'left', p);
         drawScrim(menuScrim(), p, 0.6);
       },
       end: (dx, _dy, vx, _vy, cancelled) => {
-        const p = clamp(1 + dx / (menuEl.current?.offsetWidth || 300), 0, 1);
-        flushSync(() => setMenuOpen(cancelled || (p > 0.6 && vx > -0.5)));
+        const p = clamp(1 + dx / menuW(), 0, 1);
+        flushSync(() => setMenuOpen(cancelled || (p > 0.6 && vx > -0.4)));
         clearDrawn(menuEl.current, menuScrim());
       },
-    });
+    };
   };
-  const onRailPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' || e.button > 0 || room) return;
-    startDrag(e, {
-      decide: (dx, dy) => dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.2,
+  const railGesture = (): TouchGesture | null => {
+    if (!railOpen || room) return null;
+    return {
+      maybe: (dx, dy) => dx > 0 && dx > Math.abs(dy),
+      decide: (dx, dy) => dx > 0 && dx > Math.abs(dy),
       move: (dx) => {
-        const p = clamp(1 - dx / (railEl.current?.offsetWidth || 92), 0, 1);
+        const p = clamp(1 - dx / railW(), 0, 1);
         drawPanel(railEl.current, 'right', p);
         drawScrim(railScrimEl.current, p, 0.4);
       },
       end: (dx, _dy, vx, _vy, cancelled) => {
-        const p = clamp(1 - dx / (railEl.current?.offsetWidth || 92), 0, 1);
-        flushSync(() => setRailOpen(cancelled || (p > 0.6 && vx < 0.5)));
+        const p = clamp(1 - dx / railW(), 0, 1);
+        flushSync(() => setRailOpen(cancelled || (p > 0.6 && vx < 0.4)));
         clearDrawn(railEl.current, railScrimEl.current);
       },
-    });
+    };
   };
+
+  /* Bound once on the elements; each touch reads the latest state. */
+  const gestures = useRef({ chatGesture, menuGesture, railGesture });
+  gestures.current = { chatGesture, menuGesture, railGesture };
+  useEffect(() => {
+    const g = gestures;
+    const offs: (() => void)[] = [];
+    const chat = chatCol.current;
+    if (chat) offs.push(bindTouch(chat, (e) => g.current.chatGesture(e)));
+    const menu = menuEl.current;
+    const mScrim = menu?.previousElementSibling;
+    if (menu) offs.push(bindTouch(menu, (e) => g.current.menuGesture(e)));
+    if (mScrim instanceof HTMLElement) offs.push(bindTouch(mScrim, (e) => g.current.menuGesture(e)));
+    if (railEl.current) offs.push(bindTouch(railEl.current, () => g.current.railGesture()));
+    if (railScrimEl.current) offs.push(bindTouch(railScrimEl.current, () => g.current.railGesture()));
+    return () => offs.forEach((f) => f());
+  }, []);
 
   /* The bar sits just above the composer: follow the composer's height. */
   useEffect(() => {
@@ -594,7 +656,7 @@ function Shell() {
   return (
     <NavContext.Provider value={nav}>
       <div id="app" className={appClass}>
-        <div className="col shChat" ref={chatCol} onPointerDown={onChatPointerDown}>
+        <div className="col shChat" ref={chatCol}>
           <header className="shTop">
             <button className="shIconBtn" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen}>
               {SH_ICONS.menu}
@@ -608,6 +670,7 @@ function Shell() {
             <ChatScreen />
           </main>
           <ShortcutBar
+            ctl={barCtl}
             open={barOpen}
             setOpen={setBarOpen}
             active={roomFrom === 'bar' ? room : null}
@@ -634,7 +697,6 @@ function Shell() {
           onThreadPick={switchThread}
           onThreadDelete={removeThread}
           panelRef={menuEl}
-          onPointerDown={onMenuPointerDown}
         />
         <Rail
           open={railOpen}
@@ -643,7 +705,6 @@ function Shell() {
           onClose={() => setRailOpen(false)}
           panelRef={railEl}
           scrimRef={railScrimEl}
-          onPointerDown={onRailPointerDown}
         />
 
         <PushPages stack={stack} leaving={leaving} onBack={back} onSwipedBack={swipedBack} />

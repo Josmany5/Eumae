@@ -1,9 +1,19 @@
-import { useRef } from 'react';
+import { useRef, type MutableRefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOMS, type RoomKey } from './rooms';
 import { startDrag, clamp } from './drag';
 
+/** Lets the chat drive the bar with a finger: a swipe up on the chat body
+ *  (once it's scrolled to the bottom) or a swipe down anywhere on the bar. */
+export interface BarCtl {
+  /** 0 = put away, 1 = fully up. */
+  follow: (p: number) => void;
+  settle: (open: boolean) => void;
+  height: () => number;
+}
+
 interface ShortcutBarProps {
+  ctl?: MutableRefObject<BarCtl | null>;
   open: boolean;
   setOpen: (open: boolean) => void;
   active: RoomKey | null;
@@ -12,12 +22,13 @@ interface ShortcutBarProps {
 
 /** The shortcut bar: a pull-up row of quick apps just above the composer.
  *
- *  Its door is the small handle sitting right above the composer — a swipe up
- *  from there, or a tap. Not the screen's bottom edge: on an iPhone that is
- *  the system's home gesture. Swipe down on the bar (or tap its top) to put it
+ *  Its doors: the small handle right above the composer (swipe up or tap),
+ *  or a swipe up anywhere on the chat once it is scrolled to the bottom (the
+ *  chat drives that one through `ctl`). Never the screen's bottom edge: on an
+ *  iPhone that is the system's home gesture. Swipe down on the bar (or tap its top) to put it
  *  away. Same items as the rail for now; editing the row comes later, so there
  *  is no long-press here yet. */
-export default function ShortcutBar({ open, setOpen, active, onPick }: ShortcutBarProps) {
+export default function ShortcutBar({ ctl, open, setOpen, active, onPick }: ShortcutBarProps) {
   const bar = useRef<HTMLDivElement>(null);
 
   const follow = (p: number) => {
@@ -37,6 +48,8 @@ export default function ShortcutBar({ open, setOpen, active, onPick }: ShortcutB
       el.style.opacity = '';
     }
   };
+
+  if (ctl) ctl.current = { follow, settle, height: () => bar.current?.offsetHeight || 140 };
 
   const fromGrip = (e: React.PointerEvent) => {
     if (e.button > 0) return;

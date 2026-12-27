@@ -4,7 +4,7 @@ import { NavContext, useNav, type Nav } from '../../nav';
 import { PAGES, pageTitle } from '../../pages';
 import ErrorBoundary from './ErrorBoundary';
 import { roomOf, SH_ICONS, type RoomKey } from './rooms';
-import { startDrag, isWide } from './drag';
+import { startDrag, isWide, bindTouch, scrollerOf, atTop, touchHeld, type TouchGesture } from './drag';
 
 export type SheetHeight = 'half' | 'full';
 
@@ -26,8 +26,8 @@ interface RoomSheetProps {
   onClose: () => void;
 }
 
-/** A rail or shortcut room as a bottom sheet. Opens half up; drag the top to
- *  full height or down to put it away. Inside is the room's existing page,
+/** A rail or shortcut room as a bottom sheet. Opens half up; drag the top
+ *  (or the body, scroll-then-gesture) to full height or down to put it away. Inside is the room's existing page,
  *  untouched — with its own add and edit controls, which stay usable at full
  *  height. A wide screen shows the same sheet as a panel on the right. */
 export default function RoomSheet({ room, height, setHeight, stack, go, back, onClose }: RoomSheetProps) {
@@ -79,33 +79,64 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
     if (sheet.current) sheet.current.style.transform = '';
   };
 
-  const fromHead = (e: React.PointerEvent) => {
-    if (e.button > 0 || isWide()) return;
-    if ((e.target as Element).closest('button')) return;
-    const el = sheet.current;
-    if (!el) return;
+  /* The finger's path for a drag that starts at `from`, shared by the top
+     strip (pointer) and the body (touch). */
+  const follow = (from: SheetHeight) => {
+    const el = sheet.current!;
     const H = el.offsetHeight;
     const vh = window.innerHeight;
     const halfY = Math.max(0, H - vh * 0.55);
-    const startY = height === 'full' ? 0 : halfY;
-    startDrag(e, {
-      decide: (dx, dy) => Math.abs(dy) > Math.abs(dx),
-      move: (_dx, dy) => {
+    const startY = from === 'full' ? 0 : halfY;
+    return {
+      move: (_dx: number, dy: number) => {
         const y = Math.max(0, startY + dy);
         el.style.transform = `translate3d(0,${y}px,0)`;
       },
-      end: (_dx, dy, _vx, vy, cancelled) => {
-        if (cancelled) return settle(height);
+      end: (_dx: number, dy: number, _vx: number, vy: number, cancelled: boolean) => {
+        if (cancelled) return settle(from);
         const y = Math.max(0, startY + dy);
         let to: SheetHeight | 'closed';
-        if (vy > 0.6) to = height === 'full' && y < halfY ? 'half' : 'closed';
+        if (vy > 0.6) to = from === 'full' && y < halfY ? 'half' : 'closed';
         else if (vy < -0.6) to = 'full';
         else to = y < halfY / 2 ? 'full' : y < halfY + (H - halfY) * 0.35 ? 'half' : 'closed';
         settle(to);
       },
+    };
+  };
+
+  const fromHead = (e: React.PointerEvent) => {
+    if (e.button > 0 || isWide()) return;
+    if ((e.target as Element).closest('button')) return;
+    if (!sheet.current) return;
+    startDrag(e, {
+      decide: (dx, dy) => Math.abs(dy) > Math.abs(dx),
+      ...follow(height),
       tap: () => setHeight(height === 'half' ? 'full' : 'half'),
     });
   };
+
+  /* The body follows the same rule as iOS sheets: scroll first, then the
+     sheet. Half up, a swipe up anywhere raises it to full. With the content
+     scrolled to the top, a swipe down drags the sheet down (to half, or away
+     by distance and speed). Otherwise the content scrolls. Sideways moves
+     are never ours (the dashboard's paging), nor is a held widget being
+     dragged to a new spot. */
+  const bodyGesture = (e: TouchEvent): TouchGesture | null => {
+    if (!room || isWide() || touchHeld.on || !sheet.current) return null;
+    const sc = scrollerOf(e.target, body.current);
+    const up = height === 'half';
+    const down = atTop(sc);
+    if (!up && !down) return null;
+    const mine = (dx: number, dy: number, k: number) => Math.abs(dy) > Math.abs(dx) * k && ((dy < 0 && up) || (dy > 0 && down));
+    return { maybe: (dx, dy) => mine(dx, dy, 1), decide: (dx, dy) => mine(dx, dy, 1.2), ...follow(height) };
+  };
+  const bodyRef = useRef(bodyGesture);
+  bodyRef.current = bodyGesture;
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    return bindTouch(el, (e) => bodyRef.current(e));
+  }, []);
 
   const title = top ? pageTitle(top.page, top.arg) : def?.title ?? '';
 

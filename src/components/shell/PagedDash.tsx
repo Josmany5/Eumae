@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { NotifyOpts } from '../../nav';
 import { PageNav, usePageKeys } from './PageNav';
 import { ItemMenu } from '../ItemMenu';
+import { touchHeld } from './drag';
 
 /* Shared paged dashboard for Console and Guild, laid out like phone home screens.
  *
@@ -231,6 +232,7 @@ export function PagedDash({
     const onEnd = () => {
       if (!touchDrag.current) return;
       touchDrag.current = false;
+      touchHeld.on = false;
       lastY.current = null;
       if (scrollLoop.current) cancelAnimationFrame(scrollLoop.current);
       scrollLoop.current = 0;
@@ -427,6 +429,7 @@ export function PagedDash({
                           holdTimer.current = null;
                           drag.current = { page: pi, idx: wi };
                           touchDrag.current = true;
+                          touchHeld.on = true;
                           setPicked({ page: pi, idx: wi });
                           navigator.vibrate?.(10);
                         }, 350);

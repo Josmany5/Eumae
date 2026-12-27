@@ -209,3 +209,11 @@ html[data-motion="reduce"] .shPage.leaving{ opacity:0; }
 /* The sheet already names the room; the dashboard's own "Console" heading
    (shown on wide screens) would say it twice. */
 .shScreen .dupT{ display:none; }
+
+/* Gestures, iPhone pass (Dec 26). The dimmed chat beside an open menu or rail
+   takes the swipe back, never a page scroll. Thread rows open their actions on
+   a press-and-hold, so no system callout or text selection on the hold. */
+.shScrim.open{ touch-action:none; }
+.shMenu .drRow{ -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; cursor:pointer;
+  transition:background .2s ease, transform .2s ease; }
+.shMenu .drRow.pressing{ background:var(--x-surface); transform:scale(.985); transition-delay:.12s; }

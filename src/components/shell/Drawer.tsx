@@ -19,17 +19,16 @@ interface DrawerProps {
   onThreadDelete?: (id: string) => void;
   /** The drawer element, for the shell's drag-to-open. */
   panelRef?: Ref<HTMLElement>;
-  /** Pointer-down on the drawer, for drag-to-close. */
-  onPointerDown?: (e: React.PointerEvent) => void;
 }
 
-/** A thread row that swipes left to reveal Delete and Export. */
-function SwipeRow({
+/** A thread row. Tap opens the chat; press and hold (or right-click) opens
+ *  its actions — Open, Rename, Export, Delete — the same ⋯ menu as everywhere.
+ *  It has no sideways swipe of its own: a swipe left anywhere on the menu
+ *  always closes the menu (his iPhone test, Dec 26). */
+const HOLD_MS = 450;
+function ThreadRow({
   thread: t,
   current,
-  open,
-  onOpen,
-  onClose,
   onPick,
   onDelete,
   onExport,
@@ -37,89 +36,89 @@ function SwipeRow({
 }: {
   thread: { id: string; title: string; updatedAt: number; from?: string; messages?: unknown[] };
   current: boolean;
-  open: boolean;
-  onOpen: () => void;
-  onClose: () => void;
   onPick: () => void;
   onDelete: () => void;
   onExport: () => void;
   onRename: (title: string) => void;
 }) {
-  const startX = useRef(0);
-  const liveDx = useRef(0);
-  const [shownDx, setShownDx] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const hold = useRef(0);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const [pressing, setPressing] = useState(false);
 
-  const onTouchStart = (e: React.TouchEvent) => {
-    startX.current = e.touches[0].clientX;
-    liveDx.current = 0;
-    setDragging(true);
+  const openMenu = () => row.current?.querySelector<HTMLButtonElement>('.imBtn')?.click();
+  const cancelHold = () => {
+    if (hold.current) window.clearTimeout(hold.current);
+    hold.current = 0;
+    start.current = null;
+    setPressing(false);
   };
-  const onTouchMove = (e: React.TouchEvent) => {
-    const delta = e.touches[0].clientX - startX.current;
-    liveDx.current = delta < 0 ? Math.max(delta, -140) : 0;
-    setShownDx(liveDx.current);
-  };
-  const onTouchEnd = () => {
-    setDragging(false);
-    if (liveDx.current < -60) onOpen();
-    else onClose();
-    liveDx.current = 0;
-    setShownDx(0);
-  };
+  useEffect(() => cancelHold, []);
 
   return (
-    <div className="swipeRow" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
-      <div className="swipeActions">
-        <button className="swExp" onClick={onExport} aria-label="Export chat">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-          </svg>
-        </button>
-        <button className="swDel" onClick={onDelete} aria-label="Delete chat">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6" />
-          </svg>
-        </button>
-      </div>
-      <div
-        className={`drSwipe${current ? ' on' : ''}`}
-        style={{
-          transform: open ? 'translateX(-140px)' : shownDx ? `translateX(${shownDx}px)` : undefined,
-          transition: dragging ? 'none' : undefined,
-        }}
-        onClick={() => {
-          if (open) onClose();
-          else onPick();
-        }}
-      >
-        <span className="g">{t.title}</span>
-        <span className="drDate">
-          {fmtListTime(t.updatedAt)}
-        </span>
-        <ItemMenu
-          name={t.title}
-          open={onPick}
-          rename={{ value: t.title, title: 'Rename chat', save: onRename }}
-          extra={[{ label: 'Export', onClick: onExport }]}
-          onDelete={onDelete}
-        />
-      </div>
+    <div
+      ref={row}
+      className={`drSwipe drRow${current ? ' on' : ''}${pressing ? ' pressing' : ''}`}
+      onTouchStart={(e) => {
+        if ((e.target as Element).closest('.imBtn') || e.touches.length > 1) return;
+        held.current = false;
+        start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        setPressing(true);
+        hold.current = window.setTimeout(() => {
+          hold.current = 0;
+          held.current = true;
+          setPressing(false);
+          navigator.vibrate?.(10);
+          openMenu();
+        }, HOLD_MS);
+      }}
+      onTouchMove={(e) => {
+        const s0 = start.current;
+        if (!s0 || !hold.current) return;
+        const p = e.touches[0];
+        if (Math.abs(p.clientX - s0.x) + Math.abs(p.clientY - s0.y) > 10) cancelHold();
+      }}
+      onTouchEnd={(e) => {
+        cancelHold();
+        /* A hold that opened the menu isn't also a tap on the row. */
+        if (held.current && e.cancelable) e.preventDefault();
+      }}
+      onTouchCancel={cancelHold}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (!held.current) openMenu();
+      }}
+      onClick={() => {
+        if (held.current) {
+          held.current = false;
+          return;
+        }
+        onPick();
+      }}
+    >
+      <span className="g">{t.title}</span>
+      <span className="drDate">{fmtListTime(t.updatedAt)}</span>
+      <ItemMenu
+        name={t.title}
+        open={onPick}
+        rename={{ value: t.title, title: 'Rename chat', save: onRename }}
+        extra={[{ label: 'Export', onClick: onExport }]}
+        onDelete={onDelete}
+      />
     </div>
   );
 }
 
-export default function Drawer({ open, onClose, onNewChat, onPage, onSettings, onOffice, currentThreadId, onThreadPick, onThreadDelete, panelRef, onPointerDown }: DrawerProps) {
+export default function Drawer({ open, onClose, onNewChat, onPage, onSettings, onOffice, currentThreadId, onThreadPick, onThreadDelete, panelRef }: DrawerProps) {
   /* Threads read fresh every time the drawer opens — App's cached copy goes
      stale when a title updates mid-chat (the 2026-10-10 stale list). */
   const [threads, setThreads] = useState<{ id: string; title: string; updatedAt: number; from?: string; messages?: unknown[] }[]>([]);
-  const [openRow, setOpenRow] = useState<string | null>(null);
   /* App's list changes on delete, Undo and rename: follow it, reading fresh. */
   const { threads: appThreads, renameThread } = useNav();
   useEffect(() => {
     if (open) {
       setThreads(getThreads());
-      setOpenRow(null);
     }
   }, [open, appThreads]);
   /* Filters the list below as you type. Nothing is saved. */
@@ -130,7 +129,7 @@ export default function Drawer({ open, onClose, onNewChat, onPage, onSettings, o
   return (
     <>
       <div className={`shScrim shMenuScrim${open ? ' open' : ''}`} onClick={onClose} />
-      <nav ref={panelRef} className={`shMenu${open ? ' open' : ''}`} aria-label="Menu" aria-hidden={!open} onPointerDown={onPointerDown}>
+      <nav ref={panelRef} className={`shMenu${open ? ' open' : ''}`} aria-label="Menu" aria-hidden={!open}>
         <div className="shMscroll">
           <button className="shMrow shMrowNew" onClick={onNewChat}>
             {SH_ICONS.pencil}
@@ -176,22 +175,13 @@ export default function Drawer({ open, onClose, onNewChat, onPage, onSettings, o
               </div>
             ) : (
               shown.map((t) => (
-                <SwipeRow
+                <ThreadRow
                   key={t.id}
                   thread={t}
                   current={t.id === currentThreadId}
-                  open={openRow === t.id}
-                  onOpen={() => setOpenRow(t.id)}
-                  onClose={() => setOpenRow(null)}
                   onPick={() => onThreadPick?.(t.id)}
-                  onDelete={() => {
-                    setOpenRow(null);
-                    onThreadDelete?.(t.id);
-                  }}
-                  onExport={() => {
-                    downloadThread(t.id);
-                    setOpenRow(null);
-                  }}
+                  onDelete={() => onThreadDelete?.(t.id)}
+                  onExport={() => downloadThread(t.id)}
                   onRename={(title) => renameThread(t.id, title)}
                 />
               ))

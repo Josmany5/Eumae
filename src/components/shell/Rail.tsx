@@ -9,17 +9,16 @@ interface RailProps {
   onClose: () => void;
   panelRef?: Ref<HTMLElement>;
   scrimRef?: Ref<HTMLDivElement>;
-  onPointerDown?: (e: React.PointerEvent) => void;
 }
 
 /** The right rail: the wrench, or a swipe left from chat. Desk first, then the
  *  Console rooms; each opens its sheet and the rail stays underneath, so
  *  closing the sheet lands you back here. */
-export default function Rail({ open, active, onPick, onClose, panelRef, scrimRef, onPointerDown }: RailProps) {
+export default function Rail({ open, active, onPick, onClose, panelRef, scrimRef }: RailProps) {
   return (
     <>
       <div ref={scrimRef} className={`shScrim shRailScrim${open ? ' open' : ''}`} onClick={onClose} />
-      <nav ref={panelRef} className={`shRail${open ? ' open' : ''}`} aria-label="Console" aria-hidden={!open} onPointerDown={onPointerDown}>
+      <nav ref={panelRef} className={`shRail${open ? ' open' : ''}`} aria-label="Console" aria-hidden={!open}>
         <p className="shRlabel">Console</p>
         {ROOMS.map((r) => (
           <div key={r.key} className="shRslot">

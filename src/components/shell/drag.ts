@@ -112,3 +112,150 @@ export const isWide = () => typeof window !== 'undefined' && window.matchMedia('
 export const reducedMotion = () =>
   typeof window !== 'undefined' &&
   (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce');
+
+/* ── Touch gestures (iPhone) ──
+ *
+ * On iOS a vertical swipe over anything that scrolls belongs to the browser:
+ * with `touch-action: pan-y` it claims the move and fires pointercancel, so
+ * pointer events can't take a swipe up on the chat or a swipe down on a
+ * sheet. Touch events can — a non-passive touchmove that calls preventDefault
+ * before the browser has started scrolling keeps the move for us.
+ *
+ * So every finger gesture over a scrollable area goes through here. The rule
+ * is scroll-then-gesture, like iOS sheets: a gesture says up front, from where
+ * the content sits when the finger lands, which direction could be its own
+ * (`maybe`). Moves in that direction are held back from the browser from the
+ * very first pixel (iOS decides on the first touchmove whether it scrolls);
+ * moves any other way are left alone, so the content scrolls. Past the slop
+ * the gesture decides for good (`decide`). */
+
+export interface TouchGesture {
+  /** Before the slop: could this move become ours? True holds it back from the browser. */
+  maybe?: (dx: number, dy: number) => boolean;
+  /** Past the slop: is it ours? false hands the rest of the touch to the browser. */
+  decide: (dx: number, dy: number) => boolean;
+  move: (dx: number, dy: number) => void;
+  end: (dx: number, dy: number, vx: number, vy: number, cancelled: boolean) => void;
+}
+
+/** A press elsewhere owns the finger right now (the dashboard's hold-to-drag).
+ *  Gestures that haven't gone live yet step aside while it's set. */
+export const touchHeld = { on: false };
+
+/** iOS's home-indicator strip: a touch that starts here is the system's. */
+export const HOME_ZONE = 20;
+
+/** Binds `begin` to touches on `el`. `begin` runs on touchstart and returns the
+ *  gesture this touch could be, or null. Returns the unbind function. */
+export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGesture | null): () => void {
+  let g: TouchGesture | null = null;
+  let id = -1;
+  let x0 = 0;
+  let y0 = 0;
+  let live = false;
+  let lt = 0;
+  let lx = 0;
+  let ly = 0;
+  let vx = 0;
+  let vy = 0;
+  const app = () => document.getElementById('app');
+  const find = (list: TouchList) => {
+    for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+    return null;
+  };
+  const finish = (cancelled: boolean, t: Touch | null) => {
+    const was = g;
+    g = null;
+    if (!was || !live) return;
+    live = false;
+    app()?.classList.remove('shDragging');
+    if (!cancelled) swallowNextClick();
+    was.end((t?.clientX ?? lx) - x0, (t?.clientY ?? ly) - y0, vx, vy, cancelled);
+  };
+  const onStart = (e: TouchEvent) => {
+    if (g) {
+      /* A second finger: let go of what we had. */
+      finish(true, null);
+      return;
+    }
+    if (e.touches.length > 1) return;
+    const t = e.changedTouches[0];
+    g = begin(e);
+    if (!g) return;
+    id = t.identifier;
+    x0 = lx = t.clientX;
+    y0 = ly = t.clientY;
+    lt = performance.now();
+    vx = vy = 0;
+    live = false;
+  };
+  const onMove = (e: TouchEvent) => {
+    if (!g) return;
+    const t = find(e.changedTouches);
+    if (!t) return;
+    const dx = t.clientX - x0;
+    const dy = t.clientY - y0;
+    if (!live) {
+      if (touchHeld.on) {
+        g = null;
+        return;
+      }
+      if (Math.hypot(dx, dy) < SLOP) {
+        if (e.cancelable && g.maybe?.(dx, dy)) e.preventDefault();
+        return;
+      }
+      if (!g.decide(dx, dy)) {
+        g = null;
+        return;
+      }
+      live = true;
+      app()?.classList.add('shDragging');
+    }
+    if (e.cancelable) e.preventDefault();
+    const now = performance.now();
+    const dt = Math.max(1, now - lt);
+    vx = (t.clientX - lx) / dt;
+    vy = (t.clientY - ly) / dt;
+    lt = now;
+    lx = t.clientX;
+    ly = t.clientY;
+    g.move(dx, dy);
+  };
+  const onEnd = (e: TouchEvent) => {
+    if (!g) return;
+    const t = find(e.changedTouches);
+    if (!t) return;
+    if (!live) {
+      g = null;
+      return;
+    }
+    finish(e.type === 'touchcancel', t);
+  };
+  el.addEventListener('touchstart', onStart, { passive: true });
+  el.addEventListener('touchmove', onMove, { passive: false });
+  el.addEventListener('touchend', onEnd);
+  el.addEventListener('touchcancel', onEnd);
+  return () => {
+    el.removeEventListener('touchstart', onStart);
+    el.removeEventListener('touchmove', onMove);
+    el.removeEventListener('touchend', onEnd);
+    el.removeEventListener('touchcancel', onEnd);
+  };
+}
+
+/** The nearest element between `target` and `stopAt` (inclusive) that scrolls
+ *  vertically right now, or null. */
+export function scrollerOf(target: EventTarget | null, stopAt: Element | null): HTMLElement | null {
+  let el = target instanceof Element ? target : null;
+  while (el) {
+    if (el.scrollHeight > el.clientHeight + 1) {
+      const oy = getComputedStyle(el).overflowY;
+      if (oy === 'auto' || oy === 'scroll') return el as HTMLElement;
+    }
+    if (el === stopAt) break;
+    el = el.parentElement;
+  }
+  return null;
+}
+export const atTop = (el: HTMLElement | null) => !el || el.scrollTop <= 1;
+export const atBottom = (el: HTMLElement | null) => !el || el.scrollHeight - el.scrollTop - el.clientHeight <= 2;
