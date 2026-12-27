@@ -1,26 +1,28 @@
 import { fmtListTime } from '../../stamp';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { getThreads, downloadThread } from '../../threads';
 import { ItemMenu } from '../ItemMenu';
 import { useNav } from '../../nav';
-import type { TabId } from './TabBar';
-import { PAGE_MENU } from './pageMenu';
-import { Icon } from './icons';
+import { MENU_PAGES, SH_ICONS } from './rooms';
 
 interface DrawerProps {
   open: boolean;
   onClose: () => void;
-  tab: TabId;
-  onPick: (label: string) => void;
-  onSearch: () => void;
+  onNewChat: () => void;
+  /** A full page from the menu (a key in PAGES): it slides in over the menu. */
+  onPage: (page: string) => void;
+  onSettings: () => void;
+  /** Eumae's office on this chat (attached items, Sandbox). */
+  onOffice: () => void;
   currentThreadId?: string | null;
   onThreadPick?: (id: string) => void;
   onThreadDelete?: (id: string) => void;
+  /** The drawer element, for the shell's drag-to-open. */
+  panelRef?: Ref<HTMLElement>;
+  /** Pointer-down on the drawer, for drag-to-close. */
+  onPointerDown?: (e: React.PointerEvent) => void;
 }
 
-/** The phone's second level: the same per-page menu the desktop rail shows,
- *  behind the hamburger. The mockup puts the search field above everything,
- *  so it does too. */
 /** A thread row that swipes left to reveal Delete and Export. */
 function SwipeRow({
   thread: t,
@@ -107,7 +109,7 @@ function SwipeRow({
   );
 }
 
-export default function Drawer({ open, onClose, tab, onPick, onSearch, currentThreadId, onThreadPick, onThreadDelete }: DrawerProps) {
+export default function Drawer({ open, onClose, onNewChat, onPage, onSettings, onOffice, currentThreadId, onThreadPick, onThreadDelete, panelRef, onPointerDown }: DrawerProps) {
   /* Threads read fresh every time the drawer opens — App's cached copy goes
      stale when a title updates mid-chat (the 2026-10-10 stale list). */
   const [threads, setThreads] = useState<{ id: string; title: string; updatedAt: number; from?: string; messages?: unknown[] }[]>([]);
@@ -115,86 +117,88 @@ export default function Drawer({ open, onClose, tab, onPick, onSearch, currentTh
   /* App's list changes on delete, Undo and rename: follow it, reading fresh. */
   const { threads: appThreads, renameThread } = useNav();
   useEffect(() => {
-    if (open && tab === 'chat') {
+    if (open) {
       setThreads(getThreads());
       setOpenRow(null);
     }
-  }, [open, tab, appThreads]);
+  }, [open, appThreads]);
+  /* Filters the list below as you type. Nothing is saved. */
   const [q, setQ] = useState('');
-
-  const submit = () => {
-    onSearch();
-    setQ('');
-  };
+  const term = q.trim().toLowerCase();
+  const shown = term ? threads.filter((t) => t.title.toLowerCase().includes(term)) : threads;
 
   return (
     <>
-      <div className={`dscrim${open ? ' open' : ''}`} onClick={onClose} />
-      <aside className={`drawer${open ? ' open' : ''}`}>
-        <div className="dh">Eumae</div>
-        <div className="db">
-          <div className="dsearch">
+      <div className={`shScrim shMenuScrim${open ? ' open' : ''}`} onClick={onClose} />
+      <nav ref={panelRef} className={`shMenu${open ? ' open' : ''}`} aria-label="Menu" aria-hidden={!open} onPointerDown={onPointerDown}>
+        <div className="shMscroll">
+          <button className="shMrow shMrowNew" onClick={onNewChat}>
+            {SH_ICONS.pencil}
+            New chat
+          </button>
+          <label className="shSearch">
+            {SH_ICONS.search}
             <input
               id="drawer-search"
+              type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search Eumae..."
-              onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
+              placeholder="Search chats"
+              aria-label="Search chats"
             />
+          </label>
+          <div className="shSep" />
+          <div className="shMgroup">
+            {MENU_PAGES.map((p) => (
+              <button key={p.page} className="shMrow" onClick={() => onPage(p.page)}>
+                {p.icon}
+                {p.label}
+              </button>
+            ))}
+            <button className="shMrow" onClick={() => onPage('search')}>
+              {SH_ICONS.search}
+              Search Eumae
+            </button>
+            <button className="shMrow" onClick={onOffice}>
+              {SH_ICONS.office}
+              Eumae&apos;s office
+            </button>
+            <button className="shMrow" onClick={onSettings}>
+              {SH_ICONS.settings}
+              Settings
+            </button>
           </div>
-          {PAGE_MENU[tab].map((s, i) => (
-            <div key={s.heading ?? i}>
-              {s.heading ? <div className="ds">{s.heading}</div> : null}
-              {s.heading === 'Recent chats' && tab === 'chat' ? (
-                <>
-                  {threads.length === 0 ? (
-                    <div className="dr ghost">
-                      <span className="g">No chats yet</span>
-                    </div>
-                  ) : (
-                    threads.map((t) => (
-                      <SwipeRow
-                        key={t.id}
-                        thread={t}
-                        current={t.id === currentThreadId}
-                        open={openRow === t.id}
-                        onOpen={() => setOpenRow(t.id)}
-                        onClose={() => setOpenRow(null)}
-                        onPick={() => onThreadPick?.(t.id)}
-                        onDelete={() => {
-                          setOpenRow(null);
-                          onThreadDelete?.(t.id);
-                        }}
-                        onExport={() => {
-                          downloadThread(t.id);
-                          setOpenRow(null);
-                        }}
-                        onRename={(title) => renameThread(t.id, title)}
-                      />
-                    ))
-                  )}
-                </>
-              ) : s.items.length === 0 ? (
-                <div className="dr ghost">
-                  <span className="g">{s.empty ?? 'Nothing here yet'}</span>
-                </div>
-              ) : (
-                s.items.map((it) => (
-                  <button key={it.label} className="dr" onClick={() => onPick(it.label)}>
-                    <Icon name={it.icon} />
-                    <span className={'g' + (it.soon ? ' soon' : '')}>{it.label}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          ))}
+          <p className="shMhead">Recent chats</p>
+          <div className="shThreads">
+            {shown.length === 0 ? (
+              <div className="dr ghost">
+                <span className="g">{term ? 'No chats match' : 'No chats yet'}</span>
+              </div>
+            ) : (
+              shown.map((t) => (
+                <SwipeRow
+                  key={t.id}
+                  thread={t}
+                  current={t.id === currentThreadId}
+                  open={openRow === t.id}
+                  onOpen={() => setOpenRow(t.id)}
+                  onClose={() => setOpenRow(null)}
+                  onPick={() => onThreadPick?.(t.id)}
+                  onDelete={() => {
+                    setOpenRow(null);
+                    onThreadDelete?.(t.id);
+                  }}
+                  onExport={() => {
+                    downloadThread(t.id);
+                    setOpenRow(null);
+                  }}
+                  onRename={(title) => renameThread(t.id, title)}
+                />
+              ))
+            )}
+          </div>
         </div>
-        <div className="df">
-          <button className="gearbtn" onClick={() => onPick('Settings')} aria-label="Settings">
-            <Icon name="gear" />
-          </button>
-        </div>
-      </aside>
+      </nav>
     </>
   );
 }

@@ -1,17 +1,21 @@
 import { discardFresh } from './focus';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import Header from './components/shell/Header';
-import TabBar, { type TabId } from './components/shell/TabBar';
+import { flushSync } from 'react-dom';
+import type { TabId } from './components/shell/tabs';
 import Drawer from './components/shell/Drawer';
 import AddSheet from './components/shell/AddSheet';
 import Toast from './components/shell/Toast';
 import Settings from './components/settings/Settings';
 import SignIn from './components/SignIn';
-import Sidebar from './components/shell/Sidebar';
 import Office from './components/shell/Office';
-import { Icon } from './components/shell/icons';
-import { SCREENS, LABELS } from './screens';
-import { PAGES, pageTitle } from './pages';
+import Rail from './components/shell/Rail';
+import RoomSheet, { type SheetHeight, type SheetPage } from './components/shell/RoomSheet';
+import PushPages, { SLIDE_MS } from './components/shell/PushPages';
+import ShortcutBar from './components/shell/ShortcutBar';
+import { ROOMS, SH_ICONS, type RoomKey } from './components/shell/rooms';
+import { startDrag, clamp, ownsSideways, reducedMotion } from './components/shell/drag';
+import ChatScreen from './screens/ChatScreen';
+import { PAGES } from './pages';
 import { NavContext, DEFAULT_TURN, type Nav, type PanelView, type Ref, type Turn, type NotifyOpts, type ToastMsg } from './nav';
 import {
   createThread,
@@ -30,29 +34,20 @@ import { useAuth } from './auth';
 import { startSync } from './sync';
 import { logEv } from './log';
 import { saveUpload, uploadData } from './uploads';
-import HomeScreen, { homeSections, type HomeDest, type Tile } from './screens/HomeScreen';
-import { openSbx, getSbx } from './sandbox';
-import { FullScreen } from './components/SandboxView';
-import { homeOn, deskOn, isPhone, HOME_EVENT } from './home';
-import { DeskBar, DeskIcons, Dock, WinBar } from './components/shell/Desk';
-import { HomeHandle, AppSwitcher } from './components/shell/AppSwitch';
 
-const CON_PAGES: { label: string; page: string | null }[] = [
-  { label: 'Today', page: null },
-  { label: 'Tasks', page: 'tasks' },
-  { label: 'Calendar', page: 'cal' },
-  { label: 'Events', page: 'events' },
-  { label: 'Goals', page: 'goals' },
-  { label: 'Projects', page: 'projects' },
-  { label: 'Notes', page: 'notes' },
-  { label: 'Flows', page: 'flows' },
-];
-
-/** A sub-page pushed on top of the current tab — the mockup's pageSt entry. */
+/** A full page pushed over chat — from the menu, or a "View" in chat. */
 interface Pushed {
   page: string;
   arg?: unknown;
 }
+
+/** How deep a stack of pages (or of pages inside a sheet) may get. A fourth
+ *  push drops the oldest, so going back never turns into a long walk. */
+const STACK_CAP = 3;
+const capped = <T,>(list: T[]): T[] => (list.length > STACK_CAP ? list.slice(-STACK_CAP) : list);
+
+/** Which launcher a sheet came from, so closing it lands you back there. */
+type Origin = 'rail' | 'bar' | null;
 
 /* The keyboard, honestly tracked. `visualViewport` is the one API that says
    what the keyboard actually did: when it opens, the viewport shrinks and
@@ -117,34 +112,41 @@ function Shell() {
   useEffect(() => {
     void startSync();
   }, []);
-  /* Reload restores where you were (tab + pushed pages + overlays) from the
-     boot snapshot; cold open lands on chat with an empty stack and closed
-     overlays. First render already knows — no effect-driven nav, which would
-     flash chat for a frame on every reload of Library/Studio/notes/Settings. */
-  const [tab, setTab] = useState<TabId>(() => snap.tab);
-  /* A saved page that no longer exists (a removed room's) is dropped, not shown as missing. */
-  const [stack, setStack] = useState<Pushed[]>(() => snap.stack.filter((p) => p.page in PAGES));
-  /* Graphite Midnight: the accent follows the space. Layout effect so the
-     first paint already has the right color, with no blue flash on reload
-     into Console or Guild. */
+
+  /* ── The shell (his spec, Dec 26) ───────────────────────────────────────
+     Chat is home base and always mounted. Over it, in order of height:
+       the menu (left drawer) and the rail (right) — launchers;
+       full pages from the menu, pushed in from the right;
+       a room's sheet, from the rail or the shortcut bar.
+     A launcher stays open under what it opened, so closing a page or a sheet
+     lands you back on the menu, rail or bar you came from. The shell saves no
+     data; reload restores only the full pages, as before. */
+  const [stack, setStack] = useState<Pushed[]>(() => capped(snap.stack.filter((p) => p.page in PAGES)));
+  const [leaving, setLeaving] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const [barOpen, setBarOpen] = useState(false);
+  const [room, setRoom] = useState<RoomKey | null>(null);
+  const [roomFrom, setRoomFrom] = useState<Origin>(null);
+  const [sheetHeight, setSheetHeight] = useState<SheetHeight>('half');
+  const [sheetStack, setSheetStack] = useState<SheetPage[]>([]);
+
+  /* The space follows what you're looking at: chat's accent on chat, the
+     Console's while a room or a page is up, so the pages keep their colors. */
+  const tab: TabId = room || stack.length ? 'console' : 'chat';
   useLayoutEffect(() => {
     document.documentElement.dataset.space = tab;
   }, [tab]);
-  const [railCollapsed, setRailCollapsed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  /* Settings' open state + section seed from boot. `settingsView` is owned
-     here rather than inside Settings so a reload inside Settings → Voice can
-     land back on Voice: Settings-local state died with the page, which is why
-     reloads used to drop you on chat with Settings gone. Null = its landing
-     rule (main on phone, Personalization on desktop). */
+
+  /* Settings' open state + section seed from boot, so a reload inside
+     Settings → Voice lands back on Voice. */
   const [settingsOpen, setSettingsOpen] = useState(() => snap.settingsOpen);
   const [settingsView, setSettingsView] = useState<string | null>(() => snap.settingsView);
   const [toast, setToast] = useState<ToastMsg | null>(null);
 
-  // The panel. `panelView` deliberately outlives `panelOpen`, so closing it and
-  // coming back lands you on the reading you were in, not back on Context.
-  // Both seed from boot, so a reload with the panel open restores the reading
-  // you were in rather than resetting to Context.
+  /* Eumae's office. No longer a door in the chrome: it opens where a page
+     asks for it (a tapped task, a made page, a plan) and from the menu's
+     "Eumae's office" row. `panelView` outlives `panelOpen`. */
   const [panelOpen, setPanelOpen] = useState(() => snap.panelOpen);
   /* Closing the office throws away a new item from More that was never saved (his call, Oct 25). */
   useEffect(() => {
@@ -159,34 +161,6 @@ function Shell() {
   const [turn, setTurnState] = useState<Turn>(DEFAULT_TURN);
 
   const notify = useCallback((msg: string, opts?: NotifyOpts) => setToast({ msg, undo: opts?.undo, id: Date.now() }), []);
-
-  /* Phone Home test (Oct 24): opt-in in Settings → Appearance. When on, a
-     phone opens on Home; a tile opens its screen, and the header's back
-     arrow on a top-level screen comes back here. */
-  const [homeEnabled, setHomeEnabled] = useState(homeOn);
-  const [showHome, setShowHome] = useState(() => homeOn() && isPhone());
-  /* A page made in chat, opened full screen from its Home tile (a phone has no
-     room for the panel). Desktop opens the panel instead. */
-  const [sbxFull, setSbxFull] = useState<string | null>(null);
-  /* Desktop Home (Oct 26): opt-in, wide screens only. */
-  const [deskEnabled, setDeskEnabled] = useState(deskOn);
-  const [wide, setWide] = useState(() => !isPhone());
-  useEffect(() => {
-    const m = window.matchMedia('(max-width:899px)');
-    const f = () => setWide(!m.matches);
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
-  }, []);
-  useEffect(() => {
-    const f = () => {
-      const on = homeOn();
-      setHomeEnabled(on);
-      setShowHome(on && isPhone());
-      setDeskEnabled(deskOn());
-    };
-    window.addEventListener(HOME_EVENT, f);
-    return () => window.removeEventListener(HOME_EVENT, f);
-  }, []);
 
   const closePanel = useCallback(() => setPanelOpen(false), []);
   const openPanel = useCallback((view?: PanelView) => {
@@ -259,35 +233,84 @@ function Shell() {
     [attach, notify],
   );
 
-  /* The `+` window's one page door, now that its Context section is retired
-     (§4.13): building a role. "Scope to a project" is the rail's row again and
-     toasts through `pickMenu` like every other unbuilt row, so there is no
-     second branch to keep in step here. */
-  const onCreateRole = useCallback((name?: string) => {
-    setTab('console');
-    setStack([name ? { page: 'role', arg: name } : { page: 'role' }]);
+  /* ── Rooms (sheets) ── */
+  const roomRef = useRef<RoomKey | null>(null);
+  roomRef.current = room;
+  const openRoom = useCallback((key: string, from: Origin = null) => {
+    if (!ROOMS.some((r) => r.key === key)) return;
+    setSheetStack([]);
+    setSheetHeight('half');
+    setRoomFrom(from);
+    setRoom(key as RoomKey);
   }, []);
+  /* Put away: the launcher it came from is still open underneath. */
+  const closeRoom = useCallback(() => {
+    setRoom(null);
+    setSheetStack([]);
+  }, []);
+  const sheetGo = useCallback((page: string, arg?: unknown) => {
+    setSheetStack((s) => capped([...s, arg === undefined ? { page } : { page, arg }]));
+  }, []);
+  const sheetBack = useCallback(() => setSheetStack((s) => s.slice(0, -1)), []);
 
-  // The mockup's go(): switching tab clears the page stack.
-  const goTab = useCallback((t: TabId) => {
+  /* ── Full pages ── */
+  const go = useCallback(
+    (page: string, arg?: unknown) => {
+      /* With a sheet up, a page opens inside it — never hidden behind it. */
+      if (roomRef.current) return sheetGo(page, arg);
+      setLeaving(false);
+      setStack((s) => capped([...s, arg === undefined ? { page } : { page, arg }]));
+    },
+    [sheetGo],
+  );
+  const leavingRef = useRef(false);
+  const back = useCallback(() => {
+    if (leavingRef.current) return;
+    if (reducedMotion()) {
+      setStack((s) => s.slice(0, -1));
+      return;
+    }
+    leavingRef.current = true;
+    setLeaving(true);
+    window.setTimeout(() => {
+      setStack((s) => s.slice(0, -1));
+      setLeaving(false);
+      leavingRef.current = false;
+    }, SLIDE_MS);
+  }, []);
+  const swipedBack = useCallback(() => setStack((s) => s.slice(0, -1)), []);
+
+  /** Back to chat with nothing over it. */
+  const toChat = useCallback(() => {
     setStack([]);
-    setTab(t);
+    setRoom(null);
+    setSheetStack([]);
+    setMenuOpen(false);
+    setRailOpen(false);
+    setBarOpen(false);
   }, []);
+  /* Older callers still speak in tabs: 'chat' is home base; 'console' clears
+     the launchers so the page they open next is the one you see. */
+  const goTab = useCallback(
+    (t: TabId) => {
+      if (t === 'chat') return toChat();
+      setMenuOpen(false);
+      setRailOpen(false);
+      setBarOpen(false);
+    },
+    [toChat],
+  );
 
-  /* Opening a page is deliberately not logged. The one page that exists — Search —
-     is opened by the shell, not by a tab, so filing it under the tab you happen to
-     be standing on would write "Guild · Opened Search" into a log about a Guild
-     that does nothing. It comes back when a page carries the tab it belongs to. */
-  const go = useCallback((page: string, arg?: unknown) => {
-    setStack((s) => [...s, arg === undefined ? { page } : { page, arg }]);
-  }, []);
-
-  const back = useCallback(() => setStack((s) => s.slice(0, -1)), []);
+  /* Settings opened from the menu returns to the menu: the menu stays under it. */
   const openSettings = useCallback((view?: string) => {
     if (view) setSettingsView(view);
     setSettingsOpen(true);
   }, []);
-  const openSearch = useCallback(() => go('search'), [go]);
+
+  /* The `+` window's one page door: building a role, as a full page. */
+  const onCreateRole = useCallback((name?: string) => {
+    setStack([name ? { page: 'role', arg: name } : { page: 'role' }]);
+  }, []);
 
   /* Chat threads — App owns them so the drawer ("New chat", "Recent chats")
      and ChatScreen read the same state. */
@@ -326,7 +349,7 @@ function Shell() {
   const switchThread = useCallback((id: string) => {
     setCurrentThreadId(id);
     setCurrentId(id);
-    setDrawerOpen(false);
+    setMenuOpen(false);
     goTab('chat');
   }, [goTab]);
 
@@ -374,6 +397,7 @@ function Shell() {
       depth: stack.length,
       goTab,
       openSettings,
+      openRoom: (key: string) => openRoom(key),
       notify,
       panelOpen,
       panelView,
@@ -401,6 +425,7 @@ function Shell() {
       stack.length,
       goTab,
       openSettings,
+      openRoom,
       notify,
       panelOpen,
       panelView,
@@ -424,358 +449,215 @@ function Shell() {
     ],
   );
 
-  const top = stack.length ? stack[stack.length - 1] : null;
-  const def = top ? PAGES[top.page] : undefined;
-  const Screen = SCREENS[tab];
-
-  // One handler for the rail and the drawer, so a row behaves the same
-  // wherever it is clicked.
-  const pickMenu = useCallback(
-    (label: string) => {
-      setDrawerOpen(false);
-      if (label === 'Settings') {
-        setSettingsOpen(true);
-        return;
-      }
-      if (label === 'New chat') {
-        newChat();
-        return;
-      }
-      if (label === 'Notes') {
-        go('notes');
-        return;
-      }
-      /* The rail's "Attach an item" opens the one file input, exactly as the
-         paperclip does — not the `+` window, which is behavior-only now (§4.13)
-         and could not attach anything if it opened. §4.4 is kept: this row and
-         the paperclip both call `pickFile`, so there is still one input and no
-         second picker. Attaching does not open the panel (§4.3); it lands in the
-         panel's Context reading, which is where it is read back. */
-      if (label === 'Attach an item') {
-        goTab('chat');
-        pickFile();
-        return;
-      }
-      if (label === 'Scope to a project') {
-        go('projects');
-        return;
-      }
-      /* Menu rows that navigate: every page they point at exists in PAGES.
-         Labels come from PAGE_MENU (rail + drawer share it). Anything
-         without a row here toasts, as before. */
-      const hit = {
-        Tasks: { tab: 'console', page: 'tasks' },
-        Events: { tab: 'console', page: 'events' },
-        Calendar: { tab: 'console', page: 'cal' },
-        Goals: { tab: 'console', page: 'goals' },
-        Projects: { tab: 'console', page: 'projects' },
-        Flows: { tab: 'console', page: 'flows' },
-      }[label];
-      if (hit) {
-        const ht = hit as { tab?: TabId; page?: string; arg?: unknown };
-        if (ht.tab && ht.tab !== tab) goTab(ht.tab);
-        if (ht.page) go(ht.page, ht.arg);
-        return;
-      }
-      notify(`${label} arrives with its screen`);
-    },
-    [go, goTab, notify, pickFile, newChat, tab],
-  );
-
-  /* Apps left open behind Home, newest first: where you were in each. */
-  const [curApp, setCurApp] = useState<string | null>(null);
-  const [openApps, setOpenApps] = useState<{ key: string; title: string; tab: TabId; stack: Pushed[] }[]>([]);
-  const [switcher, setSwitcher] = useState(false);
-  const saveCur = useCallback(() => {
-    if (!curApp) return;
-    const t = stack.length ? pageTitle(stack[stack.length - 1].page, stack[stack.length - 1].arg) : LABELS[tab];
-    setOpenApps((l) => [{ key: curApp, title: t, tab, stack }, ...l.filter((a) => a.key !== curApp)]);
-  }, [curApp, stack, tab]);
-  const goHome = useCallback(() => {
-    saveCur();
-    setPanelOpen(false);
-    setSwitcher(false);
-    setShowHome(true);
-  }, [saveCur]);
-  const openSwitcher = useCallback(() => {
-    saveCur();
-    setSwitcher(true);
-  }, [saveCur]);
-  const resumeApp = useCallback(
-    (key: string) => {
-      const a = openApps.find((x) => x.key === key);
-      if (!a) return false;
-      setTab(a.tab);
-      setStack(a.stack);
-      setCurApp(key);
-      setPanelOpen(false);
-      setSwitcher(false);
-      setShowHome(false);
-      return true;
-    },
-    [openApps],
-  );
-  const closeApp = useCallback(
-    (key: string) => {
-      setOpenApps((l) => l.filter((a) => a.key !== key));
-      if (key === curApp) setCurApp(null);
-    },
-    [curApp],
-  );
-  const dismissSwitcher = useCallback(() => {
-    setSwitcher(false);
-    if (!curApp) setShowHome(true);
-  }, [curApp]);
-
-  const openFromHome = useCallback(
-    (d: HomeDest, name?: string) => {
-      if (name && 'tab' in d) {
-        /* Console tiles are pages of one app, so a saved window only resumes
-           while it still sits on the tile's own page: open Tasks, switch to
-           Calendar in the pills, and the Tasks tile opens Tasks again. */
-        const a = openApps.find((x) => x.key === name);
-        const same = !!a && (d.tab !== 'console' || (a.tab === 'console' && (a.stack[0]?.page ?? null) === (d.page ?? null)));
-        if (same && resumeApp(name)) return;
-        if (a) setOpenApps((l) => l.filter((x) => x.key !== name));
-      }
-      if ('soon' in d) {
-        notify(`${d.soon} is coming soon.`);
-        return;
-      }
-      if ('settings' in d) {
-        setSettingsOpen(true);
-        return;
-      }
-      /* A page they made: the Sandbox panel over the app, wherever they are.
-         Nothing to resume — the page is the destination. */
-      if ('sbx' in d) {
-        setShowHome(false);
-        setCurApp(null);
-        openSbx(d.sbx);
-        if (isPhone()) setSbxFull(d.sbx);
-        else openPanel('sandbox');
-        return;
-      }
-      setShowHome(false);
-      setCurApp('office' in d ? null : name ?? null);
-      if ('office' in d) {
-        goTab('console');
-        openPanel(d.office);
-        return;
-      }
-      goTab(d.tab);
-      if (d.page) go(d.page, d.arg);
-    },
-    [go, goTab, notify, openPanel, resumeApp, openApps],
-  );
-
-  /* Persist where you are on every change, so a reload restores it. One small
-     sync JSON write — no render, no debounce to lose the last step. Overlays
-     ride along: Settings open + section, panel open + reading — reload restores
-     them, cold open ignores them. */
+  /* Persist where you are, so a reload restores the open pages and overlays
+     (the same small write as before; sheets and launchers start closed). */
   useEffect(() => {
-    saveNav(tab, stack, settingsOpen, settingsView, panelOpen, panelView);
-  }, [tab, stack, settingsOpen, settingsView, panelOpen, panelView]);
+    saveNav(stack.length ? 'console' : 'chat', stack, settingsOpen, settingsView, panelOpen, panelView);
+  }, [stack, settingsOpen, settingsView, panelOpen, panelView]);
 
-  /* First paint lands with transitions off (tokens.css `#app.booting`): the
-     parked drawer/panel/sheets would otherwise slide visibly on mount during
-     a fast reload. One frame is enough — the browser has placed everything by
-     then, and every later open/close animates as before. Hook order: these run
-     unconditionally, above, in the same order every render. */
+  /* First paint lands with transitions off (tokens.css `#app.booting`). */
   const [booting, setBooting] = useState(true);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setBooting(false));
     return () => cancelAnimationFrame(frame);
   }, []);
 
-
   const kbdOpen = useKeyboardOpen();
-  const appMode = homeEnabled && !showHome && isPhone();
-  const pillPage = !!top && stack.length === 1 && CON_PAGES.some((c) => c.page === top.page);
 
-  /* Desktop Home: which tile the window shows, which apps are open (dock
-     dots), and whether the window is closed or minimized. */
-  const deskMode = deskEnabled && wide;
-  const [deskOpen, setDeskOpen] = useState<string[]>([]);
-  const [winHidden, setWinHidden] = useState(false);
-  useEffect(() => {
-    if (deskMode) setPanelOpen(true);
-  }, [deskMode]);
-  const deskTiles = useMemo(() => homeSectionsFlat(), []);
-  const root = stack[0]?.page ?? null;
-  const curTile =
-    deskTiles.find((t) => 'tab' in t.to && t.to.tab === tab && (t.to.page ?? null) === root) ??
-    deskTiles.find((t) => 'tab' in t.to && t.to.tab === tab && !t.to.page) ??
-    null;
-  const winTitle = curTile?.n ?? (top ? pageTitle(top.page, top.arg) : LABELS[tab]);
-  const openDesk = (t: Tile) => {
-    const d = t.to;
-    if ('soon' in d) {
-      notify(`${d.soon} is coming soon.`);
-      return;
-    }
-    if ('settings' in d) {
-      setSettingsOpen(true);
-      return;
-    }
-    if ('office' in d) {
-      openPanel(d.office);
-      return;
-    }
-    if ('sbx' in d) {
-      openSbx(d.sbx);
-      openPanel('sandbox');
-      setWinHidden(false);
-      return;
-    }
-    goTab(d.tab);
-    if (d.page) go(d.page, d.arg);
-    setWinHidden(false);
-    setDeskOpen((l) => (l.includes(t.n) ? l : [...l, t.n]));
+  /* ── Gestures from chat ──
+     Swipe right on chat: the menu follows your finger. Swipe left: the rail.
+     Touch only — on a desktop a mouse drag over chat is text selection, and
+     the two buttons do the job. Up and down stay the chat's own scroll. */
+  const chatCol = useRef<HTMLDivElement>(null);
+  const menuEl = useRef<HTMLElement>(null);
+  const railEl = useRef<HTMLElement>(null);
+  const railScrimEl = useRef<HTMLDivElement>(null);
+  const anyOver = menuOpen || railOpen || !!room || stack.length > 0 || settingsOpen || addOpen;
+
+  const drawPanel = (el: HTMLElement | null, side: 'left' | 'right', p: number) => {
+    if (!el) return;
+    el.style.transform = `translate3d(${side === 'left' ? (p - 1) * 100 : (1 - p) * 100}%,0,0)`;
+  };
+  const drawScrim = (el: Element | null | undefined, p: number, max: number) => {
+    if (el instanceof HTMLElement) el.style.opacity = String(p * max);
+  };
+  const clearDrawn = (...els: (Element | null | undefined)[]) => {
+    for (const el of els) if (el instanceof HTMLElement) el.removeAttribute('style');
+  };
+  const menuScrim = () => menuEl.current?.previousElementSibling;
+
+  const onChatPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || e.button > 0 || anyOver) return;
+    if (ownsSideways(e.target, chatCol.current)) return;
+    if ((e.target as Element).closest('.shBar, .shGrip, .shTop')) return;
+    let side: 'left' | 'right' | null = null;
+    startDrag(e, {
+      decide: (dx, dy) => {
+        if (Math.abs(dx) < Math.abs(dy) * 1.2) return false;
+        side = dx > 0 ? 'left' : 'right';
+        if (barOpen) setBarOpen(false);
+        return true;
+      },
+      move: (dx) => {
+        if (side === 'left') {
+          const p = clamp(dx / (menuEl.current?.offsetWidth || 300), 0, 1);
+          drawPanel(menuEl.current, 'left', p);
+          drawScrim(menuScrim(), p, 0.6);
+        } else {
+          const p = clamp(-dx / (railEl.current?.offsetWidth || 92), 0, 1);
+          drawPanel(railEl.current, 'right', p);
+          drawScrim(railScrimEl.current, p, 0.4);
+        }
+      },
+      end: (dx, _dy, vx, _vy, cancelled) => {
+        if (side === 'left') {
+          const p = clamp(dx / (menuEl.current?.offsetWidth || 300), 0, 1);
+          const open = !cancelled && ((p > 0.4 && vx > -0.3) || vx > 0.5);
+          flushSync(() => setMenuOpen(open));
+          clearDrawn(menuEl.current, menuScrim());
+        } else {
+          const p = clamp(-dx / (railEl.current?.offsetWidth || 92), 0, 1);
+          const open = !cancelled && ((p > 0.4 && vx < 0.3) || vx < -0.5);
+          flushSync(() => setRailOpen(open));
+          clearDrawn(railEl.current, railScrimEl.current);
+        }
+      },
+    });
   };
 
-  const appClass = [
-    deskMode ? 'deskMode' : '',
-    railCollapsed ? 'railCollapsed' : '',
-    panelOpen ? 'panelOpen' : '',
-    booting ? 'booting' : '',
-    kbdOpen ? 'kbd-open' : '',
-    showHome ? 'homeOn' : '',
-    appMode ? 'appMode' : '',
-  ]
+  /* Swipe the menu back left, or the rail back right, to close it. A thread
+     row's own swipe (Delete, Export) is left alone. */
+  const onMenuPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || e.button > 0 || stack.length) return;
+    if ((e.target as Element).closest('.swipeRow, input')) return;
+    startDrag(e, {
+      decide: (dx, dy) => dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.2,
+      move: (dx) => {
+        const p = clamp(1 + dx / (menuEl.current?.offsetWidth || 300), 0, 1);
+        drawPanel(menuEl.current, 'left', p);
+        drawScrim(menuScrim(), p, 0.6);
+      },
+      end: (dx, _dy, vx, _vy, cancelled) => {
+        const p = clamp(1 + dx / (menuEl.current?.offsetWidth || 300), 0, 1);
+        flushSync(() => setMenuOpen(cancelled || (p > 0.6 && vx > -0.5)));
+        clearDrawn(menuEl.current, menuScrim());
+      },
+    });
+  };
+  const onRailPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || e.button > 0 || room) return;
+    startDrag(e, {
+      decide: (dx, dy) => dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.2,
+      move: (dx) => {
+        const p = clamp(1 - dx / (railEl.current?.offsetWidth || 92), 0, 1);
+        drawPanel(railEl.current, 'right', p);
+        drawScrim(railScrimEl.current, p, 0.4);
+      },
+      end: (dx, _dy, vx, _vy, cancelled) => {
+        const p = clamp(1 - dx / (railEl.current?.offsetWidth || 92), 0, 1);
+        flushSync(() => setRailOpen(cancelled || (p > 0.6 && vx < 0.5)));
+        clearDrawn(railEl.current, railScrimEl.current);
+      },
+    });
+  };
+
+  /* The bar sits just above the composer: follow the composer's height. */
+  useEffect(() => {
+    const col = chatCol.current;
+    const foot = col?.querySelector('.chatFoot');
+    if (!col || !foot) return;
+    const put = () => col.style.setProperty('--shCompH', `${(foot as HTMLElement).offsetHeight}px`);
+    put();
+    const ro = new ResizeObserver(put);
+    ro.observe(foot);
+    return () => ro.disconnect();
+  }, []);
+
+  /* Escape closes the top-most thing, one at a time. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || settingsOpen || addOpen || panelOpen) return;
+      if (room) return sheetStack.length ? sheetBack() : closeRoom();
+      if (stack.length) return back();
+      if (menuOpen) return setMenuOpen(false);
+      if (railOpen) return setRailOpen(false);
+      if (barOpen) return setBarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsOpen, addOpen, panelOpen, room, sheetStack.length, stack.length, menuOpen, railOpen, barOpen, sheetBack, closeRoom, back]);
+
+  const appClass = ['shell', panelOpen ? 'panelOpen' : '', railOpen ? 'railOpen' : '', booting ? 'booting' : '', kbdOpen ? 'kbd-open' : '']
     .filter(Boolean)
     .join(' ');
 
   return (
     <NavContext.Provider value={nav}>
-      <div id="app" className={appClass || undefined}>
-        {deskMode ? (
-          <>
-            <DeskBar app={winHidden ? 'Desktop' : winTitle} onSearch={() => { setWinHidden(false); openSearch(); }} />
-            <DeskIcons onOpen={openDesk} />
-            <Dock open={winHidden ? deskOpen.filter((n) => n !== curTile?.n) : deskOpen} current={winHidden ? null : curTile?.n ?? null} onOpen={openDesk} />
-          </>
-        ) : null}
-        <Sidebar
-          active={tab}
-          onSelect={goTab}
-          onSettings={openSettings}
-          onSearch={openSearch}
-          onPick={pickMenu}
-          onCollapse={() => setRailCollapsed((c) => !c)}
-          threads={threads}
-          currentThreadId={currentThreadId}
-          onThreadPick={switchThread}
-          onThreadDelete={removeThread}
-          onThreadRename={renameThread}
-        />
-        <div className={'col' + (deskMode && winHidden ? ' dkHidden' : '') + (deskMode && stack.length === 1 && curTile && 'tab' in curTile.to && curTile.to.page === root ? ' dkRoot' : '')}>
-          {deskMode ? (
-            <WinBar
-              title={winTitle}
-              onClose={() => {
-                setDeskOpen((l) => l.filter((n) => n !== curTile?.n));
-                setWinHidden(true);
-              }}
-              onMin={() => setWinHidden(true)}
-              onZoom={togglePanel}
-            />
-          ) : null}
-          {showHome ? (
-            <HomeScreen
-              onOpen={openFromHome}
-              onSearch={() => {
-                setShowHome(false);
-                openSearch();
-              }}
-            />
-          ) : (
-          <>
-          <Header
-            title={top ? pageTitle(top.page, top.arg) : LABELS[tab]}
-            onMenu={appMode && tab !== 'chat' ? undefined : () => setDrawerOpen(true)}
-            onHome={homeEnabled ? goHome : undefined}
-            onActivity={() => openPanel()}
-            onBack={
-              appMode
-                ? /* Home mode: Back always works. A sub-page goes back a page;
-                     a pill page goes up to the app's first page; the app's
-                     first page goes Home. Chat keeps its menu (threads). */
-                  top
-                  ? pillPage
-                    ? () => setStack([])
-                    : back
-                  : tab === 'chat'
-                    ? undefined
-                    : goHome
-                : top
-                  ? back
-                  : homeEnabled && isPhone()
-                    ? () => setShowHome(true)
-                    : undefined
-            }
-          />
-          <main id="mn" className={`tab-${tab}`}>
-            {top ? (
-              <div className="pageWrap">
-                {/* Mobile uses the header's back button; this bar is desktop-only. */}
-                <div className="backbar">
-                  {homeEnabled ? (
-                    <button className="hb" onClick={goHome} aria-label="Home">
-                      <Icon name="hm" />
-                    </button>
-                  ) : null}
-                  <button className="hb" onClick={back} aria-label="Back">
-                    <Icon name="bk" />
-                  </button>
-                  <div className="tt">{pageTitle(top.page, top.arg)}</div>
-                  <div className="bbsp" />
-                </div>
-                <div className="pageBody">
-                  {def ? (
-                    <def.page arg={top.arg} />
-                  ) : (
-                    <div className="empty">No page named &ldquo;{top.page}&rdquo;.</div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <Screen />
-            )}
+      <div id="app" className={appClass}>
+        <div className="col shChat" ref={chatCol} onPointerDown={onChatPointerDown}>
+          <header className="shTop">
+            <button className="shIconBtn" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen}>
+              {SH_ICONS.menu}
+            </button>
+            <div className="shTopT" />
+            <button className="shIconBtn" onClick={() => setRailOpen((o) => !o)} aria-label="Open the Console rail" aria-expanded={railOpen}>
+              {SH_ICONS.tool}
+            </button>
+          </header>
+          <main id="mn" className="tab-chat">
+            <ChatScreen />
           </main>
-          {appMode ? <HomeHandle onHome={goHome} onSwitch={openSwitcher} /> : <TabBar active={tab} onChange={goTab} />}
-          </>
-          )}
-          {showHome && homeEnabled ? <HomeHandle onHome={openSwitcher} onSwitch={openSwitcher} /> : null}
-          {switcher ? (
-            <AppSwitcher
-              apps={openApps.map((a) => ({ key: a.key, title: a.title }))}
-              onPick={(k) => resumeApp(k)}
-              onCloseApp={closeApp}
-              onHome={goHome}
-              onDismiss={dismissSwitcher}
-            />
-          ) : null}
+          <ShortcutBar
+            open={barOpen}
+            setOpen={setBarOpen}
+            active={roomFrom === 'bar' ? room : null}
+            onPick={(k) => openRoom(k, 'bar')}
+          />
         </div>
-        <Office
-          tab={tab}
-          open={panelOpen}
-          view={panelView}
-          onView={setPanelView}
-          onClose={closePanel}
-          onToggle={togglePanel}
-        />
+
+        <Office tab={tab} open={panelOpen} view={panelView} onView={setPanelView} onClose={closePanel} />
 
         <Drawer
-          open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
-          tab={tab}
-          onPick={pickMenu}
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          onNewChat={newChat}
+          onPage={(page) => {
+            setLeaving(false);
+            setStack([{ page }]);
+          }}
+          onSettings={() => openSettings()}
+          onOffice={() => {
+            setMenuOpen(false);
+            openPanel('context');
+          }}
           currentThreadId={currentThreadId}
           onThreadPick={switchThread}
           onThreadDelete={removeThread}
-          onSearch={openSearch}
+          panelRef={menuEl}
+          onPointerDown={onMenuPointerDown}
         />
+        <Rail
+          open={railOpen}
+          active={roomFrom === 'rail' ? room : null}
+          onPick={(k) => openRoom(k, 'rail')}
+          onClose={() => setRailOpen(false)}
+          panelRef={railEl}
+          scrimRef={railScrimEl}
+          onPointerDown={onRailPointerDown}
+        />
+
+        <PushPages stack={stack} leaving={leaving} onBack={back} onSwipedBack={swipedBack} />
+
+        <RoomSheet
+          room={room}
+          height={sheetHeight}
+          setHeight={setSheetHeight}
+          stack={sheetStack}
+          go={sheetGo}
+          back={sheetBack}
+          onClose={closeRoom}
+        />
+
         <Settings open={settingsOpen} view={settingsView} onView={setSettingsView} onClose={() => setSettingsOpen(false)} notify={notify} />
         <AddSheet open={addOpen} onClose={() => setAddOpen(false)} onCreateRole={onCreateRole} />
 
@@ -785,22 +667,7 @@ function Shell() {
         <input id="file-input" ref={fileRef} type="file" onChange={onFile} hidden />
 
         <Toast toast={toast} onDone={() => setToast(null)} />
-
-        {/* The full-screen page a Home tile opened (phone). FullScreen is a
-            portal with its own close button and Escape; a missing item (deleted
-            in chat) simply closes it. */}
-        {sbxFull ? <SbxFullById id={sbxFull} onClose={() => setSbxFull(null)} /> : null}
       </div>
     </NavContext.Provider>
   );
-}
-
-function SbxFullById({ id, onClose }: { id: string; onClose: () => void }) {
-  const item = getSbx(id);
-  return item ? <FullScreen item={item} onClose={onClose} /> : null;
-}
-
-/** Every Home tile, flat, for the desktop window's title and dock. */
-function homeSectionsFlat(): Tile[] {
-  return homeSections().flatMap((x) => x.tiles);
 }

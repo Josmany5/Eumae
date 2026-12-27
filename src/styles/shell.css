@@ -1,0 +1,211 @@
+/* The new shell (Dec 26): chat in the centre, a menu on the left, a rail on
+   the right, sheets from the bottom, a shortcut bar above the composer.
+   Graphite Midnight, taken from his swipe prototype, for the chrome only:
+   the drawer, rail, sheets, bar and page tops. The pages inside keep their
+   own look (tokens.css). */
+
+:root{
+  --x-bg:#0e0f12; --x-surface:#17191e; --x-surface-2:#1e2027; --x-sheet:#131519; --x-menu:#121317;
+  --x-border:rgba(255,255,255,.07); --x-border-2:rgba(255,255,255,.12);
+  --x-text:#f3f4f6; --x-muted:#8b8f98;
+  --x-accent:#8b93ff; --x-accent-soft:rgba(139,147,255,.16);
+  --x-push:cubic-bezier(0,0,.2,1);     /* ease-out, the push */
+  --x-glide:cubic-bezier(.32,.72,0,1); /* drawers and sheets */
+}
+html[data-theme="light"]{
+  --x-bg:#f2f2f7; --x-surface:#fff; --x-surface-2:#e9e9ee; --x-sheet:#f7f7fa; --x-menu:#fbfbfd;
+  --x-border:rgba(0,0,0,.08); --x-border-2:rgba(0,0,0,.14);
+  --x-text:#111216; --x-muted:#6b6b70;
+  --x-accent:#5a62e0; --x-accent-soft:rgba(90,98,224,.12);
+}
+
+/* One column at every width: chat. The office (Eumae's panel) still takes a
+   real right column on a wide screen while it is open. */
+#app.shell{ grid-template-columns:minmax(0,1fr); }
+@media (min-width:900px){
+  #app.shell{ grid-template-columns:minmax(0,1fr); }
+  #app.shell.panelOpen{ grid-template-columns:minmax(0,1fr) 360px; }
+}
+#app.shDragging .shMenu, #app.shDragging .shRail, #app.shDragging .shScrim,
+#app.shDragging .shSheet, #app.shDragging .shBar, #app.shDragging .shPage{ transition:none !important; }
+
+.shI{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.shIconBtn{ width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--x-text); flex:none;
+  transition:background .16s ease; }
+.shIconBtn:active{ background:var(--x-surface); }
+.shIconBtn[aria-expanded="true"]{ background:var(--x-accent-soft); color:var(--x-accent); }
+@media (hover:hover){ .shIconBtn:hover{ background:var(--x-surface); } }
+
+/* Chat, home base. Sideways moves on it belong to the shell (menu, rail);
+   up and down stay the browser's scroll. */
+.shChat{ position:relative; }
+.shChat #mn, .shChat .chatScroll, .shChat .chatFoot{ touch-action:pan-y pinch-zoom; }
+.shTop{ flex:none; display:flex; justify-content:space-between; align-items:center; gap:8px;
+  padding:calc(4px + env(safe-area-inset-top)) 10px 2px; position:relative; z-index:3; }
+.shTopT{ flex:1; min-width:0; text-align:center; font-size:calc(15px + var(--fsUp, 0px)); font-weight:600; color:var(--x-muted);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Scrims under the menu and the rail. */
+.shScrim{ position:fixed; inset:0; z-index:30; background:#000; opacity:0; pointer-events:none;
+  transition:opacity .3s ease; }
+.shMenuScrim.open{ opacity:.6; pointer-events:auto; }
+.shRailScrim.open{ opacity:.4; pointer-events:auto; }
+
+/* The menu: a drawer from the left. */
+.shMenu{ position:fixed; top:0; bottom:0; left:0; width:min(82%, 340px); z-index:31; background:var(--x-menu); color:var(--x-text);
+  border-right:1px solid var(--x-border); box-shadow:20px 0 50px rgba(0,0,0,.4);
+  transform:translate3d(-100%,0,0); visibility:hidden;
+  transition:transform .34s var(--x-glide), visibility 0s linear .34s; }
+.shMenu.open{ transform:none; visibility:visible; transition:transform .34s var(--x-glide), visibility 0s; }
+#app.shDragging .shMenu{ visibility:visible; }
+.shMscroll{ touch-action:pan-y pinch-zoom; height:100%; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+  padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 20px); }
+.shMscroll::-webkit-scrollbar{ display:none; }
+.shMrow{ width:100%; min-height:44px; display:flex; align-items:center; gap:12px; padding:0 10px; border-radius:12px;
+  text-align:left; font-size:calc(15px + var(--fsUp, 0px)); color:var(--x-text); }
+.shMrow:active, .shMrow.active{ background:var(--x-surface); }
+@media (hover:hover){ .shMrow:hover{ background:var(--x-surface); } }
+.shMrow .shI{ color:var(--x-muted); width:20px; height:20px; }
+.shMrowNew{ font-weight:600; }
+.shMrowNew .shI{ color:var(--x-accent); }
+.shSearch{ display:flex; align-items:center; gap:10px; height:44px; margin:10px 0 6px; padding:0 14px; border-radius:14px;
+  background:var(--x-surface); border:1px solid var(--x-border); color:var(--x-muted); }
+.shSearch .shI{ width:18px; height:18px; }
+.shSearch input{ flex:1; min-width:0; background:none; border:0; outline:none; color:var(--x-text); font-size:16px; }
+.shSearch input::placeholder{ color:var(--x-muted); }
+.shSep{ height:1px; background:var(--x-border); margin:8px 10px; }
+.shMhead{ margin:0; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--x-muted); padding:18px 10px 6px; }
+.shThreads{ margin:0 -12px; }
+.shMenu .drSwipe{ background:var(--x-menu); color:var(--x-text); padding:6px 22px; }
+.shMenu .drSwipe.on{ background:var(--x-surface); }
+.shMenu .dr.ghost{ padding:10px 22px; }
+
+/* The rail: slim, from the right. */
+.shRail{ touch-action:pan-y pinch-zoom; position:fixed; top:0; bottom:0; right:0; width:92px; z-index:31; background:var(--x-menu); color:var(--x-muted);
+  border-left:1px solid var(--x-border); box-shadow:-20px 0 50px rgba(0,0,0,.4);
+  display:flex; flex-direction:column; align-items:center; gap:2px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain;
+  padding:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px);
+  transform:translate3d(100%,0,0); visibility:hidden;
+  transition:transform .34s var(--x-glide), visibility 0s linear .34s; }
+.shRail::-webkit-scrollbar{ display:none; }
+.shRail.open{ transform:none; visibility:visible; transition:transform .34s var(--x-glide), visibility 0s; }
+#app.shDragging .shRail{ visibility:visible; }
+.shRlabel{ margin:0 0 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+.shRslot{ display:flex; flex-direction:column; align-items:center; }
+.shRitem{ width:80px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:6px 0; border-radius:16px;
+  font-size:12px; color:var(--x-muted); }
+.shRbox{ position:relative; width:46px; height:46px; border-radius:15px; display:grid; place-items:center;
+  background:var(--x-surface); border:1px solid var(--x-border); color:var(--x-text); transition:transform .16s ease; }
+.shRitem:active .shRbox{ transform:scale(.92); }
+.shRitem.active .shRbox{ background:var(--x-surface-2); outline:1px solid var(--x-border-2); }
+.shRitemDesk{ color:var(--x-text); font-weight:600; }
+.shRitemDesk .shRbox{ background:var(--x-accent-soft); color:var(--x-accent); border-color:transparent;
+  box-shadow:0 0 0 1.5px var(--x-accent), 0 0 20px rgba(139,147,255,.35); }
+.shRdiv{ width:40px; height:1px; background:var(--x-border-2); margin:6px 0; }
+
+/* Full-screen pages from the menu: they push in from the right. */
+.shPage{ position:fixed; inset:0; z-index:33; display:flex; flex-direction:column; background:var(--bg);
+  box-shadow:-20px 0 50px rgba(0,0,0,.45);
+  animation:shPushIn .25s var(--x-push) backwards;
+  transition:transform .25s var(--x-push), opacity .25s var(--x-push); }
+.shPage.leaving{ transform:translate3d(100%,0,0); }
+.shPage.under{ pointer-events:none; }
+@keyframes shPushIn{ from{ transform:translate3d(100%,0,0); } to{ transform:none; } }
+#app.booting .shPage{ animation:none; }
+.shPtop{ flex:none; display:flex; align-items:center; gap:4px; padding:calc(4px + env(safe-area-inset-top)) 16px 6px 6px;
+  background:var(--bg); color:var(--x-text); }
+.shPtitle{ margin:0; font-size:calc(20px + var(--fsUp, 0px)); font-weight:600; letter-spacing:-.01em; color:var(--tx);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shPtop .shIconBtn{ color:var(--tx); }
+/* The strip a back-swipe starts on. Thin, so it never takes a tap meant for the page. */
+.shEdge{ position:absolute; top:0; bottom:0; left:0; width:18px; z-index:5; touch-action:none; }
+.shPage .backbar{ display:none !important; }
+
+/* Sheets: half up, full, or away. */
+.shSscrim{ position:fixed; inset:0; z-index:34; background:#000; opacity:0; pointer-events:none; transition:opacity .34s ease; }
+.shSscrim.open{ opacity:.5; pointer-events:auto; }
+.shSheet{ position:fixed; left:0; right:0; bottom:0; top:calc(env(safe-area-inset-top) + 8px); z-index:35;
+  background:var(--x-sheet); color:var(--tx); border:1px solid var(--x-border); border-bottom:0; border-radius:28px 28px 0 0;
+  box-shadow:0 -20px 60px rgba(0,0,0,.5); overflow:hidden;
+  transition:transform .38s var(--x-glide), visibility 0s; }
+.shSheet.full{ transform:none; }
+.shSheet.half{ transform:translate3d(0,calc(100% - 55dvh),0); }
+.shSheet.closed{ transform:translate3d(0,calc(100% + 30px),0); visibility:hidden;
+  transition:transform .34s var(--x-glide), visibility 0s linear .34s; }
+.shSinner{ height:100%; display:flex; flex-direction:column; }
+/* Half up, the sheet's column ends at the screen's edge, so the page's own
+   bottom controls sit where you can reach them. */
+.shSheet.half .shSinner{ height:55dvh; }
+.shShead{ flex:none; touch-action:none; cursor:grab; padding:8px 12px 6px 20px; user-select:none; -webkit-user-select:none; }
+.shHandle{ width:40px; height:5px; border-radius:3px; background:var(--x-border-2); margin:0 auto 8px; }
+.shStrow{ display:flex; align-items:center; gap:4px; }
+.shSback{ margin-left:-12px; }
+.shStitle{ flex:1; min-width:0; margin:0; font-size:calc(22px + var(--fsUp, 0px)); font-weight:600; letter-spacing:-.01em; color:var(--x-text);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shSclose .shI{ color:var(--x-muted); }
+.shSbody{ flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.shSbody > .pageWrap{ flex:1; min-height:0; }
+.shScreen{ flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 16px calc(16px + env(safe-area-inset-bottom)); }
+.shSbody .pageBody{ overscroll-behavior:contain; }
+.shSbody .backbar{ display:none !important; }
+
+/* The shortcut bar and its handle, just above the composer. */
+.shGrip{ position:absolute; left:50%; width:140px; margin-left:-70px; height:26px; bottom:var(--shCompH, 76px); z-index:4;
+  display:flex; align-items:flex-end; justify-content:center; padding-bottom:6px; touch-action:none; }
+.shGrip i{ width:36px; height:4px; border-radius:2px; background:var(--x-border-2); }
+.shGrip.hidden{ visibility:hidden; }
+#app.kbd-open .shGrip{ display:none; }
+.shBar{ position:absolute; left:0; right:0; bottom:var(--shCompH, 76px); z-index:4; background:var(--x-surface);
+  border:1px solid var(--x-border); border-bottom:0; border-radius:26px 26px 0 0; padding:0 0 12px;
+  box-shadow:0 -18px 40px rgba(0,0,0,.45); color:var(--x-text);
+  transform:translate3d(0,calc(100% + 8px),0); opacity:0; visibility:hidden; pointer-events:none;
+  transition:transform .38s var(--x-glide), opacity .25s ease, visibility 0s linear .38s; }
+.shBar.open{ transform:none; opacity:1; visibility:visible; pointer-events:auto;
+  transition:transform .38s var(--x-glide), opacity .25s ease, visibility 0s; }
+#app.shDragging .shBar{ visibility:visible; }
+.shBarHead{ display:flex; justify-content:center; padding:10px 0 8px; touch-action:none; cursor:grab; }
+.shBarHead i{ width:36px; height:4px; border-radius:2px; background:var(--x-border-2); }
+.shRow{ display:flex; gap:6px; overflow-x:auto; padding:2px 16px 4px; touch-action:pan-x; scrollbar-width:none; overscroll-behavior-x:contain; }
+.shRow::-webkit-scrollbar{ display:none; }
+.shTile{ flex:none; width:72px; display:flex; flex-direction:column; align-items:center; gap:6px; padding:2px 0; }
+.shTbox{ width:54px; height:54px; border-radius:17px; background:var(--x-surface-2); border:1px solid var(--x-border); display:grid; place-items:center; }
+.shTile.active .shTbox{ outline:1px solid var(--x-border-2); }
+.shTl{ font-size:12px; color:var(--x-text); }
+
+/* Wide screens: same model. The menu and rail stay drawers; a room opens as
+   a panel on the right instead of a bottom sheet (no half height, no drag). */
+@media (min-width:900px){
+  .shSheet, .shSheet.half, .shSheet.full{ top:0; left:auto; right:0; bottom:0; width:min(480px, 44vw);
+    border-radius:0; border:0; border-left:1px solid var(--x-border); transform:none; box-shadow:-20px 0 60px rgba(0,0,0,.4); }
+  .shSheet.closed{ transform:translate3d(calc(100% + 30px),0,0); }
+  .shSheet.half .shSinner{ height:100%; }
+  .shShead{ cursor:default; padding-top:14px; }
+  .shHandle{ display:none; }
+  .shSscrim.open{ opacity:.25; }
+  /* The rail stays beside an open room, above its scrim, so another room is
+     one click away. The office keeps its column; everything stops at its edge. */
+  #app.railOpen .shRail{ z-index:36; }
+  #app.railOpen .shSheet{ right:92px; }
+  #app.panelOpen .shRail{ right:360px; }
+  #app.panelOpen .shSheet{ right:360px; }
+  #app.panelOpen.railOpen .shSheet{ right:452px; }
+  #app.panelOpen .shPage{ right:360px; }
+  .shPage .pageBody{ padding-top:8px; }
+}
+
+/* Reduced motion (system or Settings): nothing travels, it fades. */
+@media (prefers-reduced-motion: reduce){
+  .shPage{ animation:shFadeIn .18s linear backwards; }
+  .shPage.leaving{ transform:none; opacity:0; }
+  .shMenu, .shRail, .shBar{ transform:none !important; opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+  .shMenu.open, .shRail.open, .shBar.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
+  .shSheet{ transition:opacity .18s linear !important; }
+  .shSheet.closed{ opacity:0; }
+}
+html[data-motion="reduce"] .shPage{ animation:none; }
+html[data-motion="reduce"] .shPage.leaving{ opacity:0; }
+@keyframes shFadeIn{ from{ opacity:0; } to{ opacity:1; } }
+
+/* The sheet already names the room; the dashboard's own "Console" heading
+   (shown on wide screens) would say it twice. */
+.shScreen .dupT{ display:none; }

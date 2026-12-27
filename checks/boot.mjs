@@ -2,11 +2,11 @@
 /* Boot check — the reload-keeps / reopen-fresh rule, against the real code.
  *
  *  boot.ts + threads.ts are storage-only, but they are TypeScript and pull
- *  TabBar's TabId type and nav's PanelView. Like checks/chat.mjs,
+ *  shell/tabs.ts's TabId type and nav's PanelView. Like checks/chat.mjs,
  *  this transpiles the real sources with the project's own esbuild and runs
  *  the rule for real against stubbed storages — no browser, no network.
  *  request.ts is stubbed at the type level (ThreadTurn/ApiChatBody) and
- *  TabBar at TabId; everything asserted below runs real logic.
+ *  tabs.ts at TabId; everything asserted below runs real logic.
  *
  *  Exit codes: 0 everything holds, 1 something does not.
  */
@@ -57,7 +57,7 @@ const js = transformSync(
   { loader: 'ts' },
 ).code
   // The sources use `export` — strip it so the bundle runs in a Function.
-  // boot.ts also imports TabId from TabBar: drop that line, the stub above
+  // boot.ts also imports TabId from shell/tabs: drop that line, the stub above
   // carries the type.
   .replace(/^import type \{ TabId \} from '[^']*';/gm, '')
   .replace(/^export (function|const|let|interface|type|async function) /gm, '$1 ')

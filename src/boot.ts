@@ -25,7 +25,7 @@ import {
   type Thread,
 } from './threads';
 
-import type { TabId } from './components/shell/TabBar';
+import type { TabId } from './components/shell/tabs';
 import { PANEL_VIEWS, type PanelView } from './nav';
 
 export interface Boot {
@@ -60,7 +60,7 @@ export interface BootPlace {
   arg?: unknown;
 }
 
-/* The valid tabs, mirrored from TabBar's TABS (the UI list owns labels; this
+/* The valid tabs, mirrored from shell/tabs.ts (the UI list owns labels; this
    owns boot validity). A hand-edited or stale stored tab boots to chat, never
    to nowhere. Update both if tabs change. */
 const BOOT_TABS: TabId[] = ['chat', 'console'];

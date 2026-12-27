@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Thread } from './threads';
-import type { TabId } from './components/shell/TabBar';
+import type { TabId } from './components/shell/tabs';
 
 /** The right panel's three readings, one panel rather than three.
  *
@@ -73,9 +73,9 @@ export const DEFAULT_TURN: Turn = {
 /**
  * The shell's navigation stack — the mockup's `pageSt` + `goPage` + `pageBack`.
  *
- *   go('tasks')    push a sub-page on top of the current tab
- *   back()         pop it (no-op at the tab root)
- *   goTab('chat')  switch tab — clears the stack, exactly like the mockup's go()
+ *   go('tasks')    push a full page (inside a sheet, a page inside the sheet)
+ *   back()         pop it
+ *   goTab('chat')  back to chat — closes pages and sheets
  *
  * Pages register in src/pages/index.tsx. Any screen or page can reach this
  * with useNav(), so nothing has to be prop-drilled through the shell.
@@ -104,6 +104,9 @@ export interface Nav {
   depth: number;
   goTab: (tab: TabId) => void;
   openSettings: (view?: string) => void;
+  /** Open one of the rail's rooms as its sheet: 'desk', 'today', 'tasks',
+   *  'cal', 'notes', 'goals', 'projects' or 'flows' (shell/rooms.tsx). */
+  openRoom: (key: string) => void;
 
   /** Say something small and short-lived — the mockup's one global `toast()`,
    *  which it reaches for from everywhere. App owns the one that exists; the mic
@@ -169,6 +172,7 @@ export const NavContext = createContext<Nav>({
   depth: 0,
   goTab: () => {},
   openSettings: (_view?: string) => {},
+  openRoom: () => {},
   notify: () => {},
   panelOpen: false,
   panelView: 'context',

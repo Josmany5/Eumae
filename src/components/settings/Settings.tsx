@@ -1,4 +1,3 @@
-import { setHomeOn, setDeskOn } from '../../home';
 import { setSkin, useSkin } from '../../skin';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../shell/icons';
@@ -187,8 +186,6 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
   // what puts it in a backup and lets Delete everything clear it. The default is
   // whatever boot applied in index.html — when nothing is stored yet, that value
   // already followed the OS, so the pane can't disagree with the screen.
-  const [homeScr, setHomeScr] = useStored('homeScreen', false);
-  const [deskScr, setDeskScr] = useStored('deskHome', false);
   const [theme, setTheme] = useStored('theme', document.documentElement.dataset.theme || 'dark');
   const skin = useSkin();
   /* The voice is stored as the name a request sends (`voices.ts`) rather than as
@@ -620,20 +617,6 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
             <div className="seg" style={{ padding: '12px 16px' }}>
               <button className={theme === 'dark' ? 'on' : ''} onClick={() => pickTheme('dark')}>Dark</button>
               <button className={theme === 'light' ? 'on' : ''} onClick={() => pickTheme('light')}>Light</button>
-            </div>
-            {/* Phone Home test (Oct 24): opens on an apps home on phone. */}
-            <div className="card cardPad">
-              <div className="gr">
-                <div className="g"><b>Home screen</b><div className="xs m">Phone only. Eumae opens on a home of apps; the back arrow returns to it.</div></div>
-                <Toggle on={homeScr} onClick={() => { setHomeScr(!homeScr); setHomeOn(!homeScr); }} label="Home screen" />
-              </div>
-            </div>
-            {/* Desktop Home (Oct 26): apps on a desktop, a window, Eumae beside it, a dock. */}
-            <div className="card cardPad">
-              <div className="gr">
-                <div className="g"><b>Desktop home</b><div className="xs m">Desktop only. Your apps sit on a desktop and open in a window, with Eumae beside it and a dock below.</div></div>
-                <Toggle on={deskScr} onClick={() => { setDeskScr(!deskScr); setDeskOn(!deskScr); }} label="Desktop home" />
-              </div>
             </div>
           </>
         )}

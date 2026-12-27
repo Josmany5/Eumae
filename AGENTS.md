@@ -171,6 +171,22 @@ repeat a two-screen ask back before building, discuss scope before features,
 small UI fixes ship directly, push to `main` (Vercel deploys), never call
 something working unless a check or a person watched it.
 
+**Changed on branch `redesign` — the new shell (2026-12-26, his spec).** Chat
+is the centre and home base; the tab bar, the desktop sidebar, the phone Home
+and Desktop Home tests (and their two Settings toggles) are gone. `src/App.tsx`
+holds the shell: a menu drawer (top-left button or swipe right on chat) whose
+pages push in full screen from the right (`PushPages.tsx`, back arrow, swipe
+from the left edge); a right rail (wrench or swipe left: Desk, Today, Tasks,
+Calendar, Notes, Goals, Projects, Flows) whose rooms open as bottom sheets,
+half up by default (`RoomSheet.tsx`; a panel on the right at >= 900px); a
+shortcut bar pulled up from the handle just above the composer
+(`ShortcutBar.tsx`). The sheets render the existing pages unchanged
+(`rooms.tsx`); Desk shows the office's old Desk block. Launchers stay open
+under what they opened, so closing a page or sheet returns there; stacks cap
+at 3. Eumae's office opens only where a page asks for it, or from the menu.
+Gestures share `drag.ts`. Chrome styles: `src/styles/shell.css`. Navigation
+only — the shell saves no data (the existing nav restore still reopens pages).
+
 **The owner's standing rules (2026-12-21) — these outrank anything below:**
 - **Never assume, ask first.** When a request leaves a choice open — a name, a
   path, two ways to do it — ask before building. The owner answers quickly; a

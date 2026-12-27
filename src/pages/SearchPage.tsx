@@ -1,24 +1,26 @@
 import { useState } from 'react';
 import { useNav } from '../nav';
 import { Icon } from '../components/shell/icons';
-import type { TabId } from '../components/shell/TabBar';
+import { ROOMS } from '../components/shell/rooms';
+
+const ICON: Record<string, string> = { desk: 'clk', today: 'clk', tasks: 'chk', cal: 'cal', notes: 'doc', goals: 'str', projects: 'fol', flows: 'zap' };
 
 /**
  * The first real sub-page, and the proof that the back button works.
  *
  * It searches the app's genuine destinations — not mock rows. It grows for
- * free: add a tab in SCREENS/LABELS or a page in PAGES and it shows up here.
+ * free: add a room to the rail (shell/rooms.tsx) and it shows up here.
  */
 interface Dest {
   id: string;
   label: string;
-  kind: 'Tab' | 'Settings';
+  kind: 'Chat' | 'Console' | 'Settings';
   icon: string;
 }
 
 const DESTS: Dest[] = [
-  { id: 'chat', label: 'Chat', kind: 'Tab', icon: 'chat' },
-  { id: 'console', label: 'Console', kind: 'Tab', icon: 'clk' },
+  { id: 'chat', label: 'Chat', kind: 'Chat', icon: 'chat' },
+  ...ROOMS.map((r): Dest => ({ id: r.key, label: r.label, kind: 'Console', icon: ICON[r.key] ?? 'clk' })),
   { id: 'settings', label: 'Settings', kind: 'Settings', icon: 'gear' },
 ];
 
@@ -32,8 +34,10 @@ export default function SearchPage() {
   const open = (d: Dest) => {
     if (d.kind === 'Settings') {
       nav.openSettings();
+    } else if (d.kind === 'Chat') {
+      nav.goTab('chat');
     } else {
-      nav.goTab(d.id as TabId);
+      nav.openRoom(d.id);
     }
   };
 

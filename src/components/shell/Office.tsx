@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from './icons';
-import type { TabId } from './TabBar';
+import type { TabId } from './tabs';
 import { logEv, useLog, type LogFiled } from '../../log';
 import { useNav, type Mode, type Model, type PanelView, type Thinking } from '../../nav';
 import { getRoles } from '../../roles';
@@ -27,7 +27,6 @@ import { SandboxView, useSbx } from '../SandboxView';
 import { getOpenSbx, getSbx, latestForThread, wantsAThing, thingHint, extractHtml, hideHtmlWhileStreaming, addFromReply, openSbx, saidNoHint } from '../../sandbox';
 import { SbxRow } from '../SandboxView';
 import { getCurrentThreadId } from '../../threads';
-import { EumaeIcon } from './Header';
 import { getGoals, goalPct, goalCount } from '../../goals';
 
 /** Eumae's office: the right panel on desktop, a peek bar and a sheet on a phone.
@@ -612,7 +611,9 @@ function Empty({ title, note }: { title: string; note: string }) {
   );
 }
 
-function Desk() {
+/** The Desk as it stands today. The rail's Desk sheet shows this same block
+ *  until the Desk is redesigned (his plan, Dec 26). */
+export function Desk() {
   return (
     <>
       <Empty
@@ -695,10 +696,9 @@ interface OfficeProps {
   view: PanelView;
   onView: (view: PanelView) => void;
   onClose: () => void;
-  onToggle: () => void;
 }
 
-export default function Office({ tab, open, view, onView, onClose, onToggle }: OfficeProps) {
+export default function Office({ tab, open, view, onView, onClose }: OfficeProps) {
   /* A tapped item gets its own tab, first, on the Console's office only
      (Tasks, Calendar, Goals… all live under Console). */
   const focus = useFocus();
@@ -708,11 +708,6 @@ export default function Office({ tab, open, view, onView, onClose, onToggle }: O
   return (
     <>
       <div className={`pscrim${open ? ' open' : ''}`} onClick={onClose} />
-      {!open ? (
-        <button className="pHandle" onClick={onToggle} aria-label="Open Eumae's office" title="Eumae's office">
-          <EumaeIcon />
-        </button>
-      ) : null}
 
       <aside className={`panel office${open ? ' open' : ''}`} aria-label="Eumae's office" aria-hidden={!open}>
         <div className="oHead">
