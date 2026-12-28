@@ -2656,7 +2656,8 @@ select.itIn{ text-align-last:right; padding-right:8px; }
 .chat .msg.eumae .bubble strong, .chat .msg.eumae .bubble b{ font-weight:700; }
 /* Your messages and the send button: solid rail purple, the same fill as
    the Tasks number badge (his pick, Dec 28). */
-.chat .msg.you .bubble{ background:var(--x-accent); color:var(--x-on-accent); border-radius:22px; box-shadow:none; }
+.chat .msg.you .bubble{ background:var(--x-accent); color:var(--x-on-accent); border-radius:22px; box-shadow:none;
+  font-size:calc(17px + var(--fsUp, 0px)); font-weight:600; line-height:1.45; letter-spacing:-.005em; }
 .chat .msg.you .md-link{ color:var(--x-on-accent); }
 .cmpSend:not([aria-disabled="true"]){ background:var(--x-accent); color:var(--x-on-accent); }
 .chat .msg.eumae .mrow{ margin-left:-5px; }
