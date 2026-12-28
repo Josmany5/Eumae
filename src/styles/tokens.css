@@ -676,8 +676,7 @@ input[type=checkbox]{ accent-color:var(--ac); }
 .chatDown{ position:absolute; left:50%; transform:translateX(-50%); top:-48px;
   width:36px; height:36px; border-radius:50%;
   display:inline-flex; align-items:center; justify-content:center;
-  background:var(--card2); border:1px solid var(--hair); color:var(--tx);
-  box-shadow:0 4px 14px rgba(0,0,0,.35); }
+  background:var(--card); border:1px solid var(--hair); color:var(--tx); }
 .chatDown:hover{ background:var(--card3); }
 .chatDown:active{ transform:translateX(-50%) scale(.94); }
 .chatDown svg{ width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:1.9;
@@ -721,16 +720,17 @@ input[type=checkbox]{ accent-color:var(--ac); }
   border-radius:50%; flex:none; }
 .attachX:hover{ background:var(--card3); color:var(--tx); }
 
-/* Straight from the mockup's `#composer .in` (line 83): radius 28, padding
-   6/6/6/8, shadow 0 4px 24px rgba(0,0,0,.35). `align-items` is the one change —
+/* From the mockup's `#composer .in` (line 83): radius 28, padding 6/6/6/8.
+   Its heavy shadow is gone (Dec 28). `align-items` is the one change —
    the mockup's field is a single-line `<input>`, ours grows, so the buttons ride
    the last line instead of floating in the middle of a paragraph. */
 .cmp{ display:flex; align-items:flex-end; gap:6px; padding:6px 6px 6px 8px;
-  background:color-mix(in srgb, var(--card) 82%, transparent);
-  -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2);
+  /* Flat (his ask, Dec 28): a solid surface with a thin hairline edge, no
+     drop shadow, no glow — it sits on the screen rather than floating. */
+  background:var(--card);
   border:1px solid var(--hair); border-radius:28px;
-  box-shadow:0 4px 24px rgba(0,0,0,.35);
-  transition:transform .6s cubic-bezier(.22,1,.36,1), border-color .18s ease, box-shadow .18s ease; }
+  box-shadow:none;
+  transition:transform .6s cubic-bezier(.22,1,.36,1), border-color .18s ease; }
 /* Typing pops the bar: focus-within lifts it a hair and warms the border
    toward the accent, so the composer answers the tap. */
 /* Tap = pop: the bar squishes then springs up when the field takes focus.
@@ -746,9 +746,7 @@ input[type=checkbox]{ accent-color:var(--ac); }
    back on release. Scale-only (no translate swing, that was the shake).
    600ms ease-out-expo both directions: slow and smooth. */
 .cmp.held{ transform:scale(1.06); }
-.cmp:focus-within{ transform:translateY(-1px);
-  border-color:color-mix(in srgb, var(--ac) 45%, var(--hair));
-  box-shadow:0 8px 28px rgba(0,0,0,.4), 0 0 0 4px var(--acsoft); }
+.cmp:focus-within{ border-color:color-mix(in srgb, var(--ac) 35%, var(--hair)); }
 /* No-JS fallback: scripts disabled means the Web Animations pop never runs,
    so a `.pop` class still answers first focus with the keyframe. */
 .cmp.pop{ animation:cmpTapPop .32s cubic-bezier(.34,1.56,.64,1); }
@@ -758,8 +756,7 @@ input[type=checkbox]{ accent-color:var(--ac); }
 /* The ring is the whole hover story: the pill lifts slightly, and the accent
    only shows up when you're actually in it. No border-colour jump mid-hover. */
 .cmp:hover{ border-color:var(--card3); }
-.cmp:focus-within{ border-color:color-mix(in srgb, var(--ac) 45%, var(--hair));
-  box-shadow:0 10px 34px rgba(0,0,0,.42); }
+
 .cmpIn{ flex:1; min-width:0; max-height:160px; overflow-y:auto; padding:10px 6px;
   resize:none; border:0; background:none; color:var(--tx); font-size:calc(16px + var(--fsUp, 0px)); line-height:1.5; }
 .cmpIn:focus{ outline:none; }
@@ -782,10 +779,8 @@ input[type=checkbox]{ accent-color:var(--ac); }
    colour of itself, so it reads as the primary action without a label. */
 .cmpSend{ width:40px; height:40px; flex:none; border-radius:50%; display:inline-flex;
   align-items:center; justify-content:center; background:var(--ac); color:var(--acink);
-  box-shadow:0 2px 12px color-mix(in srgb, var(--ac) 40%, transparent);
   transition:transform .15s ease, box-shadow .18s ease, opacity .18s ease; }
-.cmpSend:hover:not([aria-disabled="true"]){ transform:translateY(-1px);
-  box-shadow:0 5px 18px color-mix(in srgb, var(--ac) 55%, transparent); }
+.cmpSend:hover:not([aria-disabled="true"]){ filter:brightness(1.06); }
 .cmpSend:active:not([aria-disabled="true"]), .cmpSend.pressing:not([aria-disabled="true"]){ transform:scale(.88); }
 /* Empty: plainly off (grey, muted arrow), not a faded accent that reads as
    "maybe". It is not `disabled` (Composer.tsx), so a tap on it is held by
