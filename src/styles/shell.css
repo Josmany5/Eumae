@@ -8,7 +8,8 @@
   --x-bg:#0e0f12; --x-surface:#17191e; --x-surface-2:#1e2027; --x-sheet:#131519; --x-menu:#121317;
   --x-border:rgba(255,255,255,.07); --x-border-2:rgba(255,255,255,.12);
   --x-text:#f3f4f6; --x-muted:#8b8f98;
-  --x-accent:#8b93ff; --x-accent-soft:rgba(139,147,255,.16);
+  --x-accent:#8b93ff; --x-accent-soft:rgba(139,147,255,.16); --x-on-accent:#0e0f12;
+  --sh-rail-w:92px;
   --x-push:cubic-bezier(0,0,.2,1);     /* ease-out, the push */
   --x-glide:cubic-bezier(.32,.72,0,1); /* drawers and sheets */
   /* One motion recipe for every shell surface (Dec 27): the menu, the rail,
@@ -27,7 +28,7 @@ html[data-theme="light"]{
   --x-bg:#f2f2f7; --x-surface:#fff; --x-surface-2:#e9e9ee; --x-sheet:#f7f7fa; --x-menu:#fbfbfd;
   --x-border:rgba(0,0,0,.08); --x-border-2:rgba(0,0,0,.14);
   --x-text:#111216; --x-muted:#6b6b70;
-  --x-accent:#5a62e0; --x-accent-soft:rgba(90,98,224,.12);
+  --x-accent:#5a62e0; --x-accent-soft:rgba(90,98,224,.12); --x-on-accent:#fff;
   /* Light mode: no black dim and no grey smudge (his report, Dec 27). A faint
      tint, a hairline edge, at most a very soft short shadow. */
   --sh-tint:rgba(0,0,0,.08); --sh-tint-sheet:rgba(0,0,0,.12); --sh-tint-bar:rgba(0,0,0,.1);
@@ -116,8 +117,27 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 .shMenu .drSwipe.on{ background:var(--x-surface); }
 .shMenu .dr.ghost{ padding:10px 22px; }
 
-/* The rail: slim, from the right. */
-.shRail{ touch-action:pan-y pinch-zoom; position:fixed; top:0; bottom:0; right:0; width:92px; z-index:31; background:var(--x-menu); color:var(--x-muted);
+/* The rail: slim, from the right, in line with the chat (his call, Dec 27).
+   No dim: the chat stays usable beside it. One layout change per open or
+   close, never one per frame: opening, the chat column gives up the rail's
+   width at once and the rail slides into the space; closing, the chat takes
+   its width back at once, under the rail, and the rail slides away. In
+   between only transforms move. It sits under the menu's tint (z 29). */
+#app.railOpen .shChat{ margin-right:var(--sh-rail-w); }
+/* Beside the rail a phone's chat is ~300px wide, so the composer tightens up
+   the way the mock draws it: slimmer buttons, and the mic and send share one
+   spot (send once there is something to send, the mic while it listens).
+   A container query on the chat's footer (it holds nothing fixed), so it also
+   holds mid-drag, while the column is narrowed and the rail slides in. */
+.shChat .chatFoot{ container:shfoot / inline-size; }
+@container shfoot (max-width:340px){
+  .cmpWrap{ margin-left:-10px; margin-right:-10px; }
+  .cmp{ gap:4px; }
+  .cmp .cmpIcon, .cmp .cmpSend{ width:36px; height:36px; }
+  .cmp.ready:not(.listening) .cmpMic{ display:none; }
+  .cmp:not(.ready) .cmpSend, .cmp.listening .cmpSend{ display:none; }
+}
+.shRail{ touch-action:pan-y pinch-zoom; position:fixed; top:0; bottom:0; right:0; width:var(--sh-rail-w); z-index:29; background:var(--x-menu); color:var(--x-muted);
   border-left:1px solid var(--x-border); box-shadow:var(--sh-shadow-r);
   display:flex; flex-direction:column; align-items:center; gap:2px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain;
   padding:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px);
@@ -125,11 +145,32 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
   transition:transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
 .shRail::-webkit-scrollbar{ display:none; }
 .shRail.open{ transform:translate3d(0,0,0); visibility:visible; transition:transform var(--sh-dur) var(--sh-ease), visibility 0s; }
+@media (max-width:899.98px){
+  /* The menu pushes the whole workspace: chat and rail together. */
+  #app.menuOpen .shRail.open{ transform:translate3d(var(--sh-menu-w),0,0); }
+}
 #app.shDragging .shRail{ visibility:visible; }
 .shRlabel{ margin:0 0 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
 .shRslot{ display:flex; flex-direction:column; align-items:center; }
 .shRitem{ width:80px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:6px 0; border-radius:16px;
   font-size:12px; color:var(--x-muted); }
+.shRname{ line-height:1.15; }
+.shRsub{ margin-top:-2px; padding:0 5px; font-size:11.5px; line-height:13px; font-weight:500; color:var(--x-accent); white-space:nowrap; }
+.shRbadge{ position:absolute; top:-6px; right:-7px; min-width:20px; height:20px; padding:0 5px; border-radius:10px;
+  display:grid; place-items:center; background:var(--x-accent); color:var(--x-on-accent);
+  font-size:12px; font-weight:600; line-height:1; box-shadow:0 0 0 2px var(--x-menu); }
+/* A soft one-shot pulse when an item's number or next event changes while
+   the rail is open: a small bounce, a ring that widens and fades, the badge
+   popping as its number turns over. */
+.shRbox.pulse{ animation:shRpulse 1.1s var(--sh-ease); border-color:color-mix(in srgb, var(--x-accent) 70%, transparent); color:var(--x-accent); }
+.shRbox.pulse .shRbadge{ animation:shRbadgePop .3s .18s ease-out backwards; }
+@keyframes shRpulse{
+  0%{ transform:scale(1); box-shadow:0 0 0 2px color-mix(in srgb, var(--x-accent) 55%, transparent), 0 0 18px color-mix(in srgb, var(--x-accent) 60%, transparent); }
+  20%{ transform:scale(1.14); }
+  41%{ transform:scale(1); }
+  100%{ transform:scale(1); box-shadow:0 0 0 12px transparent, 0 0 0 transparent; }
+}
+@keyframes shRbadgePop{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.4); } }
 .shRbox{ position:relative; width:46px; height:46px; border-radius:15px; display:grid; place-items:center;
   background:var(--x-surface); border:1px solid var(--x-border); color:var(--x-text); transition:transform .16s ease; }
 .shRitem:active .shRbox{ transform:scale(.92); }
@@ -287,6 +328,16 @@ html[data-motion="reduce"] .shBarHead{ transition:none; }
 html[data-motion="reduce"] #app.shDragging .shBar{ transition:none !important; }
 html[data-motion="reduce"] .shPage.leaving{ opacity:0; }
 @keyframes shFadeIn{ from{ opacity:0; } to{ opacity:1; } }
+@keyframes shRglow{
+  0%{ box-shadow:0 0 0 2px color-mix(in srgb, var(--x-accent) 55%, transparent); }
+  100%{ box-shadow:0 0 0 2px transparent; }
+}
+@media (prefers-reduced-motion: reduce){
+  .shRbox.pulse{ animation:shRglow 1.1s linear; }
+  .shRbox.pulse .shRbadge{ animation:none; }
+}
+html[data-motion="reduce"] .shRbox.pulse{ animation:shRglow 1.1s linear; }
+html[data-motion="reduce"] .shRbox.pulse .shRbadge{ animation:none; }
 
 /* The sheet already names the room; the dashboard's own "Console" heading
    (shown on wide screens) would say it twice. */

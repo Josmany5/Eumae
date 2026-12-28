@@ -232,7 +232,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
         </div>
       )}
 
-      <div className="cmp" ref={barRef}>
+      <div className={'cmp' + (text.trim() || refs.length ? ' ready' : '') + (micOn ? ' listening' : '')} ref={barRef}>
         <button className="cmpIcon" onClick={openAdd} aria-label="Add" title="Add to this chat">
           <Icon name="pls" />
         </button>
@@ -280,7 +280,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
         </button>
 
         <button
-          className={`cmpIcon${micOn ? ' on' : ''}`}
+          className={`cmpIcon cmpMic${micOn ? ' on' : ''}`}
           onClick={micTap}
           aria-label="Mic"
           title="Mic"
