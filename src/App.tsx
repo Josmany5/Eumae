@@ -176,13 +176,9 @@ const CARD_RAMP = 24;
 const CARD_GAP = 40;
 const MENU_SCALE = 0.9;
 const MENU_DIM = 0.3;
-/* The menu page zooms up from MENU_SCALE and overshoots a touch before
-   settling at 1 as the card clears (his ask, Dec 28: more noticeable depth
-   and a snap into shape). Back-out easing: peaks ~1.015 near the end. */
-const menuZoom = (p: number) => {
-  const c1 = 2.2, c3 = c1 + 1, t = p - 1;
-  return 1 + c3 * t * t * t + c1 * t * t;
-};
+/* The menu page grows from MENU_SCALE to exactly its size as the card
+   clears, and stops: no overshoot (his call, Dec 28). */
+const menuZoom = (p: number) => p;
 
 export default function App() {
   const account = useAuth();
