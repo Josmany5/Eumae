@@ -188,7 +188,7 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
 .shRail::after{ content:""; position:absolute; top:0; bottom:0; left:100%; width:80px; background:var(--x-menu); }
 .shRscroll{ flex:1 1 auto; min-height:0; justify-content:space-evenly; border-radius:var(--sh-r) 0 0 var(--sh-r);
   display:flex; flex-direction:column; align-items:center; gap:2px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain;
-  padding:14px 0 12px; touch-action:pan-y pinch-zoom; }
+  padding:16px 0; touch-action:pan-y pinch-zoom; }
 .shRscroll::-webkit-scrollbar{ display:none; }
 .shRail.open{ transform:translate3d(0,0,0); visibility:visible; transition:transform var(--sh-dur) var(--sh-ease), visibility 0s; }
 /* The menu takes the whole workspace away: the chat card and the rail together. */

@@ -65,11 +65,8 @@ export default function Rail({ open, active, onPick, panelRef }: RailProps) {
   }, [live, open]);
 
   return (
-    <nav ref={panelRef} className={`shRail${open ? ' open' : ''}`} aria-label="Console" aria-hidden={!open}>
+    <nav ref={panelRef} className={`shRail${open ? ' open' : ''}`} aria-label="Rooms" aria-hidden={!open}>
       <div className="shRscroll">
-      <p className="shRlabel shStag" style={stag(0)}>
-        Console
-      </p>
       {ROOMS.map((r, i) => {
         const l = liveOf(r.key, live);
         return (
