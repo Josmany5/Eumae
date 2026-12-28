@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { NavContext, useNav, type Nav } from '../../nav';
 import { PAGES, pageTitle } from '../../pages';
 import ErrorBoundary from './ErrorBoundary';
 import { roomOf, SH_ICONS, type RoomKey } from './rooms';
-import { startDrag, isWide, bindTouch, scrollerOf, atTop, touchHeld, type TouchGesture } from './drag';
+import { startDrag, isWide, bindTouch, scrollerOf, atTop, touchHeld, reducedMotion, type TouchGesture } from './drag';
+import { Spring, SPRING_PAGE, SPRING_CLOSE, project, toPxS } from './spring';
+import { haptic } from './haptic';
 
 export type SheetHeight = 'half' | 'full';
 
@@ -41,7 +43,7 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
       setKept(room);
       return;
     }
-    const t = window.setTimeout(() => setKept(null), 360);
+    const t = window.setTimeout(() => setKept(null), 700);
     return () => window.clearTimeout(t);
   }, [room]);
   const key = room ?? kept;
@@ -71,37 +73,99 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
     body.current?.scrollTo?.(0, 0);
   }, [key, stack.length]);
 
-  const settle = (h: SheetHeight | 'closed') => {
-    flushSync(() => {
-      if (h === 'closed') onClose();
-      else setHeight(h);
-    });
-    if (sheet.current) sheet.current.style.transform = '';
+  /* ── Springs (Dec 27) ──
+     The sheet moves on a spring (spring.ts): opened from the rail or the bar
+     it springs up from below; swiped down it leaves at the finger's speed;
+     a finger can catch it mid-way. State flips when the outcome is decided
+     and inline styles carry the motion until it rests on the class's own
+     spot. A wide screen's side panel keeps its CSS slide. */
+  const [spring] = useState(() => new Spring());
+  const driven = useRef<string | null>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  type Stop = SheetHeight | 'closed';
+  const sheetH = () => sheet.current?.offsetHeight || window.innerHeight;
+  const yOf = (h: Stop) => (h === 'full' ? 0 : h === 'half' ? Math.max(0, sheetH() - window.innerHeight * 0.55) : sheetH() + 30);
+  const draw = (y: number) => {
+    const el = sheet.current;
+    if (!el) return;
+    const q = Math.max(0, y);
+    el.style.transform = `translate3d(0,${q.toFixed(2)}px,0)`;
+    el.style.visibility = 'visible';
+    if (scrim.current) scrim.current.style.opacity = String(Math.max(0, Math.min(1, 1 - q / sheetH())));
   };
+  const clear = () => {
+    sheet.current?.removeAttribute('style');
+    scrim.current?.removeAttribute('style');
+  };
+  const run = (to: Stop, from: number, v: number) => {
+    spring.start(from, yOf(to), v, to === 'closed' ? SPRING_CLOSE : SPRING_PAGE, {
+      frame: draw,
+      arrive: to === 'closed' ? haptic : undefined,
+      rest: clear,
+    });
+  };
+  const stopOf = (): Stop => (room ? height : 'closed');
+  const settle = (to: Stop, y: number, v: number) => {
+    if (reducedMotion()) {
+      spring.stop();
+      flushSync(() => (to === 'closed' ? onClose() : setHeight(to)));
+      clear();
+      return;
+    }
+    run(to, y, v);
+    if (to !== stopOf()) {
+      driven.current = to;
+      flushSync(() => (to === 'closed' ? onClose() : setHeight(to)));
+    }
+  };
+  /* Opened (or put away) any other way — a rail item, a bar tile, the ×,
+     the dim, Escape: the same spring, from wherever the sheet is. */
+  const stop = stopOf();
+  const seen = useRef<Stop>(stop);
+  useLayoutEffect(() => {
+    const before = seen.current;
+    if (before === stop) return;
+    seen.current = stop;
+    const was = driven.current === stop;
+    driven.current = null;
+    if (was || reducedMotion() || isWide()) return;
+    const running = spring.running;
+    run(stop, running ? spring.value : yOf(before), running ? spring.velocity : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stop]);
 
-  /* The finger's path for a drag that starts at `from`, shared by the top
-     strip (pointer) and the body (touch). */
-  const follow = (from: SheetHeight) => {
-    const el = sheet.current!;
-    const H = el.offsetHeight;
-    const vh = window.innerHeight;
-    const halfY = Math.max(0, H - vh * 0.55);
-    const startY = from === 'full' ? 0 : halfY;
+  /* The finger's path for a drag, shared by the top strip (pointer) and the
+     body (touch). A sheet still moving is caught where it is. */
+  const follow = () => {
+    const from = stopOf();
+    const caught = spring.running;
+    const startY = caught ? spring.stop() : yOf(from);
+    const H = sheetH();
+    let y = startY;
     return {
       move: (_dx: number, dy: number) => {
-        const y = Math.max(0, startY + dy);
-        el.style.transform = `translate3d(0,${y}px,0)`;
+        /* Above full it barely gives: a third of the finger, at most 24px. */
+        const raw = startY + dy;
+        y = raw < 0 ? -Math.min(24, -raw / 3) : raw;
+        const el = sheet.current;
+        if (!el) return;
+        el.style.transform = `translate3d(0,${y.toFixed(2)}px,0)`;
+        el.style.visibility = 'visible';
+        if (scrim.current) scrim.current.style.opacity = String(Math.max(0, Math.min(1, 1 - y / H)));
       },
-      end: (_dx: number, dy: number, _vx: number, vy: number, cancelled: boolean) => {
-        if (cancelled) return settle(from);
-        const y = Math.max(0, startY + dy);
-        let to: SheetHeight | 'closed';
+      end: (_dx: number, _dy: number, _vx: number, vy: number, cancelled: boolean) => {
+        const v = toPxS(vy);
+        if (cancelled) return settle(from, y, v);
         /* Rooms open full screen and close straight down (his call, Dec 26):
-           no half stop on the way. */
-        if (vy > 0.6) to = 'closed';
-        else if (vy < -0.6) to = 'full';
-        else to = y < H * 0.3 ? 'full' : 'closed';
-        settle(to);
+           no half stop on the way. Half up, a swipe up still raises it. A
+           sheet is nearly the screen's height, so it goes once the release
+           would coast past a third of it (the same line as before, now
+           with the finger's speed counted in). */
+        const p = project(y, v);
+        settle(p > H * 0.3 ? 'closed' : 'full', y, v);
+      },
+      abort: () => {
+        if (caught) settle(from, startY, 0);
       },
     };
   };
@@ -112,7 +176,7 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
     if (!sheet.current) return;
     startDrag(e, {
       decide: (dx, dy) => Math.abs(dy) > Math.abs(dx),
-      ...follow(height),
+      ...follow(),
     });
   };
 
@@ -129,7 +193,7 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
     const down = atTop(sc);
     if (!up && !down) return null;
     const mine = (dx: number, dy: number, k: number) => Math.abs(dy) > Math.abs(dx) * k && ((dy < 0 && up) || (dy > 0 && down));
-    return { maybe: (dx, dy) => mine(dx, dy, 1), decide: (dx, dy) => mine(dx, dy, 1.2), ...follow(height) };
+    return { maybe: (dx, dy) => mine(dx, dy, 1), decide: (dx, dy) => mine(dx, dy, 1.2), ...follow() };
   };
   const bodyRef = useRef(bodyGesture);
   bodyRef.current = bodyGesture;
@@ -143,7 +207,7 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
 
   return (
     <>
-      <div className={`shSscrim${open ? ' open' : ''}`} onClick={onClose} />
+      <div ref={scrim} className={`shSscrim${open ? ' open' : ''}`} onClick={onClose} />
       <section
         ref={sheet}
         className={`shSheet ${open ? height : 'closed'}`}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Ref } from 'react';
+import { stag } from './spring';
 import { ROOMS, type RoomKey } from './rooms';
 import { useRailLive, type RailLive } from './railLive';
 
@@ -62,11 +63,14 @@ export default function Rail({ open, active, onPick, panelRef }: RailProps) {
 
   return (
     <nav ref={panelRef} className={`shRail${open ? ' open' : ''}`} aria-label="Console" aria-hidden={!open}>
-      <p className="shRlabel">Console</p>
-      {ROOMS.map((r) => {
+      <div className="shRscroll">
+      <p className="shRlabel shStag" style={stag(0)}>
+        Console
+      </p>
+      {ROOMS.map((r, i) => {
         const l = liveOf(r.key, live);
         return (
-          <div key={r.key} className="shRslot">
+          <div key={r.key} className="shRslot shStag" style={stag(i + 1)}>
             <button
               className={'shRitem' + (r.key === 'desk' ? ' shRitemDesk' : '') + (active === r.key ? ' active' : '')}
               onClick={() => onPick(r.key)}
@@ -92,6 +96,7 @@ export default function Rail({ open, active, onPick, panelRef }: RailProps) {
           </div>
         );
       })}
+      </div>
     </nav>
   );
 }

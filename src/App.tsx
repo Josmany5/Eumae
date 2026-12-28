@@ -10,10 +10,12 @@ import SignIn from './components/SignIn';
 import Office from './components/shell/Office';
 import Rail from './components/shell/Rail';
 import RoomSheet, { type SheetHeight, type SheetPage } from './components/shell/RoomSheet';
-import PushPages, { SLIDE_MS } from './components/shell/PushPages';
+import PushPages from './components/shell/PushPages';
 import ShortcutBar, { type BarCtl, type BarExtra } from './components/shell/ShortcutBar';
 import { ROOMS, SH_ICONS, type RoomKey } from './components/shell/rooms';
 import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, isWide, settleMoving, HOME_ZONE, type TouchGesture } from './components/shell/drag';
+import { Spring, SPRING_OPEN, SPRING_CLOSE, project, rubber, toPxS } from './components/shell/spring';
+import { haptic } from './components/shell/haptic';
 import ChatScreen from './screens/ChatScreen';
 import { PAGES } from './pages';
 import { NavContext, DEFAULT_TURN, type Nav, type PanelView, type Ref, type Turn, type NotifyOpts, type ToastMsg } from './nav';
@@ -264,6 +266,7 @@ function Shell() {
     [sheetGo],
   );
   const leavingRef = useRef(false);
+  /* Back: the top page springs away (PushPages), then reports it's gone. */
   const back = useCallback(() => {
     if (leavingRef.current) return;
     if (reducedMotion()) {
@@ -272,13 +275,16 @@ function Shell() {
     }
     leavingRef.current = true;
     setLeaving(true);
-    window.setTimeout(() => {
-      setStack((s) => s.slice(0, -1));
-      setLeaving(false);
-      leavingRef.current = false;
-    }, SLIDE_MS);
   }, []);
-  const swipedBack = useCallback(() => setStack((s) => s.slice(0, -1)), []);
+  useEffect(() => {
+    if (!leaving) leavingRef.current = false;
+  }, [leaving]);
+  /** The top page has left the screen (a back-swipe, or back's spring): pop it. */
+  const swipedBack = useCallback(() => {
+    setStack((s) => s.slice(0, -1));
+    setLeaving(false);
+    leavingRef.current = false;
+  }, []);
 
   /** Back to chat with nothing over it. The rail isn't over it (it sits in
    *  line, a workspace beside the chat), so it stays as it is. */
@@ -491,64 +497,211 @@ function Shell() {
      keeps its gestures (a swipe right there closes the rail). */
   const anyOver = menuOpen || !!room || stack.length > 0 || settingsOpen || addOpen;
 
-  const drawPanel = (el: HTMLElement | null, side: 'left' | 'right', p: number) => {
-    if (!el) return;
-    el.style.transform = `translate3d(${side === 'left' ? (p - 1) * 100 : (1 - p) * 100}%,0,0)`;
-  };
-  /* A scrim is its theme tint at opacity 1 (shell.css), so p is its opacity. */
-  const drawScrim = (el: Element | null | undefined, p: number) => {
-    if (el instanceof HTMLElement) el.style.opacity = String(p);
-  };
-  /* Push, don't cover: on a phone the chat column rides with the menu, 1:1
-     with the finger, in pixels (the menu's own width). */
-  const drawChatPush = (p: number) => {
-    const el = chatCol.current;
-    if (!el || isWide() || reducedMotion()) return;
-    el.style.transform = `translate3d(${p * menuW()}px,0,0)`;
-    /* An open rail is part of the workspace the menu pushes. */
-    if (railOpen && railEl.current) railEl.current.style.transform = `translate3d(${p * menuW()}px,0,0)`;
-  };
-  const drawMenu = (p: number) => {
-    drawPanel(menuEl.current, 'left', p);
-    drawScrim(menuScrim(), p);
-    drawChatPush(p);
-  };
-  /* Release: hand the menu back to its class. The class change and the inline
-     style's removal land in the same frame, so the slide continues from where
-     the finger left it, on the shell's one curve: no snap, no blink. */
-  const settleMenu = (open: boolean) => {
-    flushSync(() => setMenuOpen(open));
-    clearDrawn(menuEl.current, menuScrim(), chatCol.current, railOpen ? railEl.current : null);
-  };
-  /* The inline rail's slide. The chat column's width changes once, at the
-     start (narrowed before the rail slides in, widened under the rail before
-     it slides out), and the rail itself only moves by transform. `room` is
-     the width the chat keeps for the rail during this drag. */
-  const drawRail = (p: number, room: boolean) => {
-    drawPanel(railEl.current, 'right', p);
-    const c = chatCol.current;
-    if (c) c.style.marginRight = room ? `${railW()}px` : '0px';
-  };
-  const settleRail = (open: boolean) => {
-    flushSync(() => setRailOpen(open));
-    clearDrawn(railEl.current, chatCol.current);
-  };
-  /* Swipe the open rail back right, from the rail or from the chat beside it. */
-  const railClose = (): TouchGesture => ({
-    maybe: (dx, dy) => dx > 0 && dx > Math.abs(dy),
-    decide: (dx, dy) => dx > 0 && dx > Math.abs(dy),
-    move: (dx) => drawRail(clamp(1 - dx / railW(), 0, 1), false),
-    end: (dx, _dy, vx, _vy, cancelled) => {
-      const p = clamp(1 - dx / railW(), 0, 1);
-      settleRail(cancelled || (p > 0.6 && vx < 0.4));
-    },
-  });
-  const clearDrawn = (...els: (Element | null | undefined)[]) => {
-    for (const el of els) if (el instanceof HTMLElement) el.removeAttribute('style');
-  };
+  /* ── Springs (Dec 27) ──
+     The menu and the rail move on springs (spring.ts), not on a CSS
+     transition: a release starts the spring from where the finger left the
+     panel and at the finger's speed, a finger can catch it again mid-way,
+     and the ☰, the wrench, a tap on the dim and Escape run the same spring
+     from rest. React state stays the truth: it flips the moment the outcome
+     is decided, while inline styles carry the motion; when the spring comes
+     to rest exactly on the class's own position the inline styles come off
+     in the same frame (html.shSpring keeps CSS transitions out of it), so
+     the hand-off can't snap or blink. */
+  const [menuSpring] = useState(() => new Spring());
+  const [railSpring] = useState(() => new Spring());
+  /** A gesture already started the spring toward this state: the effect below skips it. */
+  const menuDriven = useRef<boolean | null>(null);
+  const railDriven = useRef<boolean | null>(null);
+  const menuOpenRef = useRef(menuOpen);
+  menuOpenRef.current = menuOpen;
+  const railOpenRef = useRef(railOpen);
+  railOpenRef.current = railOpen;
+  /* How far the rows have been revealed this opening (0 → 1). It only grows
+     while a panel opens, so the stagger plays on the way in, not out. */
+  const reveal = useRef({ menu: 0, rail: 0 });
+
   const menuScrim = () => menuEl.current?.previousElementSibling;
   const menuW = () => menuEl.current?.offsetWidth || 300;
   const railW = () => railEl.current?.offsetWidth || 92;
+  const clearDrawn = (...els: (Element | null | undefined)[]) => {
+    for (const el of els) if (el instanceof HTMLElement) el.removeAttribute('style');
+  };
+  const setReveal = (el: HTMLElement, which: 'menu' | 'rail', p: number) => {
+    const r = reveal.current;
+    r[which] = p <= 0.002 ? 0 : Math.max(r[which], Math.min(1, p));
+    el.style.setProperty('--rv', r[which].toFixed(3));
+  };
+
+  /* A scrim is its theme tint at opacity 1 (shell.css), so p is its opacity. */
+  const drawScrim = (el: Element | null | undefined, p: number) => {
+    if (el instanceof HTMLElement) el.style.opacity = String(clamp(p, 0, 1));
+  };
+  /* Push, don't cover: on a phone the chat column rides with the menu, in
+     pixels (the menu's own width). An open rail is part of that workspace. */
+  const drawChatPush = (p: number) => {
+    const el = chatCol.current;
+    if (!el || isWide() || reducedMotion()) return;
+    el.style.transform = `translate3d(${(p * menuW()).toFixed(2)}px,0,0)`;
+    const r = railEl.current;
+    if (r && r.classList.contains('open')) r.style.transform = `translate3d(${(p * menuW()).toFixed(2)}px,0,0)`;
+  };
+  /** The menu at p (0 shut, 1 open; above 1 is the stretch past open). */
+  const drawMenu = (p: number) => {
+    const m = menuEl.current;
+    const q = Math.max(0, p);
+    if (m) {
+      m.style.transform = `translate3d(${((q - 1) * 100).toFixed(3)}%,0,0)`;
+      m.style.visibility = 'visible';
+      setReveal(m, 'menu', q);
+    }
+    drawScrim(menuScrim(), q);
+    drawChatPush(q);
+  };
+  const runMenu = (open: boolean, from: number, v: number) => {
+    const w = menuW();
+    menuSpring.start(from, open ? w : 0, v, open ? SPRING_OPEN : SPRING_CLOSE, {
+      frame: (x) => drawMenu(x / w),
+      arrive: haptic,
+      rest: () => {
+        if (!open) reveal.current.menu = 0;
+        const r = railEl.current;
+        clearDrawn(menuEl.current, menuScrim(), chatCol.current, r && r.classList.contains('open') ? r : null);
+      },
+    });
+  };
+  const settleMenu = (open: boolean, x: number, v: number) => {
+    if (reducedMotion()) {
+      menuSpring.stop();
+      flushSync(() => setMenuOpen(open));
+      clearDrawn(menuEl.current, menuScrim(), chatCol.current, railEl.current);
+      return;
+    }
+    runMenu(open, x, v);
+    if (open !== menuOpenRef.current) {
+      menuDriven.current = open;
+      flushSync(() => setMenuOpen(open));
+    }
+  };
+
+  /* The inline rail. The chat column's width changes once, at the start
+     (narrowed before the rail slides in, widened under the rail before it
+     slides out), and the rail itself only moves by transform. `room` is the
+     width the chat keeps for the rail during this motion. */
+  const drawRail = (p: number, room: boolean) => {
+    const r = railEl.current;
+    const q = Math.max(0, p);
+    if (r) {
+      r.style.transform = `translate3d(${((1 - q) * 100).toFixed(3)}%,0,0)`;
+      r.style.visibility = 'visible';
+      setReveal(r, 'rail', q);
+    }
+    const c = chatCol.current;
+    if (c) c.style.marginRight = room ? `${railW()}px` : '0px';
+  };
+  const runRail = (open: boolean, from: number, v: number) => {
+    const w = railW();
+    railSpring.start(from, open ? w : 0, v, open ? SPRING_OPEN : SPRING_CLOSE, {
+      frame: (x) => drawRail(x / w, open),
+      arrive: haptic,
+      rest: () => {
+        if (!open) reveal.current.rail = 0;
+        clearDrawn(railEl.current, chatCol.current);
+      },
+    });
+  };
+  const settleRail = (open: boolean, x: number, v: number) => {
+    if (reducedMotion()) {
+      railSpring.stop();
+      flushSync(() => setRailOpen(open));
+      clearDrawn(railEl.current, chatCol.current);
+      return;
+    }
+    runRail(open, x, v);
+    if (open !== railOpenRef.current) {
+      railDriven.current = open;
+      flushSync(() => setRailOpen(open));
+    }
+  };
+
+  /* A button, Escape, a picked chat, toChat: every other way the menu or the
+     rail opens or closes runs the same spring from wherever the panel is.
+     A layout effect, so the first frame is drawn before the browser paints
+     the new class. */
+  const menuSeen = useRef(menuOpen);
+  useLayoutEffect(() => {
+    if (menuSeen.current === menuOpen) return;
+    menuSeen.current = menuOpen;
+    const driven = menuDriven.current === menuOpen;
+    menuDriven.current = null;
+    if (driven || reducedMotion()) return;
+    const run = menuSpring.running;
+    runMenu(menuOpen, run ? menuSpring.value : menuOpen ? 0 : menuW(), run ? menuSpring.velocity : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen]);
+  const railSeen = useRef(railOpen);
+  useLayoutEffect(() => {
+    if (railSeen.current === railOpen) return;
+    railSeen.current = railOpen;
+    const driven = railDriven.current === railOpen;
+    railDriven.current = null;
+    if (driven || reducedMotion()) return;
+    const run = railSpring.running;
+    runRail(railOpen, run ? railSpring.value : railOpen ? 0 : railW(), run ? railSpring.velocity : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [railOpen]);
+
+  /** One finger on a panel: it follows 1:1 from `base` px (0 shut, size open),
+   *  stretches with resistance past open, and on release springs to whichever
+   *  end the release would coast to (position + speed × 0.2s, past half). `dir`
+   *  is the finger direction that opens it (+1 right for the menu, −1 left for
+   *  the rail). `caught` is a moving panel stopped on touchstart: a touch that
+   *  never becomes the drag lets it carry on. */
+  const panelDrag = (
+    which: 'menu' | 'rail',
+    base: number,
+    caught: boolean,
+    room: boolean,
+  ): Pick<TouchGesture, 'move' | 'end' | 'abort'> => {
+    const size = which === 'menu' ? menuW() : railW();
+    const dir = which === 'menu' ? 1 : -1;
+    const settle = which === 'menu' ? settleMenu : settleRail;
+    const isOpen = () => (which === 'menu' ? menuOpenRef.current : railOpenRef.current);
+    let shown = base;
+    return {
+      move: (dx) => {
+        const x = base + dir * dx;
+        shown = x > size ? size + rubber(x - size) : Math.max(0, x);
+        if (which === 'menu') drawMenu(shown / size);
+        else drawRail(shown / size, room);
+      },
+      end: (_dx, _dy, vx, _vy, cancelled) => {
+        let v = dir * toPxS(vx);
+        /* Out in the stretch, the panel moved at a fraction of the finger. */
+        if (shown > size) v *= 0.3;
+        settle(cancelled ? isOpen() : project(shown, v) > size / 2, shown, v);
+      },
+      abort: () => {
+        if (caught) settle(isOpen(), base, 0);
+      },
+    };
+  };
+  /** Catch the panel if it's moving; where it is now, in px from shut. */
+  const grab = (which: 'menu' | 'rail'): { base: number; caught: boolean } => {
+    const sp = which === 'menu' ? menuSpring : railSpring;
+    if (sp.running) return { base: sp.stop(), caught: true };
+    const open = which === 'menu' ? menuOpenRef.current : railOpenRef.current;
+    return { base: open ? (which === 'menu' ? menuW() : railW()) : 0, caught: false };
+  };
+
+  /* Swipe the open rail back right, from the rail or from the chat beside it. */
+  const railClose = (): TouchGesture => {
+    const g = grab('rail');
+    return {
+      maybe: (dx, dy) => Math.abs(dx) > Math.abs(dy),
+      decide: (dx, dy) => Math.abs(dx) > Math.abs(dy),
+      ...panelDrag('rail', g.base, g.caught, false),
+    };
+  };
 
   const chatGesture = (e: TouchEvent): TouchGesture | null => {
     if (anyOver) return null;
@@ -562,24 +715,39 @@ function Shell() {
 
     const sideways = ownsSideways(target, chatCol.current);
     /* Rail open: a swipe right on the chat closes it; nothing else sideways.
-       The chat itself (scroll, type, send) is untouched. */
+       The chat itself (scroll, type, send) is untouched. Caught at decide,
+       not on touchstart: most touches on the chat are taps and scrolls. */
     if (railOpen && !room) {
       if (sideways) return null;
-      const close = railClose();
-      return { ...close, decide: (dx, dy) => Math.abs(dx) >= Math.abs(dy) * 1.2 && dx > 0 };
+      let drag: Pick<TouchGesture, 'move' | 'end' | 'abort'> | null = null;
+      return {
+        maybe: (dx, dy) => dx > 0 && dx > Math.abs(dy),
+        decide: (dx, dy) => {
+          if (!(Math.abs(dx) >= Math.abs(dy) * 1.2 && dx > 0)) return false;
+          const g = grab('rail');
+          drag = panelDrag('rail', g.base, false, false);
+          return true;
+        },
+        move: (dx, dy) => drag?.move(dx, dy),
+        end: (dx, dy, vx, vy, c) => drag?.end(dx, dy, vx, vy, c),
+      };
     }
     const field = !!target.closest('input, textarea, select, [contenteditable="true"]');
     const sc = chatCol.current?.querySelector<HTMLElement>('.chatScroll') ?? null;
     const inner = scrollerOf(target, chatCol.current);
     /* Up is ours only when nothing under the finger can scroll further down. */
     const upOk = !barOpen && !!bar && !field && atBottom(sc) && atBottom(inner);
-    let mode: 'menu' | 'rail' | 'bar' | null = null;
+    let mode: 'panel' | 'bar' | null = null;
+    let drag: Pick<TouchGesture, 'move' | 'end' | 'abort'> | null = null;
     return {
       maybe: (dx, dy) => upOk && dy < 0 && -dy >= Math.abs(dx),
       decide: (dx, dy) => {
         if (Math.abs(dx) >= Math.abs(dy) * 1.2) {
           if (sideways) return false;
-          mode = dx > 0 ? 'menu' : 'rail';
+          const which = dx > 0 ? 'menu' : 'rail';
+          const g = grab(which);
+          drag = panelDrag(which, g.base, false, true);
+          mode = 'panel';
           if (barOpen) setBarOpen(false);
           return true;
         }
@@ -590,47 +758,32 @@ function Shell() {
         return false;
       },
       move: (dx, dy) => {
-        if (mode === 'menu') {
-          drawMenu(clamp(dx / menuW(), 0, 1));
-        } else if (mode === 'rail') {
-          drawRail(clamp(-dx / railW(), 0, 1), true);
-        } else if (bar) {
-          bar.drag(Math.max(0, -dy));
-        }
+        if (mode === 'panel') drag?.move(dx, dy);
+        else if (bar) bar.drag(Math.max(0, -dy));
       },
       end: (dx, dy, vx, vy, cancelled) => {
-        if (mode === 'menu') {
-          const p = clamp(dx / menuW(), 0, 1);
-          settleMenu(!cancelled && ((p > 0.4 && vx > -0.3) || vx > 0.5));
-        } else if (mode === 'rail') {
-          const p = clamp(-dx / railW(), 0, 1);
-          settleRail(!cancelled && ((p > 0.4 && vx < 0.3) || vx < -0.5));
-        } else if (bar) {
-          bar.release(Math.max(0, -dy), vy, cancelled);
-        }
+        if (mode === 'panel') drag?.end(dx, dy, vx, vy, cancelled);
+        else if (bar) bar.release(Math.max(0, -dy), vy, cancelled);
       },
     };
   };
 
-  /* Swipe the menu back left, or the rail back right, to close it: anywhere on
-     the panel (over its lists too) or on the dimmed chat beside it. The
-     finger leads; release past the middle or with a flick and it closes. */
+  /* Swipe the menu back left to close it: anywhere on the panel (over its
+     lists too) or on the dimmed chat beside it. The finger leads, and a
+     menu still moving is caught where it is the moment the finger lands. */
   const menuGesture = (e: TouchEvent): TouchGesture | null => {
-    if (!menuOpen || stack.length) return null;
+    if ((!menuOpen && !menuSpring.running) || stack.length) return null;
     const target = e.target as Element;
     if (target instanceof Element && target.closest('input') && target.closest('input') === document.activeElement) return null;
+    const g = grab('menu');
     return {
-      maybe: (dx, dy) => dx < 0 && -dx > Math.abs(dy),
-      decide: (dx, dy) => dx < 0 && -dx > Math.abs(dy),
-      move: (dx) => drawMenu(clamp(1 + dx / menuW(), 0, 1)),
-      end: (dx, _dy, vx, _vy, cancelled) => {
-        const p = clamp(1 + dx / menuW(), 0, 1);
-        settleMenu(cancelled || (p > 0.6 && vx > -0.4));
-      },
+      maybe: (dx, dy) => Math.abs(dx) > Math.abs(dy),
+      decide: (dx, dy) => Math.abs(dx) > Math.abs(dy),
+      ...panelDrag('menu', g.base, g.caught, false),
     };
   };
   const railGesture = (): TouchGesture | null => {
-    if (!railOpen || room) return null;
+    if ((!railOpen && !railSpring.running) || room) return null;
     return railClose();
   };
 

@@ -4,6 +4,7 @@ import { getThreads, downloadThread } from '../../threads';
 import { ItemMenu } from '../ItemMenu';
 import { useNav } from '../../nav';
 import { MENU_PAGES, SH_ICONS } from './rooms';
+import { stag } from './spring';
 
 interface DrawerProps {
   open: boolean;
@@ -131,11 +132,11 @@ export default function Drawer({ open, onClose, onNewChat, onPage, onSettings, o
       <div className={`shScrim shMenuScrim${open ? ' open' : ''}`} onClick={onClose} />
       <nav ref={panelRef} className={`shMenu${open ? ' open' : ''}`} aria-label="Menu" aria-hidden={!open}>
         <div className="shMscroll">
-          <button className="shMrow shMrowNew" onClick={onNewChat}>
+          <button className="shMrow shMrowNew shStag" style={stag(0)} onClick={onNewChat}>
             {SH_ICONS.pencil}
             New chat
           </button>
-          <label className="shSearch">
+          <label className="shSearch shStag" style={stag(1)}>
             {SH_ICONS.search}
             <input
               id="drawer-search"
@@ -148,27 +149,27 @@ export default function Drawer({ open, onClose, onNewChat, onPage, onSettings, o
           </label>
           <div className="shSep" />
           <div className="shMgroup">
-            {MENU_PAGES.map((p) => (
-              <button key={p.page} className="shMrow" onClick={() => onPage(p.page)}>
+            {MENU_PAGES.map((p, i) => (
+              <button key={p.page} className="shMrow shStag" style={stag(2 + i)} onClick={() => onPage(p.page)}>
                 {p.icon}
                 {p.label}
               </button>
             ))}
-            <button className="shMrow" onClick={() => onPage('search')}>
+            <button className="shMrow shStag" style={stag(2 + MENU_PAGES.length)} onClick={() => onPage('search')}>
               {SH_ICONS.search}
               Search Eumae
             </button>
-            <button className="shMrow" onClick={onOffice}>
+            <button className="shMrow shStag" style={stag(3 + MENU_PAGES.length)} onClick={onOffice}>
               {SH_ICONS.office}
               Eumae&apos;s office
             </button>
-            <button className="shMrow" onClick={onSettings}>
+            <button className="shMrow shStag" style={stag(4 + MENU_PAGES.length)} onClick={onSettings}>
               {SH_ICONS.settings}
               Settings
             </button>
           </div>
-          <p className="shMhead">Recent chats</p>
-          <div className="shThreads">
+          <p className="shMhead shStag" style={stag(8)}>Recent chats</p>
+          <div className="shThreads shStag" style={stag(8)}>
             {shown.length === 0 ? (
               <div className="dr ghost">
                 <span className="g">{term ? 'No chats match' : 'No chats yet'}</span>

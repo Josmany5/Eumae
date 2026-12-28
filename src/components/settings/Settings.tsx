@@ -216,7 +216,13 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
   // The four accessibility switches. Only "Reduce motion" has a writer today:
   // the type scale is px-based, so larger/bold text are stored preferences the
   // pane admits are not applied yet, and voice answers wait on replies.
-  const [a11y, setA11y] = useStored('a11y', { larger: false, bold: false, reduce: false, voice: true });
+  const [a11y, setA11y] = useStored<{ larger: boolean; bold: boolean; reduce: boolean; voice: boolean; haptics?: boolean }>('a11y', {
+    larger: false,
+    bold: false,
+    reduce: false,
+    voice: true,
+    haptics: true,
+  });
   const [logArea, setLogArea] = useState<LogArea>('All');
   // Which pill is lit is view state and is never stored; the list it filters
   // lives in src/log.ts, which is not Settings' to keep.
@@ -274,6 +280,13 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
     if (a11y.reduce) document.documentElement.dataset.motion = 'reduce';
     else delete document.documentElement.dataset.motion;
   }, [a11y.reduce]);
+  // Haptics: the light tick when a panel snaps open or shut (haptic.ts reads
+  // the attribute). On unless switched off; older saved settings lack the key.
+  const hapticsOn = a11y.haptics !== false;
+  useEffect(() => {
+    if (hapticsOn) delete document.documentElement.dataset.haptics;
+    else document.documentElement.dataset.haptics = 'off';
+  }, [hapticsOn]);
 
   const pickTheme = (t: string) => {
     setTheme(t);
@@ -906,6 +919,10 @@ export default function Settings({ open, onClose, notify, view: viewProp, onView
               <div className="gr">
                 <div className="g"><b>Reduce motion</b><div className="xs m">Calms the widget jiggle and page swipes</div></div>
                 <Toggle on={a11y.reduce} onClick={() => setA11y({ ...a11y, reduce: !a11y.reduce })} label="Reduce motion" />
+              </div>
+              <div className="gr">
+                <div className="g"><b>Haptics</b><div className="xs m">A light tick when a panel snaps open or shut</div></div>
+                <Toggle on={hapticsOn} onClick={() => setA11y({ ...a11y, haptics: !hapticsOn })} label="Haptics" />
               </div>
               <div className="gr">
                 <div className="g"><b>Voice answers</b><div className="xs m">Read replies aloud</div></div>

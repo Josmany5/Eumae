@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { PAGES, pageTitle } from '../../pages';
 import ErrorBoundary from './ErrorBoundary';
 import { SH_ICONS } from './rooms';
-import { startDrag, clamp, MOVE_MS } from './drag';
+import { startDrag, reducedMotion } from './drag';
+import { Spring, SPRING_PAGE, project, toPxS } from './spring';
 
 export interface PushedPage {
   page: string;
@@ -11,44 +12,103 @@ export interface PushedPage {
 
 interface PushPagesProps {
   stack: PushedPage[];
-  /** True while the top page is sliding away (the shell pops it after). */
+  /** True while the top page should leave (the shell pops it when told). */
   leaving: boolean;
   onBack: () => void;
-  /** The top page was swiped away by hand: pop it with no second animation. */
+  /** The top page is off screen (swiped away, or back's spring finished): pop it. */
   onSwipedBack: () => void;
 }
 
-/* The shell's one duration (shell.css --sh-dur). */
-const SLIDE_MS = MOVE_MS;
+const keyOf = (p: PushedPage, i: number) =>
+  `${i}:${p.page}:${typeof p.arg === 'string' || typeof p.arg === 'number' ? p.arg : ''}`;
 
-/** Full-screen pages from the menu, iOS push style: each slides in from the
+/** Full-screen pages from the menu, iOS push style: each springs in from the
  *  right over what's behind it, with a back arrow. A swipe from the left edge
- *  takes the page with your finger and lets it go on release. Pages under the
- *  top one stay mounted, so going back finds them as you left them. */
+ *  takes the page with your finger (and catches one still moving); on release
+ *  it springs away or back by where the release would coast to. Pages under
+ *  the top one stay mounted, so going back finds them as you left them. */
 export default function PushPages({ stack, leaving, onBack, onSwipedBack }: PushPagesProps) {
   const topRef = useRef<HTMLElement>(null);
+  const [spring] = useState(() => new Spring());
   const last = stack.length - 1;
+  const topKey = last >= 0 ? keyOf(stack[last], last) : '';
+  const width = () => topRef.current?.offsetWidth || window.innerWidth;
+
+  /** The page the spring is moving (the top page when it started). */
+  const moving = useRef<HTMLElement | null>(null);
+  /** The moving page at x px from its resting place. */
+  const draw = (x: number) => {
+    const el = moving.current;
+    if (!el) return;
+    const q = Math.max(0, x);
+    el.style.transform = `translate3d(${q.toFixed(2)}px,0,0)`;
+  };
+  const clear = () => moving.current?.removeAttribute('style');
+  /** Point the spring at the top page; a page it was moving lands where it rests. */
+  const aim = () => {
+    if (moving.current && moving.current !== topRef.current) {
+      spring.stop();
+      clear();
+    }
+    moving.current = topRef.current;
+  };
+  const away = (from: number, v: number) => {
+    aim();
+    spring.start(from, width(), v, SPRING_PAGE, {
+      frame: draw,
+      rest: () => {
+        onSwipedBack();
+        clear();
+      },
+    });
+  };
+  const home = (from: number, v: number) => {
+    aim();
+    spring.start(from, 0, v, SPRING_PAGE, { frame: draw, rest: clear });
+  };
+
+  /* A page that wasn't on the stack before springs in. The restored stack at
+     boot doesn't, nor does a page revealed by going back. */
+  const seen = useRef<Set<string>>(new Set(stack.map(keyOf)));
+  useLayoutEffect(() => {
+    const keys = new Set(stack.map(keyOf));
+    const fresh = topKey && !seen.current.has(topKey);
+    seen.current = keys;
+    if (!fresh || reducedMotion()) return;
+    home(width(), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topKey]);
+
+  /* Back (the arrow, Escape): spring away from wherever it is, then pop. */
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    if (!topRef.current) return onSwipedBack();
+    const run = spring.running;
+    away(run ? spring.value : 0, run ? Math.max(0, spring.velocity) : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving]);
 
   const fromEdge = (e: React.PointerEvent) => {
-    if (e.button > 0) return;
+    if (e.button > 0 || leaving) return;
     const el = topRef.current;
     if (!el) return;
-    const w = el.offsetWidth || window.innerWidth;
+    const w = width();
+    const caught = spring.running && moving.current === el;
+    const base = caught ? spring.stop() : 0;
+    let shown = base;
     startDrag(e, {
-      decide: (dx, dy) => dx > 0 && Math.abs(dx) > Math.abs(dy),
+      decide: (dx, dy) => Math.abs(dx) > Math.abs(dy),
       move: (dx) => {
-        el.style.transform = `translate3d(${clamp(dx, 0, w)}px,0,0)`;
+        shown = Math.min(w, Math.max(0, base + dx));
+        draw(shown);
       },
-      end: (dx, _dy, vx, _vy, cancelled) => {
-        if (!cancelled && (dx > w * 0.35 || vx > 0.5)) {
-          el.style.transform = 'translate3d(100%,0,0)';
-          window.setTimeout(() => {
-            onSwipedBack();
-            el.style.transform = '';
-          }, SLIDE_MS);
-        } else {
-          el.style.transform = '';
-        }
+      end: (_dx, _dy, vx, _vy, cancelled) => {
+        const v = toPxS(vx);
+        if (!cancelled && project(shown, v) > w / 2) away(shown, v);
+        else home(shown, v);
+      },
+      abort: () => {
+        if (caught) home(base, 0);
       },
     });
   };
@@ -60,9 +120,9 @@ export default function PushPages({ stack, leaving, onBack, onSwipedBack }: Push
         const isTop = i === last;
         return (
           <section
-            key={`${i}:${p.page}:${typeof p.arg === 'string' || typeof p.arg === 'number' ? p.arg : ''}`}
+            key={keyOf(p, i)}
             ref={isTop ? topRef : undefined}
-            className={'shPage' + (isTop && leaving ? ' leaving' : '') + (isTop ? ' top' : ' under')}
+            className={'shPage' + (isTop ? ' top' : ' under')}
             aria-label={pageTitle(p.page, p.arg)}
             aria-hidden={!isTop}
           >
@@ -86,5 +146,3 @@ export default function PushPages({ stack, leaving, onBack, onSwipedBack }: Push
     </>
   );
 }
-
-export { SLIDE_MS };

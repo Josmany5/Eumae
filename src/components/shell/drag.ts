@@ -19,29 +19,44 @@ export interface DragHooks {
   end: (dx: number, dy: number, vx: number, vy: number, cancelled: boolean) => void;
   /** Pressed and released without moving. */
   tap?: () => void;
+  /** The press ended without ever becoming this drag (a tap, or not ours). */
+  abort?: () => void;
 }
 
 const SLOP = 8;
 
 /* ── Moving (Dec 27) ──
- * While any shell surface travels — a finger drag, or the 300ms slide that
- * follows a release or a tap — html carries `shMoving`. shell.css uses it to
- * swap frosted-glass bars for solid ones (iOS Safari re-blurs them every frame
+ * While any shell surface travels — a finger drag, or the spring that follows
+ * a release or a tap — html carries `shMoving`. shell.css uses it to swap
+ * frosted-glass bars for solid ones (iOS Safari re-blurs them every frame
  * under a moving layer: the flicker) and to promote the moving layers only for
  * as long as they move. It sits on html, not #app, so a React render of #app's
- * class list can't wipe it mid-slide. */
+ * class list can't wipe it mid-slide.
+ *
+ * Springs (spring.ts) hold it for exactly as long as they run (holdMoving /
+ * releaseMoving) and also put `shSpring` on html, which turns the shell's CSS
+ * transitions off while script draws the motion. A CSS fallback slide (a wide
+ * screen's side sheet, anything a spring doesn't drive) still ends on its
+ * transitionend or the timer. */
 
-/** The shell's one duration, in ms (shell.css --sh-dur). */
+/** The CSS fallback duration, in ms (shell.css --sh-dur). */
 export const MOVE_MS = 300;
 const SURFACES = '.shMenu, .shRail, .shChat, .shSheet, .shBar, .shPage';
 let movingTimer = 0;
 let movingEnd: ((e: TransitionEvent) => void) | null = null;
+let holds = 0;
 
 const clearMovingWatch = () => {
   if (movingTimer) window.clearTimeout(movingTimer);
   movingTimer = 0;
   if (movingEnd) document.removeEventListener('transitionend', movingEnd, true);
   movingEnd = null;
+};
+const dragLive = () => !!document.getElementById('app')?.classList.contains('shDragging');
+/** Take `shMoving` off unless a spring or a finger still moves something. */
+const maybeStill = () => {
+  if (holds > 0 || dragLive() || movingTimer) return;
+  document.documentElement.classList.remove('shMoving');
 };
 
 /** A drag went live: mark the shell as moving until it settles. */
@@ -51,9 +66,23 @@ export function beginMoving(): void {
   document.documentElement.classList.add('shMoving');
 }
 
-/** Something is about to slide (a release, a tap that opens or closes): keep
+/** A spring started: moving (and script-driven) until releaseMoving. */
+export function holdMoving(): void {
+  if (typeof document === 'undefined') return;
+  holds++;
+  document.documentElement.classList.add('shMoving', 'shSpring');
+}
+export function releaseMoving(): void {
+  if (typeof document === 'undefined') return;
+  holds = Math.max(0, holds - 1);
+  if (holds > 0) return;
+  document.documentElement.classList.remove('shSpring');
+  maybeStill();
+}
+
+/** Something is about to move (a release, a tap that opens or closes): keep
  *  `shMoving` until a shell surface's transform transition ends, or the
- *  fallback timer fires if none runs (reduced motion, nothing changed). */
+ *  fallback timer fires if none runs (a spring holds it on its own). */
 export function settleMoving(ms = MOVE_MS + 120): void {
   if (typeof document === 'undefined') return;
   const html = document.documentElement;
@@ -61,7 +90,7 @@ export function settleMoving(ms = MOVE_MS + 120): void {
   html.classList.add('shMoving');
   const done = () => {
     clearMovingWatch();
-    html.classList.remove('shMoving');
+    maybeStill();
   };
   movingEnd = (e: TransitionEvent) => {
     if (e.propertyName !== 'transform') return;
@@ -71,14 +100,52 @@ export function settleMoving(ms = MOVE_MS + 120): void {
   movingTimer = window.setTimeout(done, ms);
 }
 
+/* ── Release speed ──
+ * One move event's speed is noise on a phone (touchmove lands unevenly), so
+ * the speed handed to a spring is measured across the last ~80ms of the
+ * finger's path, and a finger that stopped before lifting has no speed. */
+interface Sample {
+  t: number;
+  x: number;
+  y: number;
+}
+const WINDOW_MS = 80;
+const STILL_MS = 60;
+class Tracker {
+  private s: Sample[] = [];
+  reset(x: number, y: number) {
+    this.s = [{ t: performance.now(), x, y }];
+  }
+  add(x: number, y: number) {
+    const t = performance.now();
+    this.s.push({ t, x, y });
+    while (this.s.length > 2 && t - this.s[0].t > WINDOW_MS) this.s.shift();
+  }
+  /** px per ms on each axis. */
+  velocity(): [number, number] {
+    const s = this.s;
+    if (s.length < 2) return [0, 0];
+    const a = s[0];
+    const b = s[s.length - 1];
+    if (performance.now() - b.t > STILL_MS) return [0, 0];
+    const dt = Math.max(8, b.t - a.t);
+    return [(b.x - a.x) / dt, (b.y - a.y) / dt];
+  }
+}
+
 function swallowNextClick() {
+  const off = () => window.removeEventListener('click', kill, { capture: true });
   const kill = (e: Event) => {
+    /* Only a click on the page: the haptic tick (haptic.ts) clicks a node
+       outside body and must get through. */
+    if (!(e.target instanceof Node) || !document.body.contains(e.target)) return;
+    off();
     e.stopPropagation();
     e.preventDefault();
   };
-  window.addEventListener('click', kill, { capture: true, once: true });
-  /* If no click follows (pointercancel), take the trap down again. */
-  window.setTimeout(() => window.removeEventListener('click', kill, { capture: true }), 400);
+  window.addEventListener('click', kill, { capture: true });
+  /* If no click follows (a touch that moved, pointercancel), take the trap down again. */
+  window.setTimeout(off, 400);
 }
 
 export function startDrag(e: { pointerId: number; clientX: number; clientY: number }, h: DragHooks): void {
@@ -86,11 +153,8 @@ export function startDrag(e: { pointerId: number; clientX: number; clientY: numb
   const x0 = e.clientX;
   const y0 = e.clientY;
   let live = false;
-  let lt = performance.now();
-  let lx = x0;
-  let ly = y0;
-  let vx = 0;
-  let vy = 0;
+  const track = new Tracker();
+  track.reset(x0, y0);
   const app = document.getElementById('app');
 
   const stop = () => {
@@ -106,19 +170,14 @@ export function startDrag(e: { pointerId: number; clientX: number; clientY: numb
       if (Math.hypot(dx, dy) < SLOP) return;
       if (h.decide && !h.decide(dx, dy)) {
         stop();
+        h.abort?.();
         return;
       }
       live = true;
       app?.classList.add('shDragging');
       beginMoving();
     }
-    const now = performance.now();
-    const dt = Math.max(1, now - lt);
-    vx = (ev.clientX - lx) / dt;
-    vy = (ev.clientY - ly) / dt;
-    lt = now;
-    lx = ev.clientX;
-    ly = ev.clientY;
+    track.add(ev.clientX, ev.clientY);
     h.move(dx, dy);
   };
   const onUp = (ev: PointerEvent) => {
@@ -129,9 +188,11 @@ export function startDrag(e: { pointerId: number; clientX: number; clientY: numb
       app?.classList.remove('shDragging');
       settleMoving();
       if (!cancelled) swallowNextClick();
+      const [vx, vy] = track.velocity();
       h.end(ev.clientX - x0, ev.clientY - y0, vx, vy, cancelled);
-    } else if (!cancelled) {
-      h.tap?.();
+    } else {
+      h.abort?.();
+      if (!cancelled) h.tap?.();
     }
   };
   window.addEventListener('pointermove', onMove, { passive: true });
@@ -186,6 +247,9 @@ export interface TouchGesture {
   decide: (dx: number, dy: number) => boolean;
   move: (dx: number, dy: number) => void;
   end: (dx: number, dy: number, vx: number, vy: number, cancelled: boolean) => void;
+  /** The touch ended without becoming this gesture (a tap, a scroll, not ours).
+   *  A gesture that caught a moving panel on touchstart lets it go on here. */
+  abort?: () => void;
 }
 
 /** A press elsewhere owns the finger right now (the dashboard's hold-to-drag).
@@ -203,24 +267,31 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
   let x0 = 0;
   let y0 = 0;
   let live = false;
-  let lt = 0;
   let lx = 0;
   let ly = 0;
-  let vx = 0;
-  let vy = 0;
+  const track = new Tracker();
   const app = () => document.getElementById('app');
   const find = (list: TouchList) => {
     for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
     return null;
   };
-  const finish = (cancelled: boolean, t: Touch | null) => {
+  /** Let go of a touch that never became the gesture. */
+  const drop = () => {
     const was = g;
     g = null;
-    if (!was || !live) return;
+    was?.abort?.();
+  };
+  const finish = (cancelled: boolean, t: Touch | null) => {
+    const was = g;
+    if (!was) return;
+    if (!live) return drop();
+    g = null;
     live = false;
     app()?.classList.remove('shDragging');
     settleMoving();
     if (!cancelled) swallowNextClick();
+    if (t) track.add(t.clientX, t.clientY);
+    const [vx, vy] = track.velocity();
     was.end((t?.clientX ?? lx) - x0, (t?.clientY ?? ly) - y0, vx, vy, cancelled);
   };
   const onStart = (e: TouchEvent) => {
@@ -236,8 +307,7 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     id = t.identifier;
     x0 = lx = t.clientX;
     y0 = ly = t.clientY;
-    lt = performance.now();
-    vx = vy = 0;
+    track.reset(x0, y0);
     live = false;
   };
   const onMove = (e: TouchEvent) => {
@@ -247,28 +317,18 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     const dx = t.clientX - x0;
     const dy = t.clientY - y0;
     if (!live) {
-      if (touchHeld.on) {
-        g = null;
-        return;
-      }
+      if (touchHeld.on) return drop();
       if (Math.hypot(dx, dy) < SLOP) {
         if (e.cancelable && g.maybe?.(dx, dy)) e.preventDefault();
         return;
       }
-      if (!g.decide(dx, dy)) {
-        g = null;
-        return;
-      }
+      if (!g.decide(dx, dy)) return drop();
       live = true;
       app()?.classList.add('shDragging');
       beginMoving();
     }
     if (e.cancelable) e.preventDefault();
-    const now = performance.now();
-    const dt = Math.max(1, now - lt);
-    vx = (t.clientX - lx) / dt;
-    vy = (t.clientY - ly) / dt;
-    lt = now;
+    track.add(t.clientX, t.clientY);
     lx = t.clientX;
     ly = t.clientY;
     g.move(dx, dy);
@@ -277,10 +337,6 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     if (!g) return;
     const t = find(e.changedTouches);
     if (!t) return;
-    if (!live) {
-      g = null;
-      return;
-    }
     finish(e.type === 'touchcancel', t);
   };
   el.addEventListener('touchstart', onStart, { passive: true });

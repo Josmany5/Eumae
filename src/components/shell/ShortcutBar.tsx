@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOMS, SH_ICONS, type RoomKey } from './rooms';
-import { clamp, bindTouch, scrollerOf, atTop, reducedMotion, settleMoving } from './drag';
+import { clamp, bindTouch, scrollerOf, atTop, reducedMotion } from './drag';
+import { Spring, SPRING_BAR, SPRING_CLOSE, project, toPxS } from './spring';
+import { haptic } from './haptic';
 
 /** Lets the chat drive the panel with a finger: a swipe up on the chat body
  *  (once it's scrolled to the bottom). `lift` is how far the finger has
@@ -102,9 +104,12 @@ export default function ShortcutBar({ ctl, open, setOpen, active, onPick, onExtr
   const yOf = (l: Level) => (l === 'closed' ? H() : l === 'rail' ? H() - R() : 0);
 
   /** Draw the panel at y (no React render per frame). */
+  const shownY = useRef<number | null>(null);
   const draw = (y: number) => {
     const el = bar.current;
     if (!el) return;
+    shownY.current = y;
+    el.style.visibility = 'visible';
     const h = H();
     const r = R();
     y = clamp(y, 0, h);
@@ -128,46 +133,90 @@ export default function ShortcutBar({ ctl, open, setOpen, active, onPick, onExtr
     if (scrim.current) scrim.current.style.opacity = String(up * SCRIM_RAIL + t * (SCRIM_FULL - SCRIM_RAIL));
   };
   const clearDraw = () => {
+    shownY.current = null;
     for (const el of [bar.current, scrim.current, railRow.current, grid.current]) el?.removeAttribute('style');
   };
 
-  const land = (l: Level) => {
-    settleMoving();
-    flushSync(() => {
-      setFull(l === 'full');
-      setOpen(l !== 'closed');
-    });
-    clearDraw();
-  };
+  /* ── Springs (Dec 27) ──
+     Every move between stops is a spring (spring.ts) from where the panel is,
+     at the finger's speed, with a tick as it lands on a stop. State flips at
+     the decision; inline styles carry the motion until it rests on the
+     class's own spot. Put away from outside (the dim, Escape, a swipe to the
+     menu) runs the same spring. */
+  const [spring] = useState(() => new Spring());
+  const driven = useRef<Level | null>(null);
+  const run = (l: Level, from: number, v: number) =>
+    spring.start(from, yOf(l), v, l === 'closed' ? SPRING_CLOSE : SPRING_BAR, { frame: draw, arrive: haptic, rest: clearDraw });
 
-  /** Where a release at y with speed vy (px/ms, + is down) lands: a flick goes
-   *  to the next stop its way; otherwise the nearest stop. */
+  const land = (l: Level, v = 0) => {
+    const cur: Level = !openRef.current ? 'closed' : fullRef.current ? 'full' : 'rail';
+    if (reducedMotion()) {
+      spring.stop();
+      flushSync(() => {
+        setFull(l === 'full');
+        setOpen(l !== 'closed');
+      });
+      clearDraw();
+      return;
+    }
+    const from = spring.running ? spring.value : shownY.current ?? yOf(cur);
+    run(l, from, v);
+    if (l !== cur) {
+      driven.current = l;
+      flushSync(() => {
+        setFull(l === 'full');
+        setOpen(l !== 'closed');
+      });
+    }
+  };
+  const openRef = useRef(open);
+  openRef.current = open;
+  const fullRef = useRef(full);
+  fullRef.current = full;
+  const seen = useRef<Level>(level);
+  useLayoutEffect(() => {
+    const before = seen.current;
+    if (before === level) return;
+    seen.current = level;
+    const was = driven.current === level;
+    driven.current = null;
+    if (was || reducedMotion()) return;
+    const running = spring.running;
+    run(level, running ? spring.value : yOf(before), running ? spring.velocity : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level]);
+
+  /** Where a release at y with speed vy (px/ms, + is down) lands: the stop
+   *  nearest where it would coast to; a flick always moves at least one stop
+   *  its way. */
   const snap = (y: number, vy: number): Level => {
     const stops: [Level, number][] = [
       ['full', 0],
       ['rail', H() - R()],
       ['closed', H()],
     ];
+    const p = project(y, toPxS(vy));
+    const near = stops.reduce((best, s) => (Math.abs(s[1] - p) < Math.abs(best[1] - p) ? s : best));
     if (Math.abs(vy) > FLICK) {
       const ahead = stops.filter(([, s]) => (vy > 0 ? s > y + 4 : s < y - 4));
-      if (ahead.length) {
+      if (ahead.length && !ahead.includes(near)) {
         ahead.sort((a, b) => Math.abs(a[1] - y) - Math.abs(b[1] - y));
         return ahead[0][0];
       }
     }
-    return stops.reduce((best, s) => (Math.abs(s[1] - y) < Math.abs(best[1] - y) ? s : best))[0];
+    return near[0];
   };
 
   if (ctl)
     ctl.current = {
       drag: (lift) => draw(H() - lift),
-      release: (lift, vy, cancelled) => land(cancelled ? 'closed' : snap(H() - lift, vy)),
+      release: (lift, vy, cancelled) => land(cancelled ? 'closed' : snap(H() - lift, vy), toPxS(vy)),
     };
 
   /* Vertical drags on the panel and on the dim area. Touch events, so iOS
      doesn't take the move as a scroll (drag.ts says why). */
-  const live = useRef({ level, draw, land, snap, yOf });
-  live.current = { level, draw, land, snap, yOf };
+  const live = useRef({ level, draw, land, snap, yOf, spring });
+  live.current = { level, draw, land, snap, yOf, spring };
   useEffect(() => {
     const vert = (fromPanel: boolean) => (e: TouchEvent) => {
       const L = live.current;
@@ -177,13 +226,17 @@ export default function ShortcutBar({ ctl, open, setOpen, active, onPick, onExtr
       const upOk = from === 'rail';
       const downOk = from === 'rail' || !fromPanel || atTop(scrollerOf(e.target, bar.current));
       const ok = (dx: number, dy: number) => Math.abs(dy) > Math.abs(dx) && ((dy < 0 && upOk) || (dy > 0 && downOk));
-      const y0 = L.yOf(from);
+      const caught = L.spring.running;
+      const y0 = caught ? L.spring.stop() : L.yOf(from);
       return {
         maybe: (dx: number, dy: number) => Math.abs(dy) >= Math.abs(dx) && ((dy < 0 && upOk) || (dy > 0 && downOk)),
         decide: ok,
         move: (_dx: number, dy: number) => L.draw(y0 + dy),
         end: (_dx: number, dy: number, _vx: number, vy: number, cancelled: boolean) =>
-          L.land(cancelled ? from : L.snap(y0 + dy, vy)),
+          L.land(cancelled ? from : L.snap(y0 + dy, vy), toPxS(vy)),
+        abort: () => {
+          if (caught) L.land(L.level, 0);
+        },
       };
     };
     const offs: (() => void)[] = [];

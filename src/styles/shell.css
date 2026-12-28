@@ -45,6 +45,12 @@ html[data-theme="light"]{
 }
 #app.shDragging .shMenu, #app.shDragging .shRail, #app.shDragging .shScrim, #app.shDragging .shChat,
 #app.shDragging .shSheet, #app.shDragging .shBar, #app.shDragging .shPage{ transition:none !important; }
+/* While a spring (spring.ts) draws the motion, html carries `shSpring`: no CSS
+   transition may chase the inline styles, so the hand-off back to the class
+   when it rests (same spot, same frame) changes nothing on screen. */
+html.shSpring .shMenu, html.shSpring .shRail, html.shSpring .shScrim, html.shSpring .shChat,
+html.shSpring .shSheet, html.shSpring .shSscrim, html.shSpring .shBar, html.shSpring .shBarScrim,
+html.shSpring .shBarHead, html.shSpring .shDock, html.shSpring .shGrid, html.shSpring .shPage{ transition:none !important; }
 /* The chat column is clipped, never scrolled, when the menu pushes it aside. */
 #app.shell{ overflow:clip; }
 
@@ -89,12 +95,15 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 .shScrim.open{ opacity:1; pointer-events:auto; }
 
 /* The menu: a drawer from the left. */
+/* ::before carries the panel's colour off the left edge, so a stretch or a
+   tiny overshoot past open never shows a gap. */
 .shMenu{ position:fixed; top:0; bottom:0; left:0; width:var(--sh-menu-w); z-index:31; background:var(--x-menu); color:var(--x-text);
   border-right:1px solid var(--x-border); box-shadow:var(--sh-shadow-l);
   transform:translate3d(-100%,0,0); visibility:hidden;
   transition:transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
 .shMenu.open{ transform:translate3d(0,0,0); visibility:visible; transition:transform var(--sh-dur) var(--sh-ease), visibility 0s; }
 #app.shDragging .shMenu{ visibility:visible; }
+.shMenu::before{ content:""; position:absolute; top:0; bottom:0; right:100%; width:80px; background:var(--x-menu); }
 .shMscroll{ touch-action:pan-y pinch-zoom; height:100%; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
   padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 20px); }
 .shMscroll::-webkit-scrollbar{ display:none; }
@@ -137,13 +146,17 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
   .cmp.ready:not(.listening) .cmpMic{ display:none; }
   .cmp:not(.ready) .cmpSend, .cmp.listening .cmpSend{ display:none; }
 }
+/* The rows scroll inside .shRscroll; ::after carries the colour off the
+   right edge for the stretch past open. */
 .shRail{ touch-action:pan-y pinch-zoom; position:fixed; top:0; bottom:0; right:0; width:var(--sh-rail-w); z-index:29; background:var(--x-menu); color:var(--x-muted);
   border-left:1px solid var(--x-border); box-shadow:var(--sh-shadow-r);
-  display:flex; flex-direction:column; align-items:center; gap:2px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain;
-  padding:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px);
   transform:translate3d(100%,0,0); visibility:hidden;
   transition:transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
-.shRail::-webkit-scrollbar{ display:none; }
+.shRail::after{ content:""; position:absolute; top:0; bottom:0; left:100%; width:80px; background:var(--x-menu); }
+.shRscroll{ height:100%;
+  display:flex; flex-direction:column; align-items:center; gap:2px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain;
+  padding:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px); touch-action:pan-y pinch-zoom; }
+.shRscroll::-webkit-scrollbar{ display:none; }
 .shRail.open{ transform:translate3d(0,0,0); visibility:visible; transition:transform var(--sh-dur) var(--sh-ease), visibility 0s; }
 @media (max-width:899.98px){
   /* The menu pushes the whole workspace: chat and rail together. */
@@ -181,10 +194,10 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 .shRdiv{ width:40px; height:1px; background:var(--x-border-2); margin:6px 0; }
 
 /* Full-screen pages from the menu: they push in from the right. */
+/* A page springs in and out (PushPages, spring.ts). */
 .shPage{ position:fixed; inset:0; z-index:33; display:flex; flex-direction:column; background:var(--bg);
   box-shadow:var(--sh-shadow-r);
-  animation:shPushIn var(--sh-dur) var(--sh-ease) backwards;
-  transition:transform var(--sh-dur) var(--sh-ease), opacity var(--sh-dur) var(--sh-ease); }
+  transition:opacity var(--sh-dur) var(--sh-ease); }
 .shPage.leaving{ transform:translate3d(100%,0,0); }
 .shPage.under{ pointer-events:none; }
 @keyframes shPushIn{ from{ transform:translate3d(100%,0,0); } to{ transform:none; } }
@@ -295,6 +308,7 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
   .shSscrim.open{ opacity:.6; }
   /* The rail stays beside an open room, above its scrim, so another room is
      one click away. The office keeps its column; everything stops at its edge. */
+  .shRail::after{ display:none; }
   #app.railOpen .shRail{ z-index:36; }
   #app.railOpen .shSheet{ right:92px; }
   #app.panelOpen .shRail{ right:360px; }
@@ -350,3 +364,15 @@ html[data-motion="reduce"] .shRbox.pulse .shRbadge{ animation:none; }
 .shMenu .drRow{ -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; cursor:pointer;
   transition:background .2s ease, transform .2s ease; }
 .shMenu .drRow.pressing{ background:var(--x-surface); transform:scale(.985); transition-delay:.12s; }
+
+/* The opening stagger (Dec 27): as the menu or the rail opens, its rows fade
+   and slide in a few px, each a beat after the one above. Driven by --rv,
+   how far this opening has got (0 → 1), which the shell writes while the
+   panel moves and which only grows, so closing plays nothing. At rest --rv is
+   1: every row fully shown. Transform and opacity only. */
+.shMenu, .shRail{ --rv:1; }
+.shStag{ --o:clamp(0, calc((var(--rv) - .28 - var(--i, 0) * .05) / .32), 1);
+  opacity:var(--o); transform:translate3d(calc((1 - var(--o)) * var(--stag-x, -10px)),0,0); }
+.shRail .shStag{ --stag-x:10px; }
+@media (prefers-reduced-motion: reduce){ .shStag{ opacity:1; transform:none; } }
+html[data-motion="reduce"] .shStag{ opacity:1; transform:none; }
