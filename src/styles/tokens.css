@@ -690,7 +690,12 @@ input[type=checkbox]{ accent-color:var(--ac); }
    the Vercel preview pill floats over the page chrome, not the layout, so it
    never costs space; the gap it seemed to hold was this padding. */
 #app.kbd-open .tbar{ display:none; }
-#app.kbd-open .chatFoot{ padding-bottom:calc(2px + env(safe-area-inset-bottom)); }
+/* Keyboard up (Dec 28): the app is pinned to the visible part of the page
+   (App.tsx useKeyboardOpen writes --vv-h / --vv-top), so its bottom edge is
+   the keyboard's top — Safari's own ⌃⌄✓ bar included. The home indicator is
+   behind the keyboard, so its inset goes, and the bar sits 6px above. */
+#app.kbd-open{ position:relative; top:var(--vv-top, 0px); height:var(--vv-h, 100dvh); }
+#app.kbd-open .chatFoot{ padding-bottom:6px; }
 
 /* Desktop has no tab bar under the composer — the window edge is the floor, so
    the padding comes back. */

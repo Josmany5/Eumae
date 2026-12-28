@@ -58,15 +58,44 @@ type Origin = 'rail' | 'bar' | null;
    URL bar collapsing, the devtools, split-screen — none of which should hide
    the tab bar. Focus/blur on fields back it up (some Android keyboards report
    late), and blur always closes: a stuck hidden tab bar strands navigation.
-   One place, one class (`kbd-open` on `#app`), every screen benefits. */
+   One place, one class (`kbd-open` on `#app`), every screen benefits.
+
+   It also pins the app to what is actually visible (his report, Dec 28: a
+   ~70px gap between the bar and the keyboard). iOS Safari does not shrink
+   the page for the keyboard: it keeps the full height and pans the visible
+   part (visualViewport.offsetTop) to show the field, so the bar's bottom
+   padding and the home-indicator inset stayed between it and the keyboard.
+   While the keyboard is up, `--vv-h` / `--vv-top` on <html> carry the visible
+   height and where it starts; `#app.kbd-open` takes exactly that box
+   (tokens.css), so the bar's bottom is the keyboard's top, whether or not
+   Safari panned. Re-read on every resize and scroll of the viewport, once a
+   frame. Pinch-zoomed, it leaves the layout alone. */
 function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const vv = window.visualViewport;
+    const root = document.documentElement;
+    let frame = 0;
+    const pin = (on: boolean) => {
+      const vv = window.visualViewport;
+      if (on && vv && vv.scale < 1.01) {
+        root.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+        root.style.setProperty('--vv-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
+      } else {
+        root.style.removeProperty('--vv-h');
+        root.style.removeProperty('--vv-top');
+      }
+    };
+    const read = () => {
+      frame = 0;
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const shrink = root.clientHeight - vv.height;
+      const on = shrink > 160;
+      setOpen(on);
+      pin(on);
+    };
     const onResize = () => {
-      if (!window.visualViewport) return;
-      const shrink = document.documentElement.clientHeight - window.visualViewport.height;
-      setOpen(shrink > 160);
+      if (!frame) frame = requestAnimationFrame(read);
     };
     const onFocusIn = (e: FocusEvent) => {
       const t = e.target as HTMLElement | null;
@@ -76,15 +105,27 @@ function useKeyboardOpen(): boolean {
         window.setTimeout(onResize, 120);
       }
     };
-    const onFocusOut = () => setOpen(false);
-    if (vv) vv.addEventListener('resize', onResize);
+    const onFocusOut = () => {
+      setOpen(false);
+      pin(false);
+    };
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', onResize);
+      vv.addEventListener('scroll', onResize);
+    }
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
-    onResize();
+    read();
     return () => {
-      if (vv) vv.removeEventListener('resize', onResize);
+      if (frame) cancelAnimationFrame(frame);
+      if (vv) {
+        vv.removeEventListener('resize', onResize);
+        vv.removeEventListener('scroll', onResize);
+      }
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
+      pin(false);
     };
   }, []);
   return open;
