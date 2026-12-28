@@ -2654,6 +2654,12 @@ select.itIn{ text-align-last:right; padding-right:8px; }
 /* Reply text at Gemini/ChatGPT size and weight: ~17pt, medium (his call, Dec 28). */
 .chat .msg.eumae .bubble{ font-size:calc(17px + var(--fsUp, 0px)); font-weight:500; line-height:1.45; letter-spacing:-.005em; }
 .chat .msg.eumae .bubble strong, .chat .msg.eumae .bubble b{ font-weight:700; }
+/* Your messages: a rounded pill in the rail's purple, the Desk tile's soft
+   fill and thin ring, normal text colour (his pick, Dec 28). */
+.chat .msg.you .bubble{ background:color-mix(in srgb, var(--x-accent) 24%, transparent); color:var(--x-text);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--x-accent) 45%, transparent); border-radius:22px; }
+html[data-theme="light"] .chat .msg.you .bubble{ background:color-mix(in srgb, var(--x-accent) 14%, transparent); }
+.chat .msg.you .md-link{ color:var(--x-accent); }
 .chat .msg.eumae .mrow{ margin-left:-5px; }
 /* Thinking: three dots in a travelling wave (Gemini: 4.3pt dots, 0.88s,
    each 0.22s behind), one reply line tall so the first word lands in the
