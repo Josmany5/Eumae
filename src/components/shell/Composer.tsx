@@ -270,8 +270,8 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
       <div className={'cmp' + (text.trim() || refs.length ? ' ready' : '') + (micOn ? ' listening' : '')} ref={barRef}>
         {/* + adds files now: photos, camera, PDFs (his call, Dec 28). The old
             context/mode menu behind + is parked until we design it again. No
-            circle; a bigger glyph. */}
-        <button className="cmpIcon cmpPlus" data-press="blur" onClick={pickFile} aria-label="Add a photo or file" title="Add a photo or file">
+            circle; a bigger glyph. It keeps the keyboard up (his report, Dec 28). */}
+        <button className="cmpIcon cmpPlus" data-press="keep" onMouseDown={keepFocus} onClick={pickFile} aria-label="Add a photo or file" title="Add a photo or file">
           <Icon name="pls" />
         </button>
 
