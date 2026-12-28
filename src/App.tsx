@@ -713,13 +713,11 @@ function Shell() {
      body, as tall as its rows and centred between the top bar and the input
      bar (equal gap above and below; if they can't all fit, it fills that
      space and scrolls inside). The input bar never moves or changes size.
-     The messages make room (his pick, Dec 28: the smaller text boxes): the
-     moment the rail starts in, the message column narrows to the space left
-     of it and the bubbles re-wrap there, with a quick soft fade so the
-     re-wrap reads as one change; it widens back once the rail has fully
-     gone. One layout change per open and per close, never one a frame (a
-     re-wrap every frame hops words between lines and jolts the history up
-     and down). On a wide screen it docks beside the chat as before: the chat
+     The messages keep their exact width and wrapping (his pick, Dec 28, back
+     to bf3a2ed): as the panel slides in they slide left --sh-chat-shift as
+     one block (a transform on .thread, nothing re-wraps) and the panel lies
+     over their right edge. The keyboard goes down when the rail opens, and
+     a tap on the input bar closes the rail (his ask, Dec 28). On a wide screen it docks beside the chat as before: the chat
      column's width changes once, at the start (`room` is the width the chat
      keeps for the rail during this motion), and the rail itself only moves
      by transform. */
@@ -744,24 +742,8 @@ function Shell() {
     root.style.setProperty('--sh-rail-y', `${y.toFixed(1)}px`);
     root.style.setProperty('--sh-rail-max', `${Math.max(0, space - 2 * RAIL_GAP_MIN).toFixed(1)}px`);
   };
-  const chatScroller = () => chatCol.current?.querySelector<HTMLElement>('.chatScroll') ?? null;
   const chatThread = () => chatCol.current?.querySelector<HTMLElement>('.thread') ?? null;
-  /** Narrow (or widen) the message column on a phone: one switch, the view
-   *  held where it was from the bottom (the newest line stays put), and a
-   *  short fade over the re-wrap. */
-  const narrowed = useRef(false);
-  const setNarrow = (on: boolean) => {
-    if (narrowed.current === on) return;
-    narrowed.current = on;
-    const sc = chatScroller();
-    const fromBottom = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight : 0;
-    document.documentElement.classList.toggle('shNarrow', on);
-    if (sc) sc.scrollTop = sc.scrollHeight - sc.clientHeight - fromBottom;
-    const t = chatThread();
-    if (t && !reducedMotion() && typeof t.animate === 'function') {
-      t.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0,0,.2,1)' });
-    }
-  };
+  const chatShift = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sh-chat-shift')) || 0;
   const drawRail = (p: number, room: boolean) => {
     const r = railEl.current;
     const q = Math.max(0, p);
@@ -776,24 +758,27 @@ function Shell() {
       if (c) c.style.marginRight = room ? `${railW()}px` : '0px';
       return;
     }
-    if (q > 0.001) setNarrow(true);
+    const t = chatThread();
+    if (t) t.style.transform = `translate3d(${(-Math.min(q, 1.1) * chatShift()).toFixed(2)}px,0,0)`;
   };
   const railAt = useRef<number | null>(null);
   const clearRail = () => {
     railAt.current = null;
-    clearDrawn(railEl.current, chatCol.current);
+    clearDrawn(railEl.current, chatCol.current, chatThread());
   };
   const runRail = (open: boolean, from: number, v: number) => {
     const w = railW();
+    /* Opening on a phone takes the keyboard down first (his ask, Dec 28): the
+       page goes back to its full-screen layout (focusout unpins --vv-h and
+       clears kbd-open) and the rail is placed against that, as it is with no
+       keyboard. */
+    if (open && !railDocks()) dropKeyboard(chatCol.current);
     markRail();
     railSpring.start(from, open ? w : 0, v, open ? SPRING_OPEN : SPRING_CLOSE, {
       frame: (x) => drawRail(x / w, open),
       arrive: haptic,
       rest: () => {
-        if (!open) {
-          reveal.current.rail = 0;
-          setNarrow(false);
-        }
+        if (!open) reveal.current.rail = 0;
         clearRail();
       },
     });
@@ -802,8 +787,8 @@ function Shell() {
     if (reducedMotion()) {
       railSpring.stop();
       flushSync(() => setRailOpen(open));
+      if (open && !railDocks()) dropKeyboard(chatCol.current);
       clearRail();
-      if (!railDocks()) setNarrow(open);
       return;
     }
     runRail(open, x, v);
@@ -839,6 +824,20 @@ function Shell() {
     runRail(railOpen, run ? railSpring.value : railOpen ? 0 : railW(), run ? railSpring.velocity : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [railOpen]);
+  /* Tapping into the input bar (the keyboard coming up) closes the rail on a
+     phone, with its normal spring (his ask, Dec 28). */
+  useEffect(() => {
+    const c = chatCol.current;
+    if (!c) return;
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target as Element | null;
+      if (!isTypingField(t) || !t?.closest('.chatFoot') || railDocks()) return;
+      if (railOpenRef.current) setRailOpen(false);
+    };
+    c.addEventListener('focusin', onFocus);
+    return () => c.removeEventListener('focusin', onFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /* Keep the panel centred between the top bar and the input bar as the
      composer grows (a long draft), the keyboard comes up, or the screen
      turns. */
@@ -978,11 +977,10 @@ function Shell() {
         if (Math.abs(dx) >= Math.abs(dy) * 1.2) {
           if (sideways) return false;
           const which = dx > 0 ? 'menu' : 'rail';
-          /* A swipe toward the menu takes the keyboard down the moment it
-             starts, so the card and the page underneath are full height for
-             the whole slide (the rail sits above the composer: the keyboard
-             stays for it). */
-          if (which === 'menu') dropKeyboard(chatCol.current);
+          /* A swipe toward the menu or the rail takes the keyboard down the
+             moment it starts, so the page is at its full-screen layout for
+             the whole slide (his ask, Dec 28). */
+          if (which === 'menu' || !railDocks()) dropKeyboard(chatCol.current);
           const g = grab(which);
           drag = panelDrag(which, g.base, false, true);
           mode = 'panel';

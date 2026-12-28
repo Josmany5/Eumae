@@ -31,7 +31,7 @@ const PULSE_MS = 1100;
 /** The right rail (his call, Dec 27): the wrench, or a swipe left from chat.
  *  On a phone it is a short rounded panel over the chat body, as tall as its
  *  rows and centred between the header and the composer (Dec 28); the
- *  message column narrows beside it and the composer never changes. No dim, and the chat
+ *  messages slide left under it as one block and the composer never changes. No dim, and the chat
  *  stays usable around it (type, scroll, send). Wide screens dock it beside
  *  the chat. Desk first, then the Console rooms;
  *  each opens its room full screen and the rail stays put underneath. Tasks,

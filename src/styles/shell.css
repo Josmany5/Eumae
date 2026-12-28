@@ -15,6 +15,7 @@
      --sh-rail-y / --sh-rail-max, centring it between the top bar and the
      input bar), and its edge. */
   --sh-rail-top:calc(env(safe-area-inset-top) + 54px);
+  --sh-chat-shift:14px;
   --sh-rail-shadow:0 10px 28px rgba(0,0,0,.32);
   --x-push:cubic-bezier(0,0,.2,1);     /* ease-out, the push */
   --x-glide:cubic-bezier(.32,.72,0,1); /* drawers and sheets */
@@ -61,12 +62,12 @@ html[data-theme="light"]{
   #app.shell{ grid-template-columns:minmax(0,1fr); }
   #app.shell.panelOpen{ grid-template-columns:minmax(0,1fr) 360px; }
 }
-#app.shDragging .shRail, #app.shDragging .shChat,
+#app.shDragging .shRail, #app.shDragging .shChat, #app.shDragging .shChat .thread,
 #app.shDragging .shSheet, #app.shDragging .shBar, #app.shDragging .shPage{ transition:none !important; }
 /* While a spring (spring.ts) draws the motion, html carries `shSpring`: no CSS
    transition may chase the inline styles, so the hand-off back to the class
    when it rests (same spot, same frame) changes nothing on screen. */
-html.shSpring .shRail, html.shSpring .shChat,
+html.shSpring .shRail, html.shSpring .shChat, html.shSpring .shChat .thread,
 html.shSpring .shSheet, html.shSpring .shSscrim, html.shSpring .shBar, html.shSpring .shBarScrim,
 html.shSpring .shBarHead, html.shSpring .shDock, html.shSpring .shGrid, html.shSpring .shPage{ transition:none !important; }
 /* The shell is clipped, never scrolled, when the card slides away. */
@@ -163,15 +164,14 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
    the chat body: it starts just under the top bar, is as tall as its rows
    (ending just under Flows), centred between the top bar and the input bar,
    and its two exposed corners round. The input bar below never changes; the
-   message column narrows to the space left of the panel (html.shNarrow, set
-   by App once per open and once per close) and the bubbles re-wrap there,
-   nothing under the panel. On a wide screen it docks beside the chat, full height, and the
+   messages keep their width and wrapping and slide left --sh-chat-shift as
+   one block (transform only, nothing re-wraps), their right part under the
+   panel (his pick, Dec 28, as in bf3a2ed). On a wide screen it docks beside the chat, full height, and the
    chat column gives up its width (one layout change per open or close). It
    leaves with the chat card when the menu opens (z 29, over the menu page). */
+.shChat .thread{ transition:transform var(--sh-dur) var(--sh-ease); }
 @media (max-width:899.98px){
-  /* Bubbles end ~10px short of the panel's edge: the panel is --sh-rail-w
-     wide and the scroller already pads 20px on the right. */
-  html.shNarrow .shChat .thread{ padding-right:calc(var(--sh-rail-w) - 10px); }
+  #app.railOpen .shChat .thread{ transform:translate3d(calc(-1 * var(--sh-chat-shift)),0,0); }
 }
 @media (min-width:900px){
   #app.railOpen .shChat{ margin-right:var(--sh-rail-w); }
@@ -367,6 +367,7 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
   .shMenu{ transition:visibility 0s linear .18s; }
   .shMenu.open{ transition:visibility 0s; }
   .shRail{ transform:none !important; opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+  .shChat .thread{ transform:none !important; transition:none !important; }
   .shRail.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
   .shBar{ opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
   .shBar:not(.open){ transform:translate3d(0,calc(100% - var(--railH)),0); }
@@ -381,6 +382,7 @@ html[data-motion="reduce"] .shChat, html[data-motion="reduce"] #app.menuOpen .sh
   transition:opacity .18s linear, visibility 0s !important; }
 html[data-motion="reduce"] #app.menuOpen .shChat{ opacity:0; visibility:hidden; transition:opacity .18s linear, visibility 0s linear .18s !important; }
 html[data-motion="reduce"] .shMenu{ transition:visibility 0s linear .18s; }
+html[data-motion="reduce"] .shChat .thread{ transform:none !important; transition:none !important; }
 html[data-motion="reduce"] .shMenu.open{ transition:visibility 0s; }
 html[data-motion="reduce"] .shBar{ opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
 html[data-motion="reduce"] .shBar:not(.open){ transform:translate3d(0,calc(100% - var(--railH)),0); }
