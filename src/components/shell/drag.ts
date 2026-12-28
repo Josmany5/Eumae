@@ -1,6 +1,6 @@
 /* One finger, one gesture: the shell's drag helper.
  *
- * Every swipe in the new shell (menu, rail, sheet, shortcut bar, a page's
+ * Every swipe in the new shell (the chat card, rail, sheet, shortcut bar, a page's
  * left-edge back) is the same shape: press, decide once the finger has moved
  * past a small slop whether this gesture is ours, follow the finger by writing
  * a transform straight onto the element (no React render per frame — the chat
@@ -41,7 +41,7 @@ const SLOP = 8;
 
 /** The CSS fallback duration, in ms (shell.css --sh-dur). */
 export const MOVE_MS = 300;
-const SURFACES = '.shMenu, .shRail, .shChat, .shSheet, .shBar, .shPage';
+const SURFACES = '.shRail, .shChat, .shSheet, .shBar, .shPage';
 let movingTimer = 0;
 let movingEnd: ((e: TransitionEvent) => void) | null = null;
 let holds = 0;

@@ -2,7 +2,7 @@ import { discardFresh } from './focus';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { TabId } from './components/shell/tabs';
-import Drawer from './components/shell/Drawer';
+import MenuPage from './components/shell/MenuPage';
 import AddSheet from './components/shell/AddSheet';
 import Toast from './components/shell/Toast';
 import Settings from './components/settings/Settings';
@@ -13,8 +13,8 @@ import RoomSheet, { type SheetHeight, type SheetPage } from './components/shell/
 import PushPages from './components/shell/PushPages';
 import ShortcutBar, { type BarCtl, type BarExtra } from './components/shell/ShortcutBar';
 import { ROOMS, SH_ICONS, type RoomKey } from './components/shell/rooms';
-import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, isWide, settleMoving, HOME_ZONE, type TouchGesture } from './components/shell/drag';
-import { Spring, SPRING_OPEN, SPRING_CLOSE, project, rubber, toPxS } from './components/shell/spring';
+import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, settleMoving, HOME_ZONE, type TouchGesture } from './components/shell/drag';
+import { Spring, SPRING_OPEN, SPRING_CLOSE, SPRING_CARD_OPEN, SPRING_CARD_CLOSE, project, rubber, toPxS } from './components/shell/spring';
 import { haptic } from './components/shell/haptic';
 import ChatScreen from './screens/ChatScreen';
 import { PAGES } from './pages';
@@ -97,6 +97,19 @@ function useKeyboardOpen(): boolean {
    leftover guest session and settles it as signed out), and SignIn is
    everything it renders while the answer is not `signed-in`. The server
    enforces the same rule on its own, with a 401 (api/ai.ts). */
+/* The chat card (Dec 28). Its corner, about the iPhone's own screen corner
+   (shell.css --sh-card-r says the same); the px of travel over which that
+   corner rounds in as the card starts to move; how far past the right edge
+   it parks, so its shadow has left the screen too. The menu page underneath
+   sits at MENU_SCALE and MENU_DIM opacity while the card covers it and rises
+   to 1 as the card leaves: a quieter version of the depth in his reference
+   recording (there ~0.93 and ~0.5). */
+const CARD_R = 50;
+const CARD_RAMP = 24;
+const CARD_GAP = 40;
+const MENU_SCALE = 0.965;
+const MENU_DIM = 0.55;
+
 export default function App() {
   const account = useAuth();
   if (account.status !== 'signed-in') return <SignIn account={account} />;
@@ -116,8 +129,9 @@ function Shell() {
   }, []);
 
   /* ── The shell (his spec, Dec 26) ───────────────────────────────────────
-     Chat is home base and always mounted. Over it, in order of height:
-       the menu (left drawer) and the rail (right) — launchers;
+     Chat is home base and always mounted. Under it, the menu: a full page the
+     chat card slides away from (Dec 28). Over it, in order of height:
+       the rail (right) — the launcher in line with the chat;
        full pages from the menu, pushed in from the right;
        a room's sheet, from the rail or the shortcut bar.
      A launcher stays open under what it opened, so closing a page or a sheet
@@ -480,7 +494,8 @@ function Shell() {
   };
 
   /* ── Gestures from chat ──
-     Swipe right on chat: the menu follows your finger. Swipe left: the rail.
+     Swipe right on chat: the chat card follows your finger off to the right,
+     uncovering the menu underneath. Swipe left: the rail.
      Swipe up, once the chat is scrolled to the bottom: the shortcut panel
      rises flush from the bottom edge, 1:1 with the finger, to its rail stop
      or on up to the full-screen grid (scroll-then-gesture: not at the
@@ -494,11 +509,12 @@ function Shell() {
   const railEl = useRef<HTMLElement>(null);
   const barCtl = useRef<BarCtl | null>(null);
   /* The rail is not "over" the chat: it sits in line, and the chat beside it
-     keeps its gestures (a swipe right there closes the rail). */
-  const anyOver = menuOpen || !!room || stack.length > 0 || settingsOpen || addOpen;
+     keeps its gestures (a swipe right there closes the rail). The menu is not
+     over it either but under it, uncovered by the card moving away. */
+  const anyOver = !!room || stack.length > 0 || settingsOpen || addOpen;
 
   /* ── Springs (Dec 27) ──
-     The menu and the rail move on springs (spring.ts), not on a CSS
+     The chat card (menu) and the rail move on springs (spring.ts), not on a CSS
      transition: a release starts the spring from where the finger left the
      panel and at the finger's speed, a finger can catch it again mid-way,
      and the ☰, the wrench, a tap on the dim and Escape run the same spring
@@ -516,64 +532,100 @@ function Shell() {
   menuOpenRef.current = menuOpen;
   const railOpenRef = useRef(railOpen);
   railOpenRef.current = railOpen;
-  /* How far the rows have been revealed this opening (0 → 1). It only grows
-     while a panel opens, so the stagger plays on the way in, not out. */
-  const reveal = useRef({ menu: 0, rail: 0 });
+  /* How far the rail's rows have been revealed this opening (0 → 1). It only
+     grows while the rail opens, so its stagger plays on the way in, not out. */
+  const reveal = useRef({ rail: 0 });
 
-  const menuScrim = () => menuEl.current?.previousElementSibling;
-  const menuW = () => menuEl.current?.offsetWidth || 300;
   const railW = () => railEl.current?.offsetWidth || 92;
   const clearDrawn = (...els: (Element | null | undefined)[]) => {
     for (const el of els) if (el instanceof HTMLElement) el.removeAttribute('style');
   };
-  const setReveal = (el: HTMLElement, which: 'menu' | 'rail', p: number) => {
+  const setReveal = (el: HTMLElement, p: number) => {
     const r = reveal.current;
-    r[which] = p <= 0.002 ? 0 : Math.max(r[which], Math.min(1, p));
-    el.style.setProperty('--rv', r[which].toFixed(3));
+    r.rail = p <= 0.002 ? 0 : Math.max(r.rail, Math.min(1, p));
+    el.style.setProperty('--rv', r.rail.toFixed(3));
   };
 
-  /* A scrim is its theme tint at opacity 1 (shell.css), so p is its opacity. */
-  const drawScrim = (el: Element | null | undefined, p: number) => {
-    if (el instanceof HTMLElement) el.style.opacity = String(clamp(p, 0, 1));
-  };
-  /* Push, don't cover: on a phone the chat column rides with the menu, in
-     pixels (the menu's own width). An open rail is part of that workspace. */
-  const drawChatPush = (p: number) => {
-    const el = chatCol.current;
-    if (!el || isWide() || reducedMotion()) return;
-    el.style.transform = `translate3d(${(p * menuW()).toFixed(2)}px,0,0)`;
+  /* ── The card and the page underneath (Dec 28, his reference recording) ──
+     The chat — top bar, messages, composer — is one card. Opening the menu
+     moves that card right, 1:1 with the finger, and on release it carries on
+     off the screen; the menu was underneath the whole time. The moment the
+     card moves its corners round to about the iPhone's own screen corner (over
+     its first CARD_RAMP px), a hairline and a soft shadow trace its edge, and
+     they square off again only as it lands flush. The page underneath comes up
+     from slightly smaller and dimmer, the depth his reference has, kept
+     quiet. Per frame only transforms and the page's opacity change: the
+     corner and shadow are written only while they ramp, so no frame
+     re-rasters the long chat. With the rail open beside it, only the card's
+     left corners round: its right edge meets the rail, which leaves with it. */
+  const cardW = () => window.innerWidth + CARD_GAP;
+  const cardEdge = useRef(0);
+  const menuPage = () => menuEl.current?.firstElementChild;
+  const openRail = () => {
     const r = railEl.current;
-    if (r && r.classList.contains('open')) r.style.transform = `translate3d(${(p * menuW()).toFixed(2)}px,0,0)`;
+    return r && r.classList.contains('open') ? r : null;
   };
-  /** The menu at p (0 shut, 1 open; above 1 is the stretch past open). */
-  const drawMenu = (p: number) => {
-    const m = menuEl.current;
-    const q = Math.max(0, p);
-    if (m) {
-      m.style.transform = `translate3d(${((q - 1) * 100).toFixed(3)}%,0,0)`;
-      m.style.visibility = 'visible';
-      setReveal(m, 'menu', q);
+  /** The card x px from home (0 covering the menu, cardW() fully away). */
+  const drawCard = (x: number) => {
+    /* Reduced motion: no slide at all; the release crossfades (shell.css). */
+    if (reducedMotion()) return;
+    const w = cardW();
+    const q = clamp(x, 0, w);
+    const c = chatCol.current;
+    if (c) {
+      c.style.transform = `translate3d(${q.toFixed(2)}px,0,0)`;
+      const e = Math.round(Math.min(1, q / CARD_RAMP) * 20) / 20;
+      if (e !== cardEdge.current || !c.style.borderRadius) {
+        cardEdge.current = e;
+        const r = (e * CARD_R).toFixed(1);
+        c.style.borderRadius = openRail() ? `${r}px 0 0 ${r}px` : `${r}px`;
+        c.style.boxShadow = e > 0 ? 'var(--sh-card-shadow)' : 'none';
+        c.style.visibility = 'visible';
+      }
     }
-    drawScrim(menuScrim(), q);
-    drawChatPush(q);
+    /* An open rail is part of the chat's workspace: it leaves with the card. */
+    const r = openRail();
+    if (r) r.style.transform = `translate3d(${q.toFixed(2)}px,0,0)`;
+    const m = menuEl.current;
+    if (m) m.style.visibility = 'visible';
+    const pg = menuPage();
+    if (pg instanceof HTMLElement) {
+      const p = q / w;
+      pg.style.transform = `scale(${(MENU_SCALE + (1 - MENU_SCALE) * p).toFixed(4)})`;
+      pg.style.opacity = (MENU_DIM + (1 - MENU_DIM) * p).toFixed(3);
+    }
+  };
+  const clearCard = () => {
+    cardEdge.current = 0;
+    clearDrawn(chatCol.current, menuEl.current, menuPage(), openRail());
   };
   const runMenu = (open: boolean, from: number, v: number) => {
-    const w = menuW();
-    menuSpring.start(from, open ? w : 0, v, open ? SPRING_OPEN : SPRING_CLOSE, {
-      frame: (x) => drawMenu(x / w),
-      arrive: haptic,
-      rest: () => {
-        if (!open) reveal.current.menu = 0;
-        const r = railEl.current;
-        clearDrawn(menuEl.current, menuScrim(), chatCol.current, r && r.classList.contains('open') ? r : null);
+    /* The keyboard goes down with the card: nothing typed is lost. */
+    const a = document.activeElement;
+    if (open && a instanceof HTMLElement && chatCol.current?.contains(a)) a.blur();
+    /* The tick lands when the card does: flush home, or the moment its edge
+       clears the screen on the way out (it parks a shadow's width further). */
+    const edge = window.innerWidth;
+    let ticked = open && from >= edge;
+    menuSpring.start(from, open ? cardW() : 0, v, open ? SPRING_CARD_OPEN : SPRING_CARD_CLOSE, {
+      frame: (x) => {
+        drawCard(x);
+        if (open && !ticked && x >= edge) {
+          ticked = true;
+          haptic();
+        }
       },
+      arrive: () => {
+        if (!open) haptic();
+      },
+      rest: clearCard,
     });
   };
   const settleMenu = (open: boolean, x: number, v: number) => {
     if (reducedMotion()) {
       menuSpring.stop();
       flushSync(() => setMenuOpen(open));
-      clearDrawn(menuEl.current, menuScrim(), chatCol.current, railEl.current);
+      clearCard();
       return;
     }
     runMenu(open, x, v);
@@ -593,7 +645,7 @@ function Shell() {
     if (r) {
       r.style.transform = `translate3d(${((1 - q) * 100).toFixed(3)}%,0,0)`;
       r.style.visibility = 'visible';
-      setReveal(r, 'rail', q);
+      setReveal(r, q);
     }
     const c = chatCol.current;
     if (c) c.style.marginRight = room ? `${railW()}px` : '0px';
@@ -635,7 +687,7 @@ function Shell() {
     menuDriven.current = null;
     if (driven || reducedMotion()) return;
     const run = menuSpring.running;
-    runMenu(menuOpen, run ? menuSpring.value : menuOpen ? 0 : menuW(), run ? menuSpring.velocity : 0);
+    runMenu(menuOpen, run ? menuSpring.value : menuOpen ? 0 : cardW(), run ? menuSpring.velocity : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen]);
   const railSeen = useRef(railOpen);
@@ -651,7 +703,8 @@ function Shell() {
   }, [railOpen]);
 
   /** One finger on a panel: it follows 1:1 from `base` px (0 shut, size open),
-   *  stretches with resistance past open, and on release springs to whichever
+   *  stretches with resistance past open (the rail; the card just stops, it is
+   *  already off the screen), and on release springs to whichever
    *  end the release would coast to (position + speed × 0.2s, past half). `dir`
    *  is the finger direction that opens it (+1 right for the menu, −1 left for
    *  the rail). `caught` is a moving panel stopped on touchstart: a touch that
@@ -662,7 +715,7 @@ function Shell() {
     caught: boolean,
     room: boolean,
   ): Pick<TouchGesture, 'move' | 'end' | 'abort'> => {
-    const size = which === 'menu' ? menuW() : railW();
+    const size = which === 'menu' ? cardW() : railW();
     const dir = which === 'menu' ? 1 : -1;
     const settle = which === 'menu' ? settleMenu : settleRail;
     const isOpen = () => (which === 'menu' ? menuOpenRef.current : railOpenRef.current);
@@ -670,9 +723,13 @@ function Shell() {
     return {
       move: (dx) => {
         const x = base + dir * dx;
+        if (which === 'menu') {
+          shown = clamp(x, 0, size);
+          drawCard(shown);
+          return;
+        }
         shown = x > size ? size + rubber(x - size) : Math.max(0, x);
-        if (which === 'menu') drawMenu(shown / size);
-        else drawRail(shown / size, room);
+        drawRail(shown / size, room);
       },
       end: (_dx, _dy, vx, _vy, cancelled) => {
         let v = dir * toPxS(vx);
@@ -690,7 +747,7 @@ function Shell() {
     const sp = which === 'menu' ? menuSpring : railSpring;
     if (sp.running) return { base: sp.stop(), caught: true };
     const open = which === 'menu' ? menuOpenRef.current : railOpenRef.current;
-    return { base: open ? (which === 'menu' ? menuW() : railW()) : 0, caught: false };
+    return { base: open ? (which === 'menu' ? cardW() : railW()) : 0, caught: false };
   };
 
   /* Swipe the open rail back right, from the rail or from the chat beside it. */
@@ -705,6 +762,19 @@ function Shell() {
 
   const chatGesture = (e: TouchEvent): TouchGesture | null => {
     if (anyOver) return null;
+    /* The card on its way (opening or closing): the finger catches it where it
+       is and carries it either way. A touch that lets go without dragging —
+       a tap on the bit still showing — brings it home. */
+    if (menuOpen || menuSpring.running) {
+      const g = grab('menu');
+      const drag = panelDrag('menu', g.base, g.caught, false);
+      return {
+        maybe: () => true,
+        decide: (dx, dy) => Math.abs(dx) > Math.abs(dy),
+        ...drag,
+        abort: () => settleMenu(false, g.base, 0),
+      };
+    }
     const t = e.changedTouches[0];
     if (t.clientY > window.innerHeight - HOME_ZONE) return null;
     const target = e.target as Element;
@@ -768,17 +838,20 @@ function Shell() {
     };
   };
 
-  /* Swipe the menu back left to close it: anywhere on the panel (over its
-     lists too) or on the dimmed chat beside it. The finger leads, and a
-     menu still moving is caught where it is the moment the finger lands. */
+  /* Swipe left anywhere on the menu page (over its lists too) to bring the
+     card back: it comes in from the right edge, 1:1 with the finger. A card
+     still moving is caught where it is the moment the finger lands, and then
+     either way is the finger's; at rest only a leftward swipe is ours, so the
+     lists scroll freely. */
   const menuGesture = (e: TouchEvent): TouchGesture | null => {
     if ((!menuOpen && !menuSpring.running) || stack.length) return null;
     const target = e.target as Element;
     if (target instanceof Element && target.closest('input') && target.closest('input') === document.activeElement) return null;
     const g = grab('menu');
+    const ours = (dx: number, dy: number) => (g.caught || dx < 0) && Math.abs(dx) > Math.abs(dy);
     return {
-      maybe: (dx, dy) => Math.abs(dx) > Math.abs(dy),
-      decide: (dx, dy) => Math.abs(dx) > Math.abs(dy),
+      maybe: ours,
+      decide: ours,
       ...panelDrag('menu', g.base, g.caught, false),
     };
   };
@@ -796,9 +869,7 @@ function Shell() {
     const chat = chatCol.current;
     if (chat) offs.push(bindTouch(chat, (e) => g.current.chatGesture(e)));
     const menu = menuEl.current;
-    const mScrim = menu?.previousElementSibling;
     if (menu) offs.push(bindTouch(menu, (e) => g.current.menuGesture(e)));
-    if (mScrim instanceof HTMLElement) offs.push(bindTouch(mScrim, (e) => g.current.menuGesture(e)));
     if (railEl.current) offs.push(bindTouch(railEl.current, () => g.current.railGesture()));
     return () => offs.forEach((f) => f());
   }, []);
@@ -836,7 +907,27 @@ function Shell() {
   return (
     <NavContext.Provider value={nav}>
       <div id="app" className={appClass}>
-        <div className="col shChat" ref={chatCol}>
+        {/* The menu comes first: it is the page underneath, and the chat card
+            paints over it. */}
+        <MenuPage
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          onNewChat={newChat}
+          onPage={(page) => {
+            setLeaving(false);
+            setStack([{ page }]);
+          }}
+          onSettings={() => openSettings()}
+          onOffice={() => {
+            setMenuOpen(false);
+            openPanel('context');
+          }}
+          currentThreadId={currentThreadId}
+          onThreadPick={switchThread}
+          onThreadDelete={removeThread}
+          panelRef={menuEl}
+        />
+        <div className="col shChat" ref={chatCol} aria-hidden={menuOpen || undefined}>
           <header className="shTop">
             <button className="shIconBtn" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen}>
               {SH_ICONS.menu}
@@ -861,24 +952,6 @@ function Shell() {
 
         <Office tab={tab} open={panelOpen} view={panelView} onView={setPanelView} onClose={closePanel} />
 
-        <Drawer
-          open={menuOpen}
-          onClose={() => setMenuOpen(false)}
-          onNewChat={newChat}
-          onPage={(page) => {
-            setLeaving(false);
-            setStack([{ page }]);
-          }}
-          onSettings={() => openSettings()}
-          onOffice={() => {
-            setMenuOpen(false);
-            openPanel('context');
-          }}
-          currentThreadId={currentThreadId}
-          onThreadPick={switchThread}
-          onThreadDelete={removeThread}
-          panelRef={menuEl}
-        />
         <Rail
           open={railOpen}
           active={roomFrom === 'rail' ? room : null}

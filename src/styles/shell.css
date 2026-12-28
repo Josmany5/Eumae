@@ -1,7 +1,8 @@
-/* The new shell (Dec 26): chat in the centre, a menu on the left, a rail on
-   the right, sheets from the bottom, a shortcut bar above the composer.
+/* The new shell (Dec 26): chat in the centre as one card, the menu as a page
+   underneath it (Dec 28), a rail on the right, sheets from the bottom, a
+   shortcut bar above the composer.
    Graphite Midnight, taken from his swipe prototype, for the chrome only:
-   the drawer, rail, sheets, bar and page tops. The pages inside keep their
+   the menu, rail, sheets, bar and page tops. The pages inside keep their
    own look (tokens.css). */
 
 :root{
@@ -17,7 +18,13 @@
      same duration and the same iOS-sheet curve, so a panel and its dim never
      drift out of step. */
   --sh-dur:300ms; --sh-ease:cubic-bezier(.32,.72,0,1);
-  --sh-menu-w:min(80vw, 300px);
+  /* The chat card over the menu page (Dec 28): its corner (App's CARD_R),
+     its edge traced by a hairline and a soft shadow off its left side, which
+     reaches no further than the 40px it parks past the screen (CARD_GAP).
+     --sh-field fills the menu's search and a pressed row: no borders. */
+  --sh-card-r:50px;
+  --sh-card-shadow:0 0 0 .5px rgba(255,255,255,.12), -8px 0 26px rgba(0,0,0,.55);
+  --sh-field:rgba(255,255,255,.06);
   /* Dims and shadows. Dark keeps a soft dim; light (below) only tints. A
      scrim is its colour at opacity 1 when fully open. */
   --sh-tint:rgba(0,0,0,.42); --sh-tint-sheet:rgba(0,0,0,.42); --sh-tint-bar:rgba(0,0,0,.5);
@@ -34,6 +41,9 @@ html[data-theme="light"]{
   --sh-tint:rgba(0,0,0,.08); --sh-tint-sheet:rgba(0,0,0,.12); --sh-tint-bar:rgba(0,0,0,.1);
   --sh-shadow-l:1px 0 6px rgba(0,0,0,.04); --sh-shadow-r:-1px 0 6px rgba(0,0,0,.04);
   --sh-shadow-up:0 -1px 6px rgba(0,0,0,.04);
+  /* Light: a short, soft shadow, no grey smudge. */
+  --sh-card-shadow:0 0 0 .5px rgba(0,0,0,.07), -6px 0 24px rgba(0,0,0,.11);
+  --sh-field:rgba(0,0,0,.045);
 }
 
 /* One column at every width: chat. The office (Eumae's panel) still takes a
@@ -43,15 +53,15 @@ html[data-theme="light"]{
   #app.shell{ grid-template-columns:minmax(0,1fr); }
   #app.shell.panelOpen{ grid-template-columns:minmax(0,1fr) 360px; }
 }
-#app.shDragging .shMenu, #app.shDragging .shRail, #app.shDragging .shScrim, #app.shDragging .shChat,
+#app.shDragging .shRail, #app.shDragging .shChat,
 #app.shDragging .shSheet, #app.shDragging .shBar, #app.shDragging .shPage{ transition:none !important; }
 /* While a spring (spring.ts) draws the motion, html carries `shSpring`: no CSS
    transition may chase the inline styles, so the hand-off back to the class
    when it rests (same spot, same frame) changes nothing on screen. */
-html.shSpring .shMenu, html.shSpring .shRail, html.shSpring .shScrim, html.shSpring .shChat,
+html.shSpring .shRail, html.shSpring .shChat,
 html.shSpring .shSheet, html.shSpring .shSscrim, html.shSpring .shBar, html.shSpring .shBarScrim,
 html.shSpring .shBarHead, html.shSpring .shDock, html.shSpring .shGrid, html.shSpring .shPage{ transition:none !important; }
-/* The chat column is clipped, never scrolled, when the menu pushes it aside. */
+/* The shell is clipped, never scrolled, when the card slides away. */
 #app.shell{ overflow:clip; }
 
 /* While any shell surface moves (a drag, or the slide after it), html carries
@@ -63,9 +73,10 @@ html.shMoving .cmp{ -webkit-backdrop-filter:none !important; backdrop-filter:non
 html.shMoving .hd, html.shMoving .tbar, html.shMoving .nbar{ -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 html.shMoving .hd{ background:var(--bg) !important; }
 html.shMoving .tbar, html.shMoving .nbar{ background:var(--card) !important; }
-html.shMoving .shMenu, html.shMoving .shRail, html.shMoving .shChat, html.shMoving .shSheet,
+html.shMoving .shRail, html.shMoving .shChat, html.shMoving .shSheet,
 html.shMoving .shBar, html.shMoving .shPage{ will-change:transform; }
-html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
+html.shMoving .shMenu .shMpage{ will-change:transform, opacity; }
+html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
 
 .shI{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .shIconBtn{ width:44px; height:44px; border-radius:22px; display:grid; place-items:center; color:var(--x-text); flex:none;
@@ -74,65 +85,67 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 .shIconBtn[aria-expanded="true"]{ background:var(--x-accent-soft); color:var(--x-accent); }
 @media (hover:hover){ .shIconBtn:hover{ background:var(--x-surface); } }
 
-/* Chat, home base. Sideways moves on it belong to the shell (menu, rail);
-   up and down stay the browser's scroll. */
-.shChat{ position:relative; transition:transform var(--sh-dur) var(--sh-ease); }
-/* Push, don't cover (Dec 27): on a phone the open menu moves the chat over by
-   its own width, on the same curve (the finger drives it inline mid-drag). */
-@media (max-width:899.98px){
-  #app.menuOpen .shChat{ transform:translate3d(var(--sh-menu-w),0,0); }
-}
+/* Chat, home base: one card (Dec 28). Its top bar, messages and composer
+   move together as one piece, clipped to its own corners. Sideways moves on
+   it belong to the shell (the menu underneath, the rail); up and down stay
+   the browser's scroll. At rest it covers the menu square to the screen;
+   open, it is parked past the right edge with its corners round, and hidden
+   (App draws everything between, inline, and hands back to these in the
+   frame it lands, at the same spot). */
+.shChat{ position:relative; overflow:hidden; overflow:clip; transition:transform var(--sh-dur) var(--sh-ease); }
+#app.menuOpen .shChat{ transform:translate3d(calc(100vw + 40px),0,0); border-radius:var(--sh-card-r); box-shadow:var(--sh-card-shadow); visibility:hidden; }
+#app.menuOpen.railOpen .shChat{ border-radius:var(--sh-card-r) 0 0 var(--sh-card-r); }
 .shChat #mn, .shChat .chatScroll, .shChat .chatFoot{ touch-action:pan-y pinch-zoom; }
 .shTop{ flex:none; display:flex; justify-content:space-between; align-items:center; gap:8px;
   padding:calc(4px + env(safe-area-inset-top)) 10px 2px; position:relative; z-index:3; }
 .shTopT{ flex:1; min-width:0; text-align:center; font-size:calc(15px + var(--fsUp, 0px)); font-weight:600; color:var(--x-muted);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-/* Scrims under the menu and the rail: the theme's tint, faded on the panel's
-   own duration and curve. */
-.shScrim{ position:fixed; inset:0; z-index:30; background:var(--sh-tint); opacity:0; pointer-events:none;
-  transition:opacity var(--sh-dur) var(--sh-ease); }
-.shScrim.open{ opacity:1; pointer-events:auto; }
-
-/* The menu: a drawer from the left. */
-/* Rounded on its inner edge (Dec 27): the right corners curve like a sheet's.
-   ::before carries the panel's colour off the left edge, so a stretch or a
-   tiny overshoot past open never shows a gap. */
-.shMenu{ --sh-r:30px; position:fixed; top:0; bottom:0; left:0; width:var(--sh-menu-w); z-index:31; background:var(--x-menu); color:var(--x-text);
-  border-right:1px solid var(--x-border); box-shadow:var(--sh-shadow-l); border-radius:0 var(--sh-r) var(--sh-r) 0;
-  transform:translate3d(-100%,0,0); visibility:hidden;
-  transition:transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
-.shMenu.open{ transform:translate3d(0,0,0); visibility:visible; transition:transform var(--sh-dur) var(--sh-ease), visibility 0s; }
-#app.shDragging .shMenu{ visibility:visible; }
-.shMenu::before{ content:""; position:absolute; top:0; bottom:0; right:100%; width:80px; background:var(--x-menu); }
-.shMscroll{ touch-action:pan-y pinch-zoom; height:100%; overflow-y:auto; border-radius:0 var(--sh-r) var(--sh-r) 0; overscroll-behavior:contain; scrollbar-width:none;
-  padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 20px); }
+/* The menu: a page underneath the chat (Dec 28). It never moves; the card on
+   top slides away from it. Full screen and spacious, rows without boxes, in
+   Eumae's own type and colours. .shMpage is what rises as the card leaves
+   (scale and opacity, set inline by App); the background stays put under it,
+   so its edges never show. Hidden while the card covers it. */
+.shMenu{ position:fixed; inset:0; z-index:0; background:var(--x-menu); color:var(--x-text); visibility:hidden; }
+.shMenu.open{ visibility:visible; }
+.shMpage{ position:absolute; inset:0; transform-origin:30% 40%; }
+.shMscroll{ touch-action:pan-y pinch-zoom; height:100%; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+  padding:calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 28px) max(16px, env(safe-area-inset-left)); }
 .shMscroll::-webkit-scrollbar{ display:none; }
-.shMrow{ width:100%; min-height:44px; display:flex; align-items:center; gap:12px; padding:0 10px; border-radius:12px;
-  text-align:left; font-size:calc(15px + var(--fsUp, 0px)); color:var(--x-text); }
-.shMrow:active, .shMrow.active{ background:var(--x-surface); }
-@media (hover:hover){ .shMrow:hover{ background:var(--x-surface); } }
-.shMrow .shI{ color:var(--x-muted); width:20px; height:20px; }
+.shMscroll > *{ max-width:560px; }
+/* New chat and the ✕ share the top line, level with the chat's top bar: the
+   ✕ sits where the chat left, and brings it back. */
+.shMtop{ display:flex; align-items:center; gap:8px; min-height:48px; }
+.shMtop .shMrowNew{ flex:1; width:auto; }
+.shMclose{ margin-right:-6px; color:var(--x-muted); }
+.shMrow{ width:100%; min-height:52px; display:flex; align-items:center; gap:16px; padding:0 8px; border-radius:14px;
+  text-align:left; font-size:calc(17px + var(--fsUp, 0px)); letter-spacing:-.01em; color:var(--x-text);
+  transition:background .18s ease; }
+.shMrow:active{ background:var(--sh-field); }
+@media (hover:hover){ .shMrow:hover{ background:var(--sh-field); } }
+.shMrow .shI{ color:var(--x-muted); width:22px; height:22px; }
 .shMrowNew{ font-weight:600; }
 .shMrowNew .shI{ color:var(--x-accent); }
-.shSearch{ display:flex; align-items:center; gap:10px; height:44px; margin:10px 0 6px; padding:0 14px; border-radius:14px;
-  background:var(--x-surface); border:1px solid var(--x-border); color:var(--x-muted); }
+.shSearch{ display:flex; align-items:center; gap:10px; height:46px; margin:6px 0 14px; padding:0 16px; border-radius:23px;
+  background:var(--sh-field); color:var(--x-muted); }
 .shSearch .shI{ width:18px; height:18px; }
 .shSearch input{ flex:1; min-width:0; background:none; border:0; outline:none; color:var(--x-text); font-size:16px; }
 .shSearch input::placeholder{ color:var(--x-muted); }
-.shSep{ height:1px; background:var(--x-border); margin:8px 10px; }
-.shMhead{ margin:0; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--x-muted); padding:18px 10px 6px; }
-.shThreads{ margin:0 -12px; }
-.shMenu .drSwipe{ background:var(--x-menu); color:var(--x-text); padding:6px 22px; }
-.shMenu .drSwipe.on{ background:var(--x-surface); }
-.shMenu .dr.ghost{ padding:10px 22px; }
+.shMhead{ margin:0; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--x-muted); padding:28px 8px 6px; }
+/* Recent chats: plain lines, the open one in bold. */
+.shThreads{ margin:0 -8px; }
+.shMenu .drSwipe{ background:none; color:var(--x-text); min-height:46px; padding:4px 8px 4px 16px; border-radius:14px; }
+.shMenu .drSwipe.on{ background:none; font-weight:600; }
+.shMenu .drSwipe .drDate{ color:var(--x-muted); font-weight:400; }
+.shMenu .dr.ghost{ padding:10px 16px; color:var(--x-muted); }
 
 /* The rail: slim, from the right, in line with the chat (his call, Dec 27).
    No dim: the chat stays usable beside it. One layout change per open or
    close, never one per frame: opening, the chat column gives up the rail's
    width at once and the rail slides into the space; closing, the chat takes
    its width back at once, under the rail, and the rail slides away. In
-   between only transforms move. It sits under the menu's tint (z 29). */
+   between only transforms move. It leaves with the chat card when the menu
+   opens (z 29, over the menu page). */
 #app.railOpen .shChat{ margin-right:var(--sh-rail-w); }
 /* Beside the rail a phone's chat is ~300px wide, so the composer tightens up
    the way the mock draws it: slimmer buttons, and the mic and send share one
@@ -160,10 +173,8 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
   padding:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px); touch-action:pan-y pinch-zoom; }
 .shRscroll::-webkit-scrollbar{ display:none; }
 .shRail.open{ transform:translate3d(0,0,0); visibility:visible; transition:transform var(--sh-dur) var(--sh-ease), visibility 0s; }
-@media (max-width:899.98px){
-  /* The menu pushes the whole workspace: chat and rail together. */
-  #app.menuOpen .shRail.open{ transform:translate3d(var(--sh-menu-w),0,0); }
-}
+/* The menu takes the whole workspace away: the chat card and the rail together. */
+#app.menuOpen .shRail.open{ transform:translate3d(calc(100vw + 40px),0,0); }
 #app.shDragging .shRail{ visibility:visible; }
 .shRlabel{ margin:0 0 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
 .shRslot{ display:flex; flex-direction:column; align-items:center; }
@@ -300,7 +311,8 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 .shAlbl{ max-width:100%; font-size:calc(12px + var(--fsUp, 0px)); color:var(--x-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 @media (min-width:600px){ .shGrid{ grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); } }
 
-/* Wide screens: same model. The menu and rail stay drawers; a room opens as
+/* Wide screens: same model. The menu is the page under the card, the rail a
+   drawer; a room opens as
    a panel on the right instead of a bottom sheet (no half height, no drag). */
 @media (min-width:900px){
   .shSheet, .shSheet.half, .shSheet.full{ top:0; left:auto; right:0; bottom:0; width:min(480px, 44vw);
@@ -326,9 +338,16 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 @media (prefers-reduced-motion: reduce){
   .shPage{ animation:shFadeIn .18s linear backwards; }
   .shPage.leaving{ transform:none; opacity:0; }
-  .shChat, #app.menuOpen .shChat{ transform:none !important; transition:none !important; }
-  .shMenu, .shRail{ transform:none !important; opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
-  .shMenu.open, .shRail.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
+  /* The card fades away from the menu instead of sliding off it. */
+  .shChat, #app.menuOpen .shChat{ transform:none !important; border-radius:0 !important; box-shadow:none !important;
+    transition:opacity .18s linear, visibility 0s !important; }
+  #app.menuOpen .shChat{ opacity:0; visibility:hidden; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+  /* The menu stays put underneath (shown at once, hidden only once the card
+     has faded back over it): one dissolve, never a double exposure. */
+  .shMenu{ transition:visibility 0s linear .18s; }
+  .shMenu.open{ transition:visibility 0s; }
+  .shRail{ transform:none !important; opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+  .shRail.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
   .shBar{ opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
   .shBar:not(.open){ transform:translate3d(0,calc(100% - var(--railH)),0); }
   .shBar.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
@@ -338,7 +357,11 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
   .shSheet.closed{ opacity:0; }
 }
 html[data-motion="reduce"] .shPage{ animation:none; }
-html[data-motion="reduce"] .shChat, html[data-motion="reduce"] #app.menuOpen .shChat{ transform:none !important; transition:none !important; }
+html[data-motion="reduce"] .shChat, html[data-motion="reduce"] #app.menuOpen .shChat{ transform:none !important; border-radius:0 !important; box-shadow:none !important;
+  transition:opacity .18s linear, visibility 0s !important; }
+html[data-motion="reduce"] #app.menuOpen .shChat{ opacity:0; visibility:hidden; transition:opacity .18s linear, visibility 0s linear .18s !important; }
+html[data-motion="reduce"] .shMenu{ transition:visibility 0s linear .18s; }
+html[data-motion="reduce"] .shMenu.open{ transition:visibility 0s; }
 html[data-motion="reduce"] .shBar{ opacity:0; transition:opacity .18s linear, visibility 0s linear .18s !important; }
 html[data-motion="reduce"] .shBar:not(.open){ transform:translate3d(0,calc(100% - var(--railH)),0); }
 html[data-motion="reduce"] .shBar.open{ opacity:1; transition:opacity .18s linear, visibility 0s !important; }
@@ -361,20 +384,18 @@ html[data-motion="reduce"] .shRbox.pulse .shRbadge{ animation:none; }
    (shown on wide screens) would say it twice. */
 .shScreen .dupT{ display:none; }
 
-/* Gestures, iPhone pass (Dec 26). The dimmed chat beside an open menu or rail
-   takes the swipe back, never a page scroll. Thread rows open their actions on
-   a press-and-hold, so no system callout or text selection on the hold. */
-.shScrim.open{ touch-action:none; }
+/* Gestures, iPhone pass (Dec 26). Thread rows open their actions on a
+   press-and-hold, so no system callout or text selection on the hold. */
 .shMenu .drRow{ -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; cursor:pointer;
   transition:background .2s ease, transform .2s ease; }
-.shMenu .drRow.pressing{ background:var(--x-surface); transform:scale(.985); transition-delay:.12s; }
+.shMenu .drRow.pressing{ background:var(--sh-field); transform:scale(.985); transition-delay:.12s; }
 
-/* The opening stagger (Dec 27): as the menu or the rail opens, its rows fade
+/* The opening stagger (Dec 27): as the rail opens, its rows fade
    and slide in a few px, each a beat after the one above. Driven by --rv,
    how far this opening has got (0 → 1), which the shell writes while the
    panel moves and which only grows, so closing plays nothing. At rest --rv is
    1: every row fully shown. Transform and opacity only. */
-.shMenu, .shRail{ --rv:1; }
+.shRail{ --rv:1; }
 .shStag{ --o:clamp(0, calc((var(--rv) - .28 - var(--i, 0) * .05) / .32), 1);
   opacity:var(--o); transform:translate3d(calc((1 - var(--o)) * var(--stag-x, -10px)),0,0); }
 .shRail .shStag{ --stag-x:10px; }

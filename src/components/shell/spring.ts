@@ -1,6 +1,6 @@
 /* The shell's spring (Dec 27, his "pro-level swipe" ask).
  *
- * Every panel that moves after a finger lets go — the menu, the rail, a
+ * Every panel that moves after a finger lets go — the chat card, the rail, a
  * pushed page, a room sheet, the shortcut panel — settles on this, not on a
  * fixed-length CSS transition. A spring starts from wherever the panel is and
  * from however fast the finger was moving, so a flick finishes fast and a slow
@@ -22,10 +22,19 @@ export interface SpringConfig {
   mass?: number;
 }
 
-/** Opening: a hint of overshoot (≈1%, a couple of px on a 300px menu). */
+/** The rail opening: a hint of overshoot (≈1%, a pixel on its 92px). */
 export const SPRING_OPEN: SpringConfig = { stiffness: 420, damping: 0.84 };
-/** Closing: no visible bounce. */
+/** The rail closing: no visible bounce. */
 export const SPRING_CLOSE: SpringConfig = { stiffness: 480, damping: 0.92 };
+/* The chat card (Dec 28), fitted to his reference recording frame by frame
+ * at 60fps (Dec 28): let go and the card is home ~12 frames later (≈200ms),
+ * quick to start and quicker still to finish, and gone off the right edge
+ * in ~8 (it parks a shadow's width past the edge, so the last of its glide
+ * happens out of sight). Closing is a touch under critical damping so the
+ * landing has no slow tail; its overshoot is a third of a pixel, and the
+ * card is clamped at the left edge, so it never shows. */
+export const SPRING_CARD_OPEN: SpringConfig = { stiffness: 480, damping: 1 };
+export const SPRING_CARD_CLOSE: SpringConfig = { stiffness: 620, damping: 0.86 };
 /** Pages and sheets: firm, no bounce against the screen edge. */
 export const SPRING_PAGE: SpringConfig = { stiffness: 440, damping: 0.9 };
 /** The shortcut panel's stops. */
