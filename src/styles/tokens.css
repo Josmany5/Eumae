@@ -699,14 +699,6 @@ input[type=checkbox]{ accent-color:var(--ac); }
   .chatFoot{ padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
 }
 
-/* The chip above the input — the mockup's `chipsHTML` (line 1270). It reads the
-   state the `+` menu writes and opens that same menu, which is what keeps the
-   menu honest: you can always see what you set. */
-.modeBar{ display:flex; flex-wrap:wrap; gap:6px; padding:2px 2px 8px; }
-.modeChip{ background:var(--card2); border-radius:99px; padding:5px 11px;
-  font-size:calc(13px + var(--fsUp, 0px)); font-weight:600; color:var(--tx); transition:background .15s ease; }
-.modeChip:hover{ background:var(--card3); }
-.modeChip .cv{ color:var(--mut); font-size:calc(13px + var(--fsUp, 0px)); }
 /* Attachment strip — files waiting to send, above the input. Thumbnails for
    images, icons for the rest, × to remove. The frontier pattern: visible where
    you compose, until sent or detached. */
@@ -792,10 +784,14 @@ input[type=checkbox]{ accent-color:var(--ac); }
   align-items:center; justify-content:center; background:var(--ac); color:var(--acink);
   box-shadow:0 2px 12px color-mix(in srgb, var(--ac) 40%, transparent);
   transition:transform .15s ease, box-shadow .18s ease, opacity .18s ease; }
-.cmpSend:hover:not(:disabled){ transform:translateY(-1px);
+.cmpSend:hover:not([aria-disabled="true"]){ transform:translateY(-1px);
   box-shadow:0 5px 18px color-mix(in srgb, var(--ac) 55%, transparent); }
-.cmpSend:active:not(:disabled){ transform:scale(.88); }
-.cmpSend:disabled{ opacity:.32; cursor:default; box-shadow:none; }
+.cmpSend:active:not([aria-disabled="true"]), .cmpSend.pressing:not([aria-disabled="true"]){ transform:scale(.88); }
+/* Empty: plainly off (grey, muted arrow), not a faded accent that reads as
+   "maybe". It is not `disabled` (Composer.tsx), so a tap on it is held by
+   the bar and never closes the keyboard. */
+.cmpSend[aria-disabled="true"]{ background:var(--card2); color:var(--mut); cursor:default; box-shadow:none; }
+.cmpIcon.pressing{ transform:scale(.88); }
 .cmpSend svg{ width:19px; height:19px; stroke:currentColor; fill:none; stroke-width:1.9;
   stroke-linecap:round; stroke-linejoin:round; }
 

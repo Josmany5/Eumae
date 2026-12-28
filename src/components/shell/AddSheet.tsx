@@ -20,8 +20,8 @@ import { logEv } from '../../log';
  *  swipes away, a desktop gets a scrim and a modal whose left rail *is* the list,
  *  each row carrying that setting's live value — the same read-out Settings' rows
  *  give with "Free" / "Dark" / "$0.00". That is what keeps the window one screen
- *  tall: you can read the whole turn off the rail before opening anything, and
- *  the chip row above the input reads it back from the other end. `useMedia`
+ *  tall: you can read the whole turn off the rail before opening anything. The
+ *  chip row above the input is gone (Dec 28), so this is the one read-out. `useMedia`
  *  picks the shape, and the rail only exists at desktop width, exactly as
  *  Settings' does.
  *
@@ -51,8 +51,8 @@ const MODELS: { id: Model; desc: string }[] = [
  *  list on a phone), but written once so the two can't say different things. */
 const TIP = (
   <p className="shTip">
-    Tip: type / in the composer to open this. Mode only changes when you pick it — the chips
-    above the input always show what&rsquo;s live.
+    Tip: type / in the composer to open this. Mode only changes when you pick it — the Mode
+    row here always shows what&rsquo;s live.
   </p>
 );
 /** The five sections, in the order the rail and the phone list show them. Each

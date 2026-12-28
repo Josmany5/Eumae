@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
-import { useNav, DEFAULT_TURN } from '../../nav';
+import { useNav } from '../../nav';
 import { armVisibility, stopListening, toggleMic, type VoiceTyping } from '../../voice';
 
 interface ComposerProps {
@@ -32,7 +32,7 @@ interface ComposerProps {
  *  time round: `+` sets the chat up and never attaches anything, and the
  *  paperclip brings a photo or PDF into this message. */
 export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: ComposerProps) {
-  const { turn, openAdd, pickFile, notify, refs, detach } = useNav();
+  const { openAdd, pickFile, notify, refs, detach } = useNav();
   const [text, setTextState] = useState('');
   const [micOn, setMicOn] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -153,47 +153,72 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
     toggleMic(voice);
   };
 
+  /* Taps on the bar's buttons, kept from closing the keyboard (his report,
+     Dec 28: send often just dropped the keyboard and sent nothing). On iOS a
+     tap on a button blurs the field at the end of the tap; the keyboard drops,
+     the bar jumps, and the click lands on whatever is under the finger now.
+     So the bar takes the touch itself: touchstart is cancelled (no blur, no
+     synthetic click) and the button the finger went down on is pressed on
+     touchend, if the finger didn't travel. Send and the mic keep the field
+     focused, so the keyboard stays up after sending, like iMessage; + and the
+     paperclip open something over the chat, so they let the field go first.
+     A mouse keeps focus the same way (mousedown below); the keyboard and
+     assistive tech still reach every button through its plain click. */
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    let down: { btn: HTMLButtonElement; x: number; y: number } | null = null;
+    const onStart = (e: TouchEvent) => {
+      const btn = (e.target as Element | null)?.closest?.('button[data-press]') as HTMLButtonElement | null;
+      if (!btn || !bar.contains(btn) || e.touches.length > 1) return;
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      down = { btn, x: t.clientX, y: t.clientY };
+      btn.classList.add('pressing');
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!down) return;
+      const t = e.changedTouches[0];
+      if (Math.abs(t.clientX - down.x) + Math.abs(t.clientY - down.y) > 12) {
+        down.btn.classList.remove('pressing');
+        down = null;
+      }
+    };
+    const onEnd = (e: TouchEvent) => {
+      const d = down;
+      down = null;
+      if (!d) return;
+      d.btn.classList.remove('pressing');
+      if (e.type === 'touchcancel') return;
+      e.preventDefault();
+      if (d.btn.dataset.press === 'blur') ref.current?.blur();
+      d.btn.click();
+    };
+    bar.addEventListener('touchstart', onStart, { passive: false });
+    bar.addEventListener('touchmove', onMove, { passive: true });
+    bar.addEventListener('touchend', onEnd, { passive: false });
+    bar.addEventListener('touchcancel', onEnd);
+    return () => {
+      bar.removeEventListener('touchstart', onStart);
+      bar.removeEventListener('touchmove', onMove);
+      bar.removeEventListener('touchend', onEnd);
+      bar.removeEventListener('touchcancel', onEnd);
+    };
+  }, []);
+  /** A mouse press that must not take focus off the field. */
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
+
   /* Losing the composer is losing the mic's only reason to be listening. */
   useEffect(() => {
     armVisibility();
     return stopListening;
   }, []);
 
-  /* The chip row — the mockup's `chipsHTML` (line 1270) taken one step further.
-     That one always shows the mode, adds the role unless it is Default and the
-     skill unless one is set, and never draws Thinking or Model because it never
-     had a chip for them; its own later draft (`chips10HTML`, line 1341) does
-     draw Thinking when it isn't Balanced, which is the rule Phase 5 extends to
-     all five. So: one pill per setting that is doing something, mode always,
-     defaults hidden — and "doing something" is read off `DEFAULT_TURN` rather
-     than spelled out here, so a changed default cannot leave a stale pill.
-
-     Every pill is read-only (I4). §4.13 gives the five to `+` and nothing else,
-     so a pill cannot clear itself the way 1341's did with its ×; all of them
-     open that one window instead — the receipt is what stops the window being
-     write-only. */
-  const pills: { k: string; v: string }[] = [
-    { k: 'mode', v: turn.mode },
-    { k: 'role', v: turn.role },
-    { k: 'skill', v: turn.skill },
-    { k: 'thinking', v: turn.thinking === DEFAULT_TURN.thinking ? '' : turn.thinking },
-    { k: 'model', v: turn.model === DEFAULT_TURN.model ? '' : turn.model },
-  ].filter((p) => p.v);
-
   return (
     <div className="cmpWrap">
-      <div className="modeBar">
-        {pills.map((p, i) => (
-          <button key={p.k} className="modeChip" onClick={openAdd} title="How Eumae answers">
-            {p.v}
-            {/* One caret for the row, on its last pill — the mockup's single `▾`
-                (line 1270) said the chip opens; the row says it once, at its
-                end, rather than on all five. */}
-            {i === pills.length - 1 ? <span className="cv"> ▾</span> : null}
-          </button>
-        ))}
-      </div>
-
+      {/* No mode chip above the bar any more (his ask, Dec 28): the chat
+          screen stays clean, and the mode lives in the + menu's Mode row,
+          which shows what is live. */}
       {/* Attached files, visible until sent or removed — the frontier pattern:
           what you're about to send sits where you're composing, not hidden in
           a panel. Thumbnails for images, icons for the rest, × to detach. */}
@@ -233,7 +258,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
       )}
 
       <div className={'cmp' + (text.trim() || refs.length ? ' ready' : '') + (micOn ? ' listening' : '')} ref={barRef}>
-        <button className="cmpIcon" onClick={openAdd} aria-label="Add" title="Add to this chat">
+        <button className="cmpIcon" data-press="blur" onClick={openAdd} aria-label="Add" title="Add to this chat">
           <Icon name="pls" />
         </button>
 
@@ -272,6 +297,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
             file" comes from — no menu of ours to draw. */}
         <button
           className="cmpIcon"
+          data-press="blur"
           onClick={pickFile}
           aria-label="Attach a photo or PDF"
           title="Attach a photo or PDF"
@@ -281,13 +307,25 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
 
         <button
           className={`cmpIcon cmpMic${micOn ? ' on' : ''}`}
+          data-press="keep"
+          onMouseDown={keepFocus}
           onClick={micTap}
           aria-label="Mic"
           title="Mic"
         >
           <Icon name="mic" />
         </button>
-        <button className="cmpSend" onClick={() => send()} aria-label="Send" disabled={!text.trim() && refs.length === 0}>
+        {/* Not `disabled`: a disabled button swallows nothing, so a tap on it
+            fell through and closed the keyboard. Empty, it looks off (grey)
+            and does nothing; the bar still holds the touch. */}
+        <button
+          className="cmpSend"
+          data-press="keep"
+          onMouseDown={keepFocus}
+          onClick={() => send()}
+          aria-label="Send"
+          aria-disabled={!text.trim() && refs.length === 0}
+        >
           <Icon name="up" />
         </button>
       </div>
