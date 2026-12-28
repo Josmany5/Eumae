@@ -736,10 +736,13 @@ function Shell() {
     const a = head.getBoundingClientRect().bottom;
     const b = foot.getBoundingClientRect().top;
     const space = Math.max(0, b - a);
-    const natural = sc ? sc.scrollHeight + 2 : 0; /* rows + the 1px edge top and bottom */
-    const h = Math.min(natural, Math.max(0, space - 2 * RAIL_GAP_MIN));
-    const y = a + (space - h) / 2;
+    /* It fills the whole space (his ask, Dec 28): just under the top bar to
+       just above the input bar; the tiles spread out to use it. */
+    void sc;
+    const h = Math.max(0, space - 2 * RAIL_GAP_MIN);
+    const y = a + RAIL_GAP_MIN;
     root.style.setProperty('--sh-rail-y', `${y.toFixed(1)}px`);
+    root.style.setProperty('--sh-rail-h', `${h.toFixed(1)}px`);
     root.style.setProperty('--sh-rail-max', `${Math.max(0, space - 2 * RAIL_GAP_MIN).toFixed(1)}px`);
   };
   const chatThread = () => chatCol.current?.querySelector<HTMLElement>('.thread') ?? null;

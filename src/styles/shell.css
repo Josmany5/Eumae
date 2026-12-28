@@ -181,12 +181,12 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
    above the composer), which clips to the same curve; ::after carries the
    colour off the right edge for the stretch past open. */
 .shRail{ --sh-r:28px; touch-action:pan-y pinch-zoom; position:fixed; top:var(--sh-rail-y, var(--sh-rail-top)); right:0; width:var(--sh-rail-w); z-index:29; background:var(--x-menu); color:var(--x-muted);
-  display:flex; flex-direction:column; max-height:var(--sh-rail-max, calc(100dvh - var(--sh-rail-top) - 120px));
+  display:flex; flex-direction:column; height:var(--sh-rail-h, auto); max-height:var(--sh-rail-max, calc(100dvh - var(--sh-rail-top) - 120px));
   border:1px solid var(--x-border); border-right:0; box-shadow:var(--sh-rail-shadow); border-radius:var(--sh-r) 0 0 var(--sh-r);
   transform:translate3d(100%,0,0); visibility:hidden;
   transition:transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
 .shRail::after{ content:""; position:absolute; top:0; bottom:0; left:100%; width:80px; background:var(--x-menu); }
-.shRscroll{ flex:0 1 auto; min-height:0; border-radius:var(--sh-r) 0 0 var(--sh-r);
+.shRscroll{ flex:1 1 auto; min-height:0; justify-content:space-evenly; border-radius:var(--sh-r) 0 0 var(--sh-r);
   display:flex; flex-direction:column; align-items:center; gap:2px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain;
   padding:14px 0 12px; touch-action:pan-y pinch-zoom; }
 .shRscroll::-webkit-scrollbar{ display:none; }
@@ -215,7 +215,7 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
   100%{ transform:scale(1); box-shadow:0 0 0 12px transparent, 0 0 0 transparent; }
 }
 @keyframes shRbadgePop{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.4); } }
-.shRbox{ position:relative; width:42px; height:42px; border-radius:14px; display:grid; place-items:center;
+.shRbox{ position:relative; width:48px; height:48px; border-radius:14px; display:grid; place-items:center;
   background:var(--x-surface); border:1px solid var(--x-border); color:var(--x-text); transition:transform .16s ease; }
 .shRitem:active .shRbox{ transform:scale(.92); }
 .shRitem.active .shRbox{ background:var(--x-surface-2); outline:1px solid var(--x-border-2); }
@@ -343,7 +343,7 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
   /* The rail stays beside an open room, above its scrim, so another room is
      one click away. The office keeps its column; everything stops at its edge. */
   .shRail::after{ display:none; }
-  .shRail{ top:0; bottom:0; max-height:none; border:0; border-left:1px solid var(--x-border); box-shadow:var(--sh-shadow-r); }
+  .shRail{ top:0; bottom:0; height:auto; max-height:none; border:0; border-left:1px solid var(--x-border); box-shadow:var(--sh-shadow-r); }
   .shRscroll{ flex:1; padding:12px 0; }
   #app.railOpen .shRail{ z-index:36; }
   #app.railOpen .shSheet{ right:92px; }
