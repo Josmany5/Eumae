@@ -12,6 +12,9 @@ interface ComposerProps {
    *  "no", which is what a composer with nothing behind it can honestly say. */
   busy?: () => boolean;
   placeholder?: string;
+  /** A reply is arriving: send shows as Stop, and a tap on it calls onStop. */
+  generating?: boolean;
+  onStop?: () => void;
 }
 
 /** The mockup's composer, whole.
@@ -31,7 +34,7 @@ interface ComposerProps {
  *  The doors that remain do different jobs, which is what went wrong the first
  *  time round: `+` sets the chat up and never attaches anything, and the
  *  paperclip brings a photo or PDF into this message. */
-export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: ComposerProps) {
+export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', generating = false, onStop }: ComposerProps) {
   const { openAdd, pickFile, notify, refs, detach } = useNav();
   const [text, setTextState] = useState('');
   const [micOn, setMicOn] = useState(false);
@@ -40,7 +43,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
   /* Hold-to-swell: while the finger is down the bar stays enlarged; on release
      it eases back. A one-shot keyframe always snaps back on its own timer,
      which is why the old pop never "stayed". Now pointer-down adds `.held`
-     (scale 1.06, slow soft ease) and pointer-up/leave/cancel/blur removes it —
+     (scale 1.04 over 140ms, Gemini's press; Dec 28) and pointer-up/leave/cancel/blur removes it —
      the CSS transition does the swelling both ways, so holding holds and
      releasing releases. Bar only (chips untouched), field only (buttons/chips
      never trigger it). Reduce-motion never adds the class. */
@@ -322,15 +325,23 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
         {/* Not `disabled`: a disabled button swallows nothing, so a tap on it
             fell through and closed the keyboard. Empty, it looks off (grey)
             and does nothing; the bar still holds the touch. */}
+        {/* While a reply is arriving this is Stop (Dec 28): a square, crossfaded
+            in 160ms; a tap aborts the request and keeps the words so far. */}
         <button
-          className="cmpSend"
+          className={`cmpSend${generating ? ' busy' : ''}`}
           data-press="keep"
           onMouseDown={keepFocus}
-          onClick={() => send()}
-          aria-label="Send"
-          aria-disabled={!text.trim() && refs.length === 0}
+          onClick={() => (generating ? onStop?.() : send())}
+          aria-label={generating ? 'Stop' : 'Send'}
+          title={generating ? 'Stop' : undefined}
+          aria-disabled={!generating && !text.trim() && refs.length === 0}
         >
-          <Icon name="up" />
+          <span className="ico arrow" aria-hidden="true">
+            <Icon name="up" />
+          </span>
+          <span className="ico stop" aria-hidden="true">
+            <i />
+          </span>
         </button>
       </div>
 

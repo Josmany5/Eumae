@@ -199,6 +199,22 @@ only — the shell saves no data (the existing nav restore still reopens pages).
   busywork assertions do not. (That is why the S7 bundle tool-text scan was
   dropped: no tool text ships to the browser.)
 
+**Send polish (2026-12-28, his pick from `public/mock-send.html`; spec
+`eumae-send-study.md`).** A sent message rises from the composer line and pins
+28px under the top bar (450ms, the study's `linear()` spring, cubic fallback;
+`translate`, so it composes with the rail's `transform` on `.thread`). The room
+under it is `.tailRoom`, sized only by `sizeRoom` in ChatScreen from offsets
+(never rects/scrollHeight: a moving thread skews both), 0 on load and once the
+reply fills the screen. The top bar floats over the thread (`.shChat > .shTop`
+absolute, `--topH` measured) and messages fade under it with a mask. Thinking
+is the three-dot wave on the reply line; Eumae replies have no card; streamed
+words fade in through `src/components/ReplyBody.tsx` (markdown on every piece,
+only new words animate, plain markdown again once settled). Send becomes Stop
+while a reply arrives: an `AbortController` per turn rides `runEumaeTurn` →
+`streamChat(…, signal)`, and a stopped reply keeps its words (`reply.stopped`,
+no red log row). Icons under a just-finished reply stagger in (`.mrow.fresh`).
+No options UI and no colour wash (his call).
+
 ---
 
 ## 1. What this is

@@ -9,13 +9,13 @@ import { findRole } from '../roles';
 import { getThread, saveThread, titleFor, type Msg } from '../threads';
 import { messagesFor, bootSnapshot, msgId } from '../boot';
 import { uploadData } from '../uploads';
-import { renderMd } from '../md';
+import ReplyBody from '../components/ReplyBody';
 import { timeLabels } from '../stamp';
 import { runEumaeTurn } from '../eumae/loop';
 import { planNote, detachFresh, type Plan } from '../eumae/plan';
 import { PlanCard, EumaeSteps, hasEumaeSteps } from '../components/PlanCard';
 import { setFocus } from '../focus';
-import { extractHtml, hideHtmlWhileStreaming, addFromReply, sandboxContext, openSbx, wantsAThing, thingHint, saidNoHint } from '../sandbox';
+import { extractHtml, addFromReply, sandboxContext, openSbx, wantsAThing, thingHint, saidNoHint } from '../sandbox';
 import { SbxRow } from '../components/SandboxView';
 import { useMedia } from '../useMedia';
 import { refreshUsage, usageMeter, usageWarn } from '../usage';
@@ -121,24 +121,30 @@ export function welcomeFor(f: WelcomeFacts): { title: string; sub: string } {
   return { title: 'What are we doing today?', sub };
 }
 
-/* An AI reply, rendered through markdown once it has landed. While words
- *  are still arriving the raw text shows — formatting half a reply flickers
- *  (`**half` with no close). Your own messages stay plain: if you type `**`
- *  it stays literal. Memoized per message text so a stream of pieces does
- *  not re-render every bubble on every chunk. */
-function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
-  const html = useMemo(() => (streaming ? null : renderMd(text)), [text, streaming]);
-  if (html === null) {
-    /* The page's code never shows in the bubble: it goes to the Sandbox. */
-    const h = hideHtmlWhileStreaming(text);
-    return (
-      <>
-        {h.text}
-        {h.making ? <div className="bubbleNote">Making it in the Sandbox…</div> : null}
-      </>
-    );
+/* An AI reply is drawn by ReplyBody (src/components/ReplyBody.tsx): markdown
+   while it streams, each new word fading in, nothing old re-animating. */
+
+/* Send polish (Dec 28, his pick from /mock-send.html). The new message rises
+   from the composer to settle this far under the top bar, on the study's
+   spring (ω≈20, no overshoot) written as CSS easing. Older iOS without
+   linear() gets the closest cubic. */
+const TOP_GAP = 28;
+const RISE_MS = 450;
+const RISE_EASE = (() => {
+  const lin = 'linear(0,.089,.261,.437,.589,.708,.796,.860,.905,.937,.958,.972,.982,.988,.992,.995,1)';
+  try {
+    return typeof CSS !== 'undefined' && CSS.supports('animation-timing-function', lin) ? lin : 'cubic-bezier(.16,.84,.3,1)';
+  } catch {
+    return 'cubic-bezier(.16,.84,.3,1)';
   }
-  return <span className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+})();
+function motionReduced(): boolean {
+  try {
+    if (document.documentElement.dataset.motion === 'reduce') return true;
+    return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
 }
 
 /* Message IDs come from a counter, not the clock. Two sends in the same
@@ -311,6 +317,60 @@ export default function ChatScreen() {
      re-render the whole thread on every frame of a stream. */
   const inFlight = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
+  /* While any reply is arriving, send is Stop. One boolean (changes twice a
+     reply), and the controllers that Stop aborts. */
+  const [generating, setGenerating] = useState(false);
+  const aborters = useRef(new Set<AbortController>());
+  const stop = useCallback(() => {
+    aborters.current.forEach((a) => a.abort());
+  }, []);
+  /* The reply that just finished in front of you: its action icons fade in one
+     by one. Never set on a load, so old replies just show theirs. */
+  const [freshDone, setFreshDone] = useState<number | null>(null);
+
+  /* Pin to top (Dec 28). `pin` is your newest sent message this visit; the
+     room under the thread (`.tailRoom`) is just tall enough for it to sit
+     TOP_GAP under the top bar, and shrinks as the reply grows (0 once the
+     reply fills the screen). `rise` carries what the send measured so the
+     layout effect can animate from where things were. */
+  const pin = useRef<number | null>(null);
+  const rise = useRef<{ id: number; startTop: number | null; anchor: Element | null; a0: number } | null>(null);
+  const riseAnims = useRef<Animation[]>([]);
+  const roomRef = useRef<HTMLDivElement>(null);
+
+  /** Size the room for the pinned message; answers the scrollTop that pins
+   *  it, or null when nothing is pinned. Offsets (not rects) so a rise in
+   *  flight does not skew it; the keyboard's height is counted as screen,
+   *  because it is about to go down and the pin must hold when it does. */
+  const sizeRoom = useCallback((): number | null => {
+    const el = scroller.current;
+    const room = roomRef.current;
+    if (!el || !room) return null;
+    const id = pin.current;
+    const node = id != null ? el.querySelector<HTMLElement>(`[data-mid="${id}"]`) : null;
+    if (!node) {
+      if (room.style.height !== '0px') room.style.height = '0px';
+      return null;
+    }
+    const head = el.closest('.shChat')?.querySelector('.shTop');
+    const barB = head ? head.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
+    /* Its top in the scroller's content, summed up the offset chain: a
+       transformed thread (the rail's shift, a rise in flight) becomes an
+       offset parent of its own. */
+    let top = 0;
+    for (let n: HTMLElement | null = node; n && n !== el; n = n.offsetParent as HTMLElement | null) top += n.offsetTop;
+    const target = Math.max(0, top - barB - TOP_GAP);
+    const vv = window.visualViewport;
+    const kbd = vv ? Math.max(0, document.documentElement.clientHeight - vv.height) : 0;
+    const closedH = el.clientHeight + (kbd > 120 ? kbd + 40 : 0);
+    const cur = room.offsetHeight;
+    /* Where the content ends without the room, from offsets too: a thread
+       translated mid-rise would inflate scrollHeight. */
+    const baseEnd = room.offsetTop + (parseFloat(getComputedStyle(el).paddingBottom) || 0);
+    const need = Math.max(0, Math.ceil(target + closedH - baseEnd));
+    if (need !== cur) room.style.height = `${need}px`;
+    return target;
+  }, []);
 
   /* Whether the newest line is in view. The scroll button answers exactly
      this: shown when you have gone back to read, hidden at the bottom where
@@ -352,6 +412,8 @@ export default function ChatScreen() {
   useEffect(() => {
     if (loadedId === threadId) return;
     stopListening();
+    pin.current = null;
+    rise.current = null;
     setLoadedId(threadId);
     markAtBottom(true);
     setMsgs(messagesFor(threadId));
@@ -436,6 +498,9 @@ export default function ChatScreen() {
      never chases the end of the message as it grows. Short replies still sit
      at the floor. Scrolling up by hand stops all of it. */
   useEffect(() => {
+    /* Your newest message is pinned near the top (Dec 28): the reply grows
+       into the room under it and nothing chases it. */
+    if (pin.current != null && msgs.some((m) => m.id === pin.current)) return;
     if (!atBottomRef.current) return;
     const el = scroller.current;
     if (!el) return;
@@ -447,6 +512,59 @@ export default function ChatScreen() {
     const top = node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8;
     el.scrollTop = Math.min(bottom, Math.max(el.scrollTop, top));
   }, [msgs]);
+
+  /* Before paint, on every change to the thread: size the room, and for a
+     message just sent, pin it and play the rise. The input already cleared
+     (Composer); the bubble appears at the composer's line at its final x,
+     fades in over 70ms and rises 450ms to its slot while the older messages
+     scroll up with it (mock-send.html, same numbers). */
+  useLayoutEffect(() => {
+    const target = sizeRoom();
+    const r = rise.current;
+    const el = scroller.current;
+    if (!r || !el) return;
+    const node = el.querySelector<HTMLElement>(`[data-mid="${r.id}"]`);
+    if (!node || target == null) return;
+    rise.current = null;
+    riseAnims.current.forEach((a) => a.finish());
+    riseAnims.current = [];
+    el.scrollTop = target;
+    if (r.startTop == null || motionReduced() || typeof node.animate !== 'function') return;
+    const thread = el.querySelector<HTMLElement>('.thread');
+    const col = node.querySelector<HTMLElement>('.msgCol') ?? node;
+    const finalTop = node.getBoundingClientRect().top;
+    const D = r.anchor && r.anchor.isConnected ? r.a0 - r.anchor.getBoundingClientRect().top : 0;
+    const B = r.startTop - finalTop - D;
+    /* `translate`, not `transform`: the rail owns the thread's transform
+       (its sideways shift), and the two compose instead of fighting. */
+    const opts = { duration: RISE_MS, easing: RISE_EASE };
+    if (thread && Math.abs(D) > 0.5) riseAnims.current.push(thread.animate([{ translate: `0 ${D}px` }, { translate: '0 0' }], opts));
+    riseAnims.current.push(col.animate([{ translate: `0 ${B}px` }, { translate: '0 0' }], opts));
+    riseAnims.current.push(col.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 70, easing: 'linear' }));
+  }, [msgs, sizeRoom]);
+
+  /* The room follows the screen: the keyboard going down, a rotation. */
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => sizeRoom());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [sizeRoom]);
+
+  /* The top bar floats over the thread so messages fade under it (Dec 28);
+     the thread's top padding and the fade read its height from --topH. */
+  useLayoutEffect(() => {
+    const card = scroller.current?.closest<HTMLElement>('.shChat');
+    const head = card?.querySelector<HTMLElement>('.shTop');
+    if (!card || !head) return;
+    const put = () => card.style.setProperty('--topH', `${head.offsetHeight}px`);
+    put();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(put);
+    ro.observe(head);
+    return () => ro.disconnect();
+  }, []);
 
   /* The edit box fits what it holds, capped the way the composer is and for the
      same reasons (Composer.tsx: 160px, then it scrolls): a message of a
@@ -493,6 +611,19 @@ export default function ChatScreen() {
     const replyId = msgId();
     const now = Date.now();
     const isFirst = msgs.length === 0;
+    /* Where the composer's text line is and where the older messages sit, as
+       they are this instant: the rise starts from here (layout effect above). */
+    {
+      const ta = document.getElementById('composer-input');
+      const anchor = scroller.current?.querySelector('.thread')?.firstElementChild ?? null;
+      rise.current = {
+        id,
+        startTop: ta ? ta.getBoundingClientRect().top - 1 : null,
+        anchor,
+        a0: anchor ? anchor.getBoundingClientRect().top : 0,
+      };
+      pin.current = id;
+    }
     setMsgs((m) => {
       const next: Msg[] = [
         ...m,
@@ -525,6 +656,9 @@ export default function ChatScreen() {
        keeps actions: searches, tools, saves. */
 
     inFlight.current += 1;
+    const ac = new AbortController();
+    aborters.current.add(ac);
+    setGenerating(true);
     /* A voice send reads its own reply aloud as it streams: the first complete
        sentence starts speaking about a second after it is complete, while the
        rest is still arriving — instead of waiting for the whole reply. */
@@ -534,6 +668,8 @@ export default function ChatScreen() {
        forever in flight, and the mic refuses until reload. */
     const streamDone = () => {
       inFlight.current = Math.max(0, inFlight.current - 1);
+      aborters.current.delete(ac);
+      if (inFlight.current === 0) setGenerating(false);
     };
     /* The card still waiting in this chat, if any: this turn adds to it. */
     const openMsg = [...(history ?? msgs)].reverse().find((m) => m.plan?.status === 'pending');
@@ -547,7 +683,7 @@ export default function ChatScreen() {
          is this same update. */
       setMsgs((m) => m.map((x) => (x.id === replyId ? { ...x, text: full } : x)));
       if (byVoice) feedVoiceReply(voiceId, full);
-    }, { threadId: sentIn, openPlanId: openMsg?.plan?.id }).then((reply) => {
+    }, { threadId: sentIn, openPlanId: openMsg?.plan?.id, signal: ac.signal }).then((reply) => {
       streamDone();
       /* The meter moved by one reply: read it again, and say so once when the
          reply crossed the person's own warning line (src/usage.ts). Both sides
@@ -579,6 +715,9 @@ export default function ChatScreen() {
         }
         return;
       }
+      /* The icons under this reply fade in one by one (only this one, now). */
+      setFreshDone(replyId);
+      window.setTimeout(() => setFreshDone((f) => (f === replyId ? null : f)), 700);
       /* A page in the reply goes to the Sandbox; the bubble keeps the words. */
       const pulled = reply.ok ? extractHtml(reply.text) : { html: null, rest: reply.text };
       let made: Msg['made'];
@@ -628,7 +767,7 @@ export default function ChatScreen() {
          the message was — one row per event, with its own dot when it went badly
          (`LogStatus`, log.ts:18), so Logs shows a failed ask without having to
          read the sentence. */
-      if (!reply.ok) {
+      if (!reply.ok && !reply.stopped) {
         /* Running out of usage is not a failure — it is the month's allowance
            doing its job — so it gets a plain row, not a red one. */
         logEv({
@@ -797,12 +936,13 @@ export default function ChatScreen() {
                       </div>
                     </div>
                   ) : m.streaming && !m.text ? (
-                    /* Three dots while the answer is on its way — the mockup's own
-                       waiting row (1866; its `.wxpill` in the style block at 1836). */
-                    <div className="wxpill">
-                      <span className="wxd" />
-                      <span className="wxd" />
-                      <span className="wxd" />
+                    /* Thinking (Dec 28): three dots in a travelling wave on the
+                       reply's first line, no background. Gone in the same render
+                       the first word arrives, which lands in the same spot. */
+                    <div className="think" role="status" aria-label="Eumae is thinking">
+                      <i />
+                      <i />
+                      <i />
                     </div>
                   ) : (
                     <>
@@ -843,7 +983,7 @@ export default function ChatScreen() {
                             </div>
                           ) : null}
                           {m.role === 'eumae' && m.text ? (
-                            <ReplyText text={m.text} streaming={m.streaming} />
+                            <ReplyBody text={m.text} streaming={m.streaming} />
                           ) : (
                             m.text
                           )}
@@ -897,7 +1037,7 @@ export default function ChatScreen() {
                       is no message yet — just the dots — and mid-edit the message is
                       the box. */}
                   {!m.streaming && m.text && editing?.id !== m.id ? (
-                    <div className="mrow">
+                    <div className={`mrow${freshDone === m.id ? ' fresh' : ''}`}>
                       <button
                         className={`mrowBtn${copied === m.id ? ' ok' : ''}`}
                         onClick={() => copy(m.text, m.id)}
@@ -956,12 +1096,15 @@ export default function ChatScreen() {
             ))}
           </div>
         )}
+        {/* Room under the thread so your newest message can sit near the top
+            (sized by sizeRoom, never by React). */}
+        <div className="tailRoom" ref={roomRef} aria-hidden="true" />
       </div>
 
       <div className="chatFoot">
         {/* The mic needs to know whether a reply is in flight, and only this
             screen knows: the count is kept here (1857) and read there (1757). */}
-        <Composer onSend={send} busy={() => inFlight.current > 0} />
+        <Composer onSend={send} busy={() => inFlight.current > 0} generating={generating} onStop={stop} />
         {/* Down to the newest line. Shows only when you have left the bottom —
             at the floor it would cover the reply for no reason. Jumping is a
             user act, so it re-pins the follow and the stream resumes carrying

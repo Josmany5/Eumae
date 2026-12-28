@@ -198,6 +198,8 @@ export interface Reply {
   open?: Opened;
   /** Where the answer came from, when Google Search grounded it. */
   sources: { uri: string; title: string }[];
+  /** The person tapped Stop: `text` is what had arrived, kept as the reply. */
+  stopped?: boolean;
 }
 
 /** One sentence for a response that is not a stream.
@@ -282,7 +284,21 @@ export function extractSources(grounding: unknown): Reply['sources'] {
   return out;
 }
 
-export async function streamChat(body: ApiChatBody, onText: (full: string) => void): Promise<Reply> {
+/** Said under a reply the person stopped before any word arrived. */
+const STOPPED = 'Stopped.';
+
+/** What a stopped turn hands back: the words so far are the reply, and it is
+ *  not a failure (no red row, no "cut short"). */
+function stoppedReply(text: string): Reply {
+  return { ok: !!text, text, error: text ? null : STOPPED, call: null, sources: [], stopped: true };
+}
+
+export async function streamChat(
+  body: ApiChatBody,
+  onText: (full: string) => void,
+  signal?: AbortSignal,
+): Promise<Reply> {
+  if (signal?.aborted) return stoppedReply('');
   let token: string | null = null;
   try {
     token = await accessToken();
@@ -302,8 +318,10 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
     });
   } catch {
+    if (signal?.aborted) return stoppedReply('');
     return { ok: false, text: '', error: UNREACHABLE, call: null, sources: [] };
   }
 
@@ -367,8 +385,11 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
     sources,
   });
 
+  /* Stop: the fetch's signal cancels the body, so the read below throws (or
+     ends) and the loop leaves with the words that had arrived. */
   try {
     for (;;) {
+      if (signal?.aborted) break;
       const step = await reader.read();
       if (step.done) break;
       const read = takeEvents(buffer + decoder.decode(step.value, { stream: true }));
@@ -376,10 +397,19 @@ export async function streamChat(body: ApiChatBody, onText: (full: string) => vo
       for (const frame of read.frames) apply(frame);
     }
   } catch {
+    if (signal?.aborted) return stoppedReply(text);
     /* The stream threw — a dropped connection, or a body that stopped early.
        What arrived is kept: a partial reply read aloud would be worse than none,
        but a partial reply *shown* with a sentence about it is not. */
     return { ok: false, text, error: CUT_SHORT, call, calls, sources: [] };
+  }
+  if (signal?.aborted) {
+    try {
+      await reader.cancel();
+    } catch {
+      /* Already closed. */
+    }
+    return stoppedReply(text);
   }
   /* The last frame, if the response ended without its trailing blank line. */
   if (buffer.trim()) apply(buffer);

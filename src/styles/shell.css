@@ -424,3 +424,14 @@ html[data-motion="reduce"] .shRbox.pulse .shRbadge{ animation:none; }
 .shRail .shStag{ --stag-x:10px; }
 @media (prefers-reduced-motion: reduce){ .shStag{ opacity:1; transform:none; } }
 html[data-motion="reduce"] .shStag{ opacity:1; transform:none; }
+
+/* Send polish (Dec 28, his pick from /mock-send.html): the chat's top bar
+   floats over the thread, and the messages fade out under it (a 40px mask
+   straddling the bar's bottom edge). --topH is the bar's height, measured by
+   ChatScreen; the fallback is its height on a phone. The thread starts where
+   it always did, 24px under the bar. */
+.shChat{ --topH:calc(46px + env(safe-area-inset-top)); }
+.shChat > .shTop{ position:absolute; top:0; left:0; right:0; }
+.shChat .chatScroll{ position:relative; overflow-anchor:none; padding-top:calc(var(--topH) + 24px);
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0, transparent calc(var(--topH) - 34px), #000 calc(var(--topH) + 6px));
+          mask-image:linear-gradient(to bottom, transparent 0, transparent calc(var(--topH) - 34px), #000 calc(var(--topH) + 6px)); }

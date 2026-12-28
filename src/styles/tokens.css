@@ -44,8 +44,8 @@ html[data-theme="light"]{
 }
 
 /* Settings → Accessibility → Reduce motion. Transitions are how this shell
-   animates, and since the thread's waiting dots (`.wxd` below) there is exactly
-   one keyframed animation — so flattening their durations is the whole job: state
+   animates, plus a few keyframed ones in the chat (thinking dots, word and icon
+   fades: the Send polish block at the end) — so flattening their durations is the whole job: state
    still lands, it just stops travelling. 0.001ms instead of none so anything
    waiting on a transition still resolves, and one iteration instead of infinite so
    the dots settle rather than restart for ever. */
@@ -652,17 +652,7 @@ input[type=checkbox]{ accent-color:var(--ac); }
 .editCancel{ background:none; border:none; color:inherit; opacity:.7; font-size:calc(14px + var(--fsUp, 0px)); padding:7px 10px; }
 .editCancel:hover{ opacity:1; }
 .editSend{ background:var(--ac); color:var(--acink); border:none; border-radius:10px; padding:7px 16px; font-size:calc(14px + var(--fsUp, 0px)); }
-/* While a reply is on its way (mockup 1866): three dots in a card-coloured pill,
-   each one bouncing a seventh of a second after the one before (its `.wxpill`
-   and `@keyframes wxdot`, 1836). The only keyframes in the shell — which is why
-   the reduce-motion rule at the top of this file had to learn a second property. */
-.wxpill{ background:var(--card); border-radius:20px; padding:12px 16px;
-  display:inline-flex; gap:6px; align-items:center; }
-.wxd{ width:8px; height:8px; border-radius:999px; background:var(--ac);
-  animation:wxdot 1s ease-in-out infinite; }
-.wxd:nth-child(2){ animation-delay:.15s; }
-.wxd:nth-child(3){ animation-delay:.3s; }
-@keyframes wxdot{ 0%,60%,100%{ transform:translateY(0) } 30%{ transform:translateY(-3px) } }
+/* The thinking dots are in the Send polish block at the end of this file. */
 /* The thread scrolls *under* the composer, so the last line fades out instead of
    being guillotined by the pill. */
 /* The composer rides the tab bar rather than floating above a caption. Mobile
@@ -2651,3 +2641,54 @@ select.itIn{ text-align-last:right; padding-right:8px; }
 .gateCard{ width:100%; max-width:380px; }
 .gateCard .card{ margin:0; padding:16px; }
 .gateBrand{ font-weight:700; font-size:calc(26px + var(--fsUp, 0px)); letter-spacing:.01em; margin-bottom:10px; }
+
+/* ─── Send polish (Dec 28) ─────────────────────────────────────────────────
+   His pick from /mock-send.html, same numbers. Thinking is the three-dot
+   wave; Eumae's replies are plain text on the background; your messages keep
+   the blue bubble; no colour wash. */
+/* Room under the thread so the newest message can sit near the top. */
+.tailRoom{ flex:none; height:0; }
+/* Eumae's reply: no card. Same type, width and spacing; the icon row lines
+   its first glyph up with the text. */
+.chat .msg.eumae .bubble{ background:none; padding:0; border-radius:0; }
+.chat .msg.eumae .mrow{ margin-left:-5px; }
+/* Thinking: three dots in a travelling wave (Gemini: 4.3pt dots, 0.88s,
+   each 0.22s behind), one reply line tall so the first word lands in the
+   same spot. It fades in once the message has landed. */
+.think{ height:calc((16px + var(--fsUp, 0px)) * 1.6); display:flex; align-items:center; gap:1.4px;
+  animation:thinkIn .12s ease-out .35s both; }
+.think i{ width:4.3px; height:4.3px; border-radius:50%; background:var(--tx); display:block;
+  animation:thinkWave .88s linear infinite; }
+.think i:nth-child(2){ animation-delay:.22s; }
+.think i:nth-child(3){ animation-delay:.44s; }
+@keyframes thinkWave{
+  0%{ transform:translateY(0); animation-timing-function:cubic-bezier(.37,0,.63,1); }
+  25%{ transform:translateY(-4px); animation-timing-function:cubic-bezier(.37,0,.63,1); }
+  50%{ transform:translateY(0); animation-timing-function:cubic-bezier(.37,0,.63,1); }
+  75%{ transform:translateY(4px); animation-timing-function:cubic-bezier(.37,0,.63,1); }
+  100%{ transform:translateY(0); }
+}
+@keyframes thinkIn{ from{ opacity:0; } to{ opacity:1; } }
+/* Streamed words fade in (ReplyBody sets each one's delay). */
+.w{ animation:wordIn .22s ease-out both; }
+@keyframes wordIn{ from{ opacity:0; } to{ opacity:1; } }
+/* The icons under a reply that just finished: 80ms after it ends, each
+   fades in over 150ms, 33ms after the one before. */
+.mrow.fresh .mrowBtn{ animation:mrowIn .15s ease-out both; }
+.mrow.fresh .mrowBtn:nth-child(1){ animation-delay:80ms; }
+.mrow.fresh .mrowBtn:nth-child(2){ animation-delay:113ms; }
+.mrow.fresh .mrowBtn:nth-child(3){ animation-delay:146ms; }
+.mrow.fresh .mrowBtn:nth-child(4){ animation-delay:179ms; }
+@keyframes mrowIn{ from{ opacity:0; } to{ opacity:1; } }
+/* Press: the bar swells to 1.04 over 140ms while held, back over 250ms. */
+.cmp{ transition:transform .25s ease-out, border-color .18s ease; }
+.cmp.held{ transform:scale(1.04); transition:transform .14s ease-out, border-color .18s ease; }
+/* Send: accent the instant there is text (no colour fade); Stop while a
+   reply arrives, a 160ms blurred crossfade between the two glyphs. */
+.cmp .cmpSend{ position:relative; transition:transform .16s cubic-bezier(.34,1.56,.64,1); }
+.cmpSend .ico{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  transition:opacity .16s ease, transform .16s ease, filter .16s ease; }
+.cmpSend .stop{ opacity:0; transform:scale(.6); filter:blur(2px); }
+.cmpSend .stop i{ width:12px; height:12px; border-radius:2.5px; background:currentColor; display:block; }
+.cmpSend.busy .arrow{ opacity:0; transform:scale(.6); filter:blur(2px); }
+.cmpSend.busy .stop{ opacity:1; transform:none; filter:none; }

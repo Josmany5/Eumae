@@ -53,6 +53,8 @@ export function withEumae(body: ApiChatBody, where: string): ApiChatBody {
 export interface TurnPlace {
   threadId?: string | null;
   openPlanId?: string | null;
+  /** Stop: aborting it cancels the request and keeps the words so far. */
+  signal?: AbortSignal;
 }
 
 /** One turn: flush, post, hand back what arrived. */
@@ -82,6 +84,7 @@ export async function runEumaeTurn(
       },
     },
     onText,
+    place.signal,
   );
   return { ...reply, steps: reply.steps ?? [] };
 }
