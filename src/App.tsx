@@ -174,8 +174,15 @@ const RAIL_DOCK_MQ = '(min-width: 900px)';
 const railDocks = () => typeof window !== 'undefined' && window.matchMedia(RAIL_DOCK_MQ).matches;
 const CARD_RAMP = 24;
 const CARD_GAP = 40;
-const MENU_SCALE = 0.965;
-const MENU_DIM = 0.55;
+const MENU_SCALE = 0.9;
+const MENU_DIM = 0.3;
+/* The menu page zooms up from MENU_SCALE and overshoots a touch before
+   settling at 1 as the card clears (his ask, Dec 28: more noticeable depth
+   and a snap into shape). Back-out easing: peaks ~1.015 near the end. */
+const menuZoom = (p: number) => {
+  const c1 = 2.2, c3 = c1 + 1, t = p - 1;
+  return 1 + c3 * t * t * t + c1 * t * t;
+};
 
 export default function App() {
   const account = useAuth();
@@ -665,8 +672,9 @@ function Shell() {
     const pg = menuPage();
     if (pg instanceof HTMLElement) {
       const p = q / w;
-      pg.style.transform = `scale(${(MENU_SCALE + (1 - MENU_SCALE) * p).toFixed(4)})`;
-      pg.style.opacity = (MENU_DIM + (1 - MENU_DIM) * p).toFixed(3);
+      const z = menuZoom(Math.min(1, Math.max(0, p)));
+      pg.style.transform = `scale(${(MENU_SCALE + (1 - MENU_SCALE) * z).toFixed(4)})`;
+      pg.style.opacity = (MENU_DIM + (1 - MENU_DIM) * Math.min(1, p * 1.15)).toFixed(3);
     }
   };
   const clearCard = () => {

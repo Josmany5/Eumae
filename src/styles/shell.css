@@ -287,7 +287,8 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
 .shBarScrim.open{ opacity:.7; pointer-events:auto; }
 .shBarScrim.open.full{ opacity:1; }
 #app.shDragging .shBarScrim{ transition:none !important; }
-.shBar{ --railH:calc(150px + env(safe-area-inset-bottom, 0px)); --t:0;
+.shBar{ --railH:calc(122px + max(0px, env(safe-area-inset-bottom, 0px) - 12px));  /* no dead space under the tiles (his report, Dec 28) */
+  --t:0;
   position:fixed; left:0; right:0; top:0; bottom:0; z-index:21; display:flex; flex-direction:column;
   background:var(--x-sheet); color:var(--x-text); border:1px solid var(--x-border); border-bottom:0;
   border-radius:calc(22px * (1 - var(--t))) calc(22px * (1 - var(--t))) 0 0;
