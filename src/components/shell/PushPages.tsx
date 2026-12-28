@@ -63,9 +63,15 @@ export default function PushPages({ stack, leaving, onBack, onSwipedBack }: Push
     aim();
     spring.start(from, width(), v, SPRING_PAGE, {
       frame: draw,
+      /* Off screen: pop it, and leave it drawn off screen until React
+         removes it. Clearing its inline transform here (as this used to)
+         put the page back at rest, full screen, for the frame or two before
+         the pop committed: the "shutter" on every back (Dec 28, his
+         recording). It is unmounted with the pop, so nothing to clear. */
       rest: () => {
+        const el = moving.current;
+        if (el) el.style.visibility = 'hidden';
         onSwipedBack();
-        clear();
       },
     });
   };
@@ -85,6 +91,14 @@ export default function PushPages({ stack, leaving, onBack, onSwipedBack }: Push
     home(width(), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topKey]);
+
+  /* A page hidden off screen by `away` is normally gone with the pop. Should
+     React keep the same element anyway (the same page pushed again in the
+     same batch), show it at rest rather than leave it hidden. */
+  useLayoutEffect(() => {
+    const el = moving.current;
+    if (el && el.isConnected && !spring.running && el.style.visibility === 'hidden') clear();
+  });
 
   /* Back (the arrow, Escape): spring away from wherever it is, then pop. */
   useLayoutEffect(() => {
