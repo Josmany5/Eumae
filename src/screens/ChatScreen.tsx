@@ -8,8 +8,7 @@ import { buildRequest, toApiBody } from '../request';
 import { findRole } from '../roles';
 import { getThread, saveThread, titleFor, type Msg } from '../threads';
 import { messagesFor, bootSnapshot, msgId } from '../boot';
-import { uploadData, listUploads } from '../uploads';
-import { getNotes } from '../notes';
+import { uploadData } from '../uploads';
 import { renderMd } from '../md';
 import { timeLabels } from '../stamp';
 import { runEumaeTurn } from '../eumae/loop';
@@ -100,7 +99,8 @@ export function threadRows(msgs: Msg[]): { rows: ThreadRow[]; hidden: number } {
    stuff (threads, uploads, notes) for the line under it. New users get the
    invite; returning ones get continuity ("Welcome back" + where they left
    off, never a lecture). Props in, string out — pure, tested via
-   checks/welcome.mjs. */
+   checks/welcome.mjs. Not drawn on the empty chat since Dec 28 (his ask: no
+   writing there); kept, tested, for when a greeting comes back. */
 export interface WelcomeFacts {
   hour: number;
   threadCount: number;
@@ -297,32 +297,6 @@ export default function ChatScreen() {
   const { turn, refs, clearRefs, notify, currentThreadId: threadId, threads } = useNav();
   const { openPanel } = useNav();
   const wide = useMedia('(min-width:900px)');
-  /* The welcome reads the person's own stuff once per mount — threads from
-     nav (already in memory), uploads + notes counted lazily (storage reads,
-     memoized so one mount is one read each). */
-  const welcome = useMemo(() => {
-    const others = threads.filter((t) => t.id !== threadId);
-    const last = [...others].sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    let uploads = 0;
-    let notes = 0;
-    try {
-      uploads = listUploads().length;
-    } catch {
-      /* Storage blocked — welcome degrades to threads only. */
-    }
-    try {
-      notes = getNotes().length;
-    } catch {
-      /* Same. */
-    }
-    return welcomeFor({
-      hour: new Date().getHours(),
-      threadCount: threads.length,
-      lastThreadTitle: last?.title,
-      uploadCount: uploads,
-      noteCount: notes,
-    });
-  }, [threads, threadId]);
   /* Mount messages come from the same boot that App read: on the boot thread
      the snapshot already holds them (no second storage read, no welcome
      flash, no render-phase setState). On any other thread — impossible on
@@ -762,12 +736,11 @@ export default function ChatScreen() {
     <div className="chat">
       <div className="chatScroll" ref={scroller} onScroll={readBottom}>
         {msgs.length === 0 ? (
+          /* No writing on an empty chat (his ask, Dec 28): the headline and
+             the two lines under it are gone; the starters stay as they are
+             for now. While the keyboard is up they step aside (tokens.css),
+             instead of riding up to the top of the screen. */
           <div className="hello">
-            <h1 className="helloT">{welcome.title}</h1>
-            <p className="helloS">{welcome.sub}</p>
-            <p className="helloN">
-              Eumae knows your projects, your day, and your history. Ask for anything — or just start.
-            </p>
             <div className="chips">
               {SUGGESTIONS.map((s) => (
                 <button key={s} className="chip" onClick={() => send(s)}>

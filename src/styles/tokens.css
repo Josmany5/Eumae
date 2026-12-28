@@ -487,6 +487,9 @@ input[type=checkbox]{ accent-color:var(--ac); }
 .helloS{ margin:0 0 18px; font-size:calc(14px + var(--fsUp, 0px)); line-height:1.5; color:var(--mut); }
 .helloN{ margin:0 0 20px; font-size:calc(15px + var(--fsUp, 0px)); line-height:1.55; color:var(--mut); }
 .chips{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+/* Keyboard up on an empty chat: the starters step aside rather than jump to
+   the top of the shrunken screen (his screenshot, Dec 28). */
+#app.kbd-open .hello{ visibility:hidden; opacity:0; }
 .chip{ padding:8px 14px; border-radius:99px; font-size:calc(13px + var(--fsUp, 0px)); color:var(--tx);
   background:var(--card); border:1px solid var(--hair); }
 .chip:hover{ background:var(--card2); }
