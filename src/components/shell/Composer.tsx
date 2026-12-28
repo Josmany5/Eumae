@@ -128,6 +128,10 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
     onSend(value, byVoice);
     setText('');
     if (ref.current) ref.current.style.height = 'auto';
+    /* The keyboard goes down once a typed message is sent, like Gemini,
+       ChatGPT, Claude and Grok, so the reply gets the whole screen (his call,
+       Dec 28 4:24 PM). An empty tap still does nothing and keeps it up. */
+    if (!byVoice) ref.current?.blur();
     return true;
   };
 
@@ -160,7 +164,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
      So the bar takes the touch itself: touchstart is cancelled (no blur, no
      synthetic click) and the button the finger went down on is pressed on
      touchend, if the finger didn't travel. Send and the mic keep the field
-     focused, so the keyboard stays up after sending, like iMessage; + and the
+     focused through the tap (send then lets it go once the message is out); + and the
      paperclip open something over the chat, so they let the field go first.
      A mouse keeps focus the same way (mousedown below); the keyboard and
      assistive tech still reach every button through its plain click. */
