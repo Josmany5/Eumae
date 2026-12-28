@@ -74,7 +74,6 @@ function MsgImage({
 }
 
 
-const SUGGESTIONS = ['Plan my day', 'Summarize my week', 'Draft a proposal', 'What am I forgetting?'];
 
 /* The 100-message window. Long threads used to render every message ever —
    slow mounts, lost place. Now the thread renders the newest 100; older
@@ -736,19 +735,9 @@ export default function ChatScreen() {
     <div className="chat">
       <div className="chatScroll" ref={scroller} onScroll={readBottom}>
         {msgs.length === 0 ? (
-          /* No writing on an empty chat (his ask, Dec 28): the headline and
-             the two lines under it are gone; the starters stay as they are
-             for now. While the keyboard is up they step aside (tokens.css),
-             instead of riding up to the top of the screen. */
-          <div className="hello">
-            <div className="chips">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} className="chip" onClick={() => send(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
+          /* An empty chat is empty (his ask, Dec 28): no headline, no
+             lines, no starter pills. Just the input bar. */
+          <div className="hello" />
         ) : (
           <div className="thread">
             {visible.hidden > 0 ? (
