@@ -337,6 +337,12 @@ export default function ChatScreen() {
   const rise = useRef<{ id: number; startTop: number | null; anchor: Element | null; a0: number } | null>(null);
   const riseAnims = useRef<Animation[]>([]);
   const roomRef = useRef<HTMLDivElement>(null);
+  /** Where the thread's real content ends (the room under it left out). */
+  const contentEnd = (el: HTMLElement) => {
+    const room = roomRef.current;
+    if (!room) return el.scrollHeight;
+    return room.offsetTop + (parseFloat(getComputedStyle(el).paddingBottom) || 0);
+  };
 
   /** Size the room for the pinned message; answers the scrollTop that pins
    *  it, or null when nothing is pinned. Offsets (not rects) so a rise in
@@ -389,17 +395,56 @@ export default function ChatScreen() {
   const readBottom = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
-    markAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+    markAtBottom(contentEnd(el) - el.scrollTop - el.clientHeight < 24);
   }, [markAtBottom]);
 
   /* Jumping down is a user act: it re-pins the follow, so the stream resumes
      carrying the view. */
+  /* The down arrow must not take the keyboard down (his report, Dec 28): it
+     takes the touch itself, like the input bar's buttons, so focus never
+     leaves the field, and jumps on touchend. */
+  const downRef = useRef<HTMLButtonElement>(null);
+  const jumpRef = useRef<() => void>(() => {});
   const jumpToLatest = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
     markAtBottom(true);
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [markAtBottom]);
+    /* To the last line, not into the empty room under it (his report, Dec 28:
+       it scrolled past the chat, most with the keyboard up, where the room
+       also holds the keyboard's height). The pin still wins when the newest
+       message is short. */
+    const pinTop = sizeRoom();
+    const end = contentEnd(el) - el.clientHeight;
+    const top = Math.min(el.scrollHeight - el.clientHeight, Math.max(0, end, pinTop ?? 0));
+    el.scrollTo({ top, behavior: 'smooth' });
+  }, [markAtBottom, sizeRoom]);
+  jumpRef.current = jumpToLatest;
+  useEffect(() => {
+    const b = downRef.current;
+    if (!b) return;
+    let sx = 0, sy = 0, live = false;
+    const start = (e: TouchEvent) => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      sx = t.clientX; sy = t.clientY; live = true;
+    };
+    const end = (e: TouchEvent) => {
+      if (!live) return;
+      live = false;
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      if (Math.abs(t.clientX - sx) + Math.abs(t.clientY - sy) < 14) jumpRef.current();
+    };
+    const cancel = () => { live = false; };
+    b.addEventListener('touchstart', start, { passive: false });
+    b.addEventListener('touchend', end, { passive: false });
+    b.addEventListener('touchcancel', cancel);
+    return () => {
+      b.removeEventListener('touchstart', start);
+      b.removeEventListener('touchend', end);
+      b.removeEventListener('touchcancel', cancel);
+    };
+  }, [atBottom]);
 
   /* Thread switches swap the thread and re-pin the follow (a switch is a
      deliberate jump to the newest line). The floor pin itself lives in the
@@ -1110,7 +1155,7 @@ export default function ChatScreen() {
             user act, so it re-pins the follow and the stream resumes carrying
             the view. No pill, no count: the mockup's shape is one arrow. */}
         {!atBottom && (
-          <button className="chatDown" onClick={jumpToLatest} aria-label="Scroll to latest" title="Scroll to latest">
+          <button ref={downRef} className="chatDown" onMouseDown={(e) => e.preventDefault()} onClick={jumpToLatest} aria-label="Scroll to latest" title="Scroll to latest">
             <Icon name="dn" />
           </button>
         )}
