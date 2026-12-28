@@ -2651,6 +2651,9 @@ select.itIn{ text-align-last:right; padding-right:8px; }
 /* Eumae's reply: no card. Same type, width and spacing; the icon row lines
    its first glyph up with the text. */
 .chat .msg.eumae .bubble{ background:none; padding:0; border-radius:0; }
+/* Reply text at Gemini/ChatGPT size and weight: ~17pt, medium (his call, Dec 28). */
+.chat .msg.eumae .bubble{ font-size:calc(17px + var(--fsUp, 0px)); font-weight:500; line-height:1.45; letter-spacing:-.005em; }
+.chat .msg.eumae .bubble strong, .chat .msg.eumae .bubble b{ font-weight:700; }
 .chat .msg.eumae .mrow{ margin-left:-5px; }
 /* Thinking: three dots in a travelling wave (Gemini: 4.3pt dots, 0.88s,
    each 0.22s behind), one reply line tall so the first word lands in the
