@@ -13,7 +13,7 @@ import RoomSheet, { type SheetHeight, type SheetPage } from './components/shell/
 import PushPages, { SLIDE_MS } from './components/shell/PushPages';
 import ShortcutBar, { type BarCtl, type BarExtra } from './components/shell/ShortcutBar';
 import { ROOMS, SH_ICONS, type RoomKey } from './components/shell/rooms';
-import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, HOME_ZONE, type TouchGesture } from './components/shell/drag';
+import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, isWide, settleMoving, HOME_ZONE, type TouchGesture } from './components/shell/drag';
 import ChatScreen from './screens/ChatScreen';
 import { PAGES } from './pages';
 import { NavContext, DEFAULT_TURN, type Nav, type PanelView, type Ref, type Turn, type NotifyOpts, type ToastMsg } from './nav';
@@ -494,8 +494,28 @@ function Shell() {
     if (!el) return;
     el.style.transform = `translate3d(${side === 'left' ? (p - 1) * 100 : (1 - p) * 100}%,0,0)`;
   };
-  const drawScrim = (el: Element | null | undefined, p: number, max: number) => {
-    if (el instanceof HTMLElement) el.style.opacity = String(p * max);
+  /* A scrim is its theme tint at opacity 1 (shell.css), so p is its opacity. */
+  const drawScrim = (el: Element | null | undefined, p: number) => {
+    if (el instanceof HTMLElement) el.style.opacity = String(p);
+  };
+  /* Push, don't cover: on a phone the chat column rides with the menu, 1:1
+     with the finger, in pixels (the menu's own width). */
+  const drawChatPush = (p: number) => {
+    const el = chatCol.current;
+    if (!el || isWide() || reducedMotion()) return;
+    el.style.transform = `translate3d(${p * menuW()}px,0,0)`;
+  };
+  const drawMenu = (p: number) => {
+    drawPanel(menuEl.current, 'left', p);
+    drawScrim(menuScrim(), p);
+    drawChatPush(p);
+  };
+  /* Release: hand the menu back to its class. The class change and the inline
+     style's removal land in the same frame, so the slide continues from where
+     the finger left it, on the shell's one curve: no snap, no blink. */
+  const settleMenu = (open: boolean) => {
+    flushSync(() => setMenuOpen(open));
+    clearDrawn(menuEl.current, menuScrim(), chatCol.current);
   };
   const clearDrawn = (...els: (Element | null | undefined)[]) => {
     for (const el of els) if (el instanceof HTMLElement) el.removeAttribute('style');
@@ -538,13 +558,11 @@ function Shell() {
       },
       move: (dx, dy) => {
         if (mode === 'menu') {
-          const p = clamp(dx / menuW(), 0, 1);
-          drawPanel(menuEl.current, 'left', p);
-          drawScrim(menuScrim(), p, 0.6);
+          drawMenu(clamp(dx / menuW(), 0, 1));
         } else if (mode === 'rail') {
           const p = clamp(-dx / railW(), 0, 1);
           drawPanel(railEl.current, 'right', p);
-          drawScrim(railScrimEl.current, p, 0.4);
+          drawScrim(railScrimEl.current, p);
         } else if (bar) {
           bar.drag(Math.max(0, -dy));
         }
@@ -552,9 +570,7 @@ function Shell() {
       end: (dx, dy, vx, vy, cancelled) => {
         if (mode === 'menu') {
           const p = clamp(dx / menuW(), 0, 1);
-          const open = !cancelled && ((p > 0.4 && vx > -0.3) || vx > 0.5);
-          flushSync(() => setMenuOpen(open));
-          clearDrawn(menuEl.current, menuScrim());
+          settleMenu(!cancelled && ((p > 0.4 && vx > -0.3) || vx > 0.5));
         } else if (mode === 'rail') {
           const p = clamp(-dx / railW(), 0, 1);
           const open = !cancelled && ((p > 0.4 && vx < 0.3) || vx < -0.5);
@@ -577,15 +593,10 @@ function Shell() {
     return {
       maybe: (dx, dy) => dx < 0 && -dx > Math.abs(dy),
       decide: (dx, dy) => dx < 0 && -dx > Math.abs(dy),
-      move: (dx) => {
-        const p = clamp(1 + dx / menuW(), 0, 1);
-        drawPanel(menuEl.current, 'left', p);
-        drawScrim(menuScrim(), p, 0.6);
-      },
+      move: (dx) => drawMenu(clamp(1 + dx / menuW(), 0, 1)),
       end: (dx, _dy, vx, _vy, cancelled) => {
         const p = clamp(1 + dx / menuW(), 0, 1);
-        flushSync(() => setMenuOpen(cancelled || (p > 0.6 && vx > -0.4)));
-        clearDrawn(menuEl.current, menuScrim());
+        settleMenu(cancelled || (p > 0.6 && vx > -0.4));
       },
     };
   };
@@ -597,7 +608,7 @@ function Shell() {
       move: (dx) => {
         const p = clamp(1 - dx / railW(), 0, 1);
         drawPanel(railEl.current, 'right', p);
-        drawScrim(railScrimEl.current, p, 0.4);
+        drawScrim(railScrimEl.current, p);
       },
       end: (dx, _dy, vx, _vy, cancelled) => {
         const p = clamp(1 - dx / railW(), 0, 1);
@@ -638,7 +649,19 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [settingsOpen, addOpen, panelOpen, room, sheetStack.length, stack.length, menuOpen, railOpen, barOpen, sheetBack, closeRoom, back]);
 
-  const appClass = ['shell', panelOpen ? 'panelOpen' : '', railOpen ? 'railOpen' : '', booting ? 'booting' : '', kbdOpen ? 'kbd-open' : '']
+  /* Every open or close of a shell surface slides for MOVE_MS: mark the shell
+     as moving for that long (drag.ts), from a tap as much as from a drag. Runs
+     after the commit, before paint, so the solid bars are in place for the
+     first frame of the slide. */
+  const motionKey = `${menuOpen}|${railOpen}|${barOpen}|${room}|${sheetHeight}|${stack.length}|${leaving}|${sheetStack.length}`;
+  const lastMotion = useRef(motionKey);
+  useLayoutEffect(() => {
+    if (lastMotion.current === motionKey) return;
+    lastMotion.current = motionKey;
+    settleMoving();
+  }, [motionKey]);
+
+  const appClass = ['shell', panelOpen ? 'panelOpen' : '', railOpen ? 'railOpen' : '', menuOpen ? 'menuOpen' : '', booting ? 'booting' : '', kbdOpen ? 'kbd-open' : '']
     .filter(Boolean)
     .join(' ');
 

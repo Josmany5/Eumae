@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOMS, SH_ICONS, type RoomKey } from './rooms';
-import { clamp, bindTouch, scrollerOf, atTop, reducedMotion } from './drag';
+import { clamp, bindTouch, scrollerOf, atTop, reducedMotion, settleMoving } from './drag';
 
 /** Lets the chat drive the panel with a finger: a swipe up on the chat body
  *  (once it's scrolled to the bottom). `lift` is how far the finger has
@@ -60,8 +60,9 @@ const TILES: Tile[] = [
   { id: 'settings', label: 'Settings', icon: SH_ICONS.settings, tint: TINT.settings, extra: 'settings' as const },
 ];
 
-const SCRIM_RAIL = 0.5;
-const SCRIM_FULL = 0.7;
+/* The dim is the theme's tint (shell.css --sh-tint-bar) at these opacities. */
+const SCRIM_RAIL = 0.7;
+const SCRIM_FULL = 1;
 const FLICK = 0.5;
 
 /** The shortcut panel (his feedback, Dec 26). Nothing shows at rest; there is
@@ -131,6 +132,7 @@ export default function ShortcutBar({ ctl, open, setOpen, active, onPick, onExtr
   };
 
   const land = (l: Level) => {
+    settleMoving();
     flushSync(() => {
       setFull(l === 'full');
       setOpen(l !== 'closed');

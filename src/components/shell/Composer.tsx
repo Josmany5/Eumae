@@ -47,6 +47,8 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
   const hold = () => {
     const el = barRef.current;
     if (!el) return;
+    /* Never from a swipe (Dec 27): a menu or rail slide is moving the shell. */
+    if (document.documentElement.classList.contains('shMoving')) return;
     try {
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       if (document.documentElement.dataset.motion === 'reduce') return;
@@ -56,7 +58,27 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
     el.classList.add('held');
   };
   const release = () => {
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    holdTimer.current = 0;
+    holdAt.current = null;
     barRef.current?.classList.remove('held');
+  };
+  /* A press swells only once it is clearly a press: after a beat, and only if
+     the finger hasn't started travelling (a swipe that begins on the field
+     must not swell the bar first). Focus (a tap, the keyboard) swells at once. */
+  const holdTimer = useRef(0);
+  const holdAt = useRef<{ x: number; y: number } | null>(null);
+  const pressDown = (e: React.PointerEvent) => {
+    holdAt.current = { x: e.clientX, y: e.clientY };
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = 0;
+      if (holdAt.current) hold();
+    }, 110);
+  };
+  const pressMove = (e: React.PointerEvent) => {
+    const at = holdAt.current;
+    if (at && Math.abs(e.clientX - at.x) + Math.abs(e.clientY - at.y) > 6) release();
   };
   /* The field, and the one value every writer writes. The mic writes through
      `setText` and this send reads the same ref, so there is exactly one place
@@ -224,7 +246,8 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae' }: Co
           value={text}
           placeholder={placeholder}
           onFocus={hold}
-          onPointerDown={hold}
+          onPointerDown={pressDown}
+          onPointerMove={pressMove}
           onPointerUp={release}
           onPointerLeave={release}
           onPointerCancel={release}

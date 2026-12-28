@@ -23,6 +23,54 @@ export interface DragHooks {
 
 const SLOP = 8;
 
+/* ── Moving (Dec 27) ──
+ * While any shell surface travels — a finger drag, or the 300ms slide that
+ * follows a release or a tap — html carries `shMoving`. shell.css uses it to
+ * swap frosted-glass bars for solid ones (iOS Safari re-blurs them every frame
+ * under a moving layer: the flicker) and to promote the moving layers only for
+ * as long as they move. It sits on html, not #app, so a React render of #app's
+ * class list can't wipe it mid-slide. */
+
+/** The shell's one duration, in ms (shell.css --sh-dur). */
+export const MOVE_MS = 300;
+const SURFACES = '.shMenu, .shRail, .shChat, .shSheet, .shBar, .shPage';
+let movingTimer = 0;
+let movingEnd: ((e: TransitionEvent) => void) | null = null;
+
+const clearMovingWatch = () => {
+  if (movingTimer) window.clearTimeout(movingTimer);
+  movingTimer = 0;
+  if (movingEnd) document.removeEventListener('transitionend', movingEnd, true);
+  movingEnd = null;
+};
+
+/** A drag went live: mark the shell as moving until it settles. */
+export function beginMoving(): void {
+  if (typeof document === 'undefined') return;
+  clearMovingWatch();
+  document.documentElement.classList.add('shMoving');
+}
+
+/** Something is about to slide (a release, a tap that opens or closes): keep
+ *  `shMoving` until a shell surface's transform transition ends, or the
+ *  fallback timer fires if none runs (reduced motion, nothing changed). */
+export function settleMoving(ms = MOVE_MS + 120): void {
+  if (typeof document === 'undefined') return;
+  const html = document.documentElement;
+  clearMovingWatch();
+  html.classList.add('shMoving');
+  const done = () => {
+    clearMovingWatch();
+    html.classList.remove('shMoving');
+  };
+  movingEnd = (e: TransitionEvent) => {
+    if (e.propertyName !== 'transform') return;
+    if (e.target instanceof Element && e.target.matches(SURFACES)) done();
+  };
+  document.addEventListener('transitionend', movingEnd, true);
+  movingTimer = window.setTimeout(done, ms);
+}
+
 function swallowNextClick() {
   const kill = (e: Event) => {
     e.stopPropagation();
@@ -62,6 +110,7 @@ export function startDrag(e: { pointerId: number; clientX: number; clientY: numb
       }
       live = true;
       app?.classList.add('shDragging');
+      beginMoving();
     }
     const now = performance.now();
     const dt = Math.max(1, now - lt);
@@ -78,6 +127,7 @@ export function startDrag(e: { pointerId: number; clientX: number; clientY: numb
     const cancelled = ev.type === 'pointercancel';
     if (live) {
       app?.classList.remove('shDragging');
+      settleMoving();
       if (!cancelled) swallowNextClick();
       h.end(ev.clientX - x0, ev.clientY - y0, vx, vy, cancelled);
     } else if (!cancelled) {
@@ -169,6 +219,7 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     if (!was || !live) return;
     live = false;
     app()?.classList.remove('shDragging');
+    settleMoving();
     if (!cancelled) swallowNextClick();
     was.end((t?.clientX ?? lx) - x0, (t?.clientY ?? ly) - y0, vx, vy, cancelled);
   };
@@ -210,6 +261,7 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
       }
       live = true;
       app()?.classList.add('shDragging');
+      beginMoving();
     }
     if (e.cancelable) e.preventDefault();
     const now = performance.now();

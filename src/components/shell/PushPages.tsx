@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { PAGES, pageTitle } from '../../pages';
 import ErrorBoundary from './ErrorBoundary';
 import { SH_ICONS } from './rooms';
-import { startDrag, clamp } from './drag';
+import { startDrag, clamp, MOVE_MS } from './drag';
 
 export interface PushedPage {
   page: string;
@@ -18,7 +18,8 @@ interface PushPagesProps {
   onSwipedBack: () => void;
 }
 
-const SLIDE_MS = 250;
+/* The shell's one duration (shell.css --sh-dur). */
+const SLIDE_MS = MOVE_MS;
 
 /** Full-screen pages from the menu, iOS push style: each slides in from the
  *  right over what's behind it, with a back arrow. A swipe from the left edge
