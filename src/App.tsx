@@ -146,6 +146,10 @@ function useKeyboardOpen(): boolean {
    to 1 as the card leaves: a quieter version of the depth in his reference
    recording (there ~0.93 and ~0.5). */
 const CARD_R = 50;
+/** At this width and up the rail docks beside the chat (full height, the chat
+ *  column narrows); below it the rail is a short panel over the chat body. */
+const RAIL_DOCK_MQ = '(min-width: 900px)';
+const railDocks = () => typeof window !== 'undefined' && window.matchMedia(RAIL_DOCK_MQ).matches;
 const CARD_RAMP = 24;
 const CARD_GAP = 40;
 const MENU_SCALE = 0.965;
@@ -549,7 +553,7 @@ function Shell() {
   const menuEl = useRef<HTMLElement>(null);
   const railEl = useRef<HTMLElement>(null);
   const barCtl = useRef<BarCtl | null>(null);
-  /* The rail is not "over" the chat: it sits in line, and the chat beside it
+  /* The rail is not a modal over the chat: no dim, and the chat around it
      keeps its gestures (a swipe right there closes the rail). The menu is not
      over it either but under it, uncovered by the card moving away. */
   const anyOver = !!room || stack.length > 0 || settingsOpen || addOpen;
@@ -597,8 +601,10 @@ function Shell() {
      from slightly smaller and dimmer, the depth his reference has, kept
      quiet. Per frame only transforms and the page's opacity change: the
      corner and shadow are written only while they ramp, so no frame
-     re-rasters the long chat. With the rail open beside it, only the card's
-     left corners round: its right edge meets the rail, which leaves with it. */
+     re-rasters the long chat. With the rail docked beside it (wide screens),
+     only the card's left corners round: its right edge meets the rail, which
+     leaves with it. On a phone the rail is a short panel inside the card's
+     area, so the card rounds all four corners and the panel rides along. */
   const cardW = () => window.innerWidth + CARD_GAP;
   const cardEdge = useRef(0);
   const menuPage = () => menuEl.current?.firstElementChild;
@@ -619,7 +625,7 @@ function Shell() {
       if (e !== cardEdge.current || !c.style.borderRadius) {
         cardEdge.current = e;
         const r = (e * CARD_R).toFixed(1);
-        c.style.borderRadius = openRail() ? `${r}px 0 0 ${r}px` : `${r}px`;
+        c.style.borderRadius = openRail() && railDocks() ? `${r}px 0 0 ${r}px` : `${r}px`;
         c.style.boxShadow = e > 0 ? 'var(--sh-card-shadow)' : 'none';
         c.style.visibility = 'visible';
       }
@@ -676,10 +682,21 @@ function Shell() {
     }
   };
 
-  /* The inline rail. The chat column's width changes once, at the start
-     (narrowed before the rail slides in, widened under the rail before it
-     slides out), and the rail itself only moves by transform. `room` is the
-     width the chat keeps for the rail during this motion. */
+  /* The rail (Dec 28, his spec). On a phone it is a short panel over the chat
+     body, under the header and above the composer, as tall as its rows. As
+     it slides in, the messages slide left as one block (a transform on
+     .thread, so nothing re-wraps) and the rest tucks under the panel; the
+     composer never moves or changes size. On a wide screen it docks beside
+     the chat as before: the chat column's width changes once, at the start
+     (`room` is the width the chat keeps for the rail during this motion),
+     and the rail itself only moves by transform. */
+  const chatThread = () => chatCol.current?.querySelector<HTMLElement>('.thread') ?? null;
+  const chatShift = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sh-chat-shift')) || 0;
+  /* Where the composer starts, so the panel ends above it (shell.css). */
+  const markFoot = () => {
+    const f = chatCol.current?.querySelector('.chatFoot');
+    if (f) document.documentElement.style.setProperty('--sh-foot-top', `${Math.round(f.getBoundingClientRect().top)}px`);
+  };
   const drawRail = (p: number, room: boolean) => {
     const r = railEl.current;
     const q = Math.max(0, p);
@@ -688,17 +705,24 @@ function Shell() {
       r.style.visibility = 'visible';
       setReveal(r, q);
     }
-    const c = chatCol.current;
-    if (c) c.style.marginRight = room ? `${railW()}px` : '0px';
+    if (railDocks()) {
+      const c = chatCol.current;
+      if (c) c.style.marginRight = room ? `${railW()}px` : '0px';
+      return;
+    }
+    const t = chatThread();
+    if (t) t.style.transform = `translate3d(${(-Math.min(q, 1.1) * chatShift()).toFixed(2)}px,0,0)`;
   };
+  const clearRail = () => clearDrawn(railEl.current, chatCol.current, chatThread());
   const runRail = (open: boolean, from: number, v: number) => {
     const w = railW();
+    markFoot();
     railSpring.start(from, open ? w : 0, v, open ? SPRING_OPEN : SPRING_CLOSE, {
       frame: (x) => drawRail(x / w, open),
       arrive: haptic,
       rest: () => {
         if (!open) reveal.current.rail = 0;
-        clearDrawn(railEl.current, chatCol.current);
+        clearRail();
       },
     });
   };
@@ -706,7 +730,7 @@ function Shell() {
     if (reducedMotion()) {
       railSpring.stop();
       flushSync(() => setRailOpen(open));
-      clearDrawn(railEl.current, chatCol.current);
+      clearRail();
       return;
     }
     runRail(open, x, v);
@@ -742,6 +766,25 @@ function Shell() {
     runRail(railOpen, run ? railSpring.value : railOpen ? 0 : railW(), run ? railSpring.velocity : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [railOpen]);
+  /* Keep the panel's bottom limit on the composer's top as the composer grows
+     (a long draft), the keyboard comes up, or the screen turns. */
+  useEffect(() => {
+    markFoot();
+    const c = chatCol.current;
+    const f = c?.querySelector('.chatFoot');
+    const ro = new ResizeObserver(markFoot);
+    if (c) ro.observe(c);
+    if (f) ro.observe(f);
+    const vv = window.visualViewport;
+    window.addEventListener('resize', markFoot);
+    vv?.addEventListener('resize', markFoot);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', markFoot);
+      vv?.removeEventListener('resize', markFoot);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** One finger on a panel: it follows 1:1 from `base` px (0 shut, size open),
    *  stretches with resistance past open (the rail; the card just stops, it is

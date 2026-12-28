@@ -29,8 +29,11 @@ function liveOf(key: RoomKey, live: RailLive): { badge?: string; sub?: string; s
 const PULSE_MS = 1100;
 
 /** The right rail (his call, Dec 27): the wrench, or a swipe left from chat.
- *  It sits in line with the chat, not over it — no dim, and the chat stays
- *  usable beside it (type, scroll, send). Desk first, then the Console rooms;
+ *  On a phone it is a short rounded panel over the chat body, between the
+ *  header and the composer and as tall as its rows (Dec 28); the messages
+ *  slide left under it and the composer never changes. No dim, and the chat
+ *  stays usable around it (type, scroll, send). Wide screens dock it beside
+ *  the chat. Desk first, then the Console rooms;
  *  each opens its room full screen and the rail stays put underneath. Tasks,
  *  Calendar and Today carry live labels, and an item gives a soft one-shot
  *  pulse when its number or next event changes while the rail is open. */
