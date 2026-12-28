@@ -670,7 +670,7 @@ input[type=checkbox]{ accent-color:var(--ac); }
    so any padding here stacks a second gap on top of it. The caption that used to
    sit under the pill is gone — ChatScreen renders the composer alone, and the
    keys are a keyboard convention, not a thing to label. */
-.chatFoot{ position:relative; flex:none; padding:0 20px 6px; }
+.chatFoot{ position:relative; flex:none; padding:0 20px max(8px, calc(env(safe-area-inset-bottom) - 6px)); }  /* Home Screen app: clears the home indicator (his report, Dec 28); in Safari the inset is 0 */
 .chatFoot::before{ content:""; position:absolute; left:0; right:0; top:-30px; height:30px;
   background:linear-gradient(to bottom, transparent, var(--bg)); pointer-events:none; }
 .chatFoot .cmpWrap{ max-width:720px; margin-left:auto; margin-right:auto; }
