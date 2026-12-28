@@ -259,6 +259,28 @@ export const touchHeld = { on: false };
 /** iOS's home-indicator strip: a touch that starts here is the system's. */
 export const HOME_ZONE = 20;
 
+/* ── A finger that never says goodbye (Dec 28, his recording: the card came
+ * to rest part-way open) ──
+ * A gesture used to hear its finger only through `el`'s own listeners, as the
+ * events bubbled up. Three ways that goes quiet on an iPhone: the node the
+ * finger landed on is re-rendered away mid-drag (a detached node's events
+ * never bubble), something under the finger stops propagation, or the page
+ * loses the touch outright (an app switch, a system sheet, the notification
+ * shade) with no touchend at all. Then the gesture stayed live and the panel
+ * sat wherever the finger last was. So, while a touch is ours, it is also
+ * heard on the node it landed on (events always reach that node) and on the
+ * window (capture), each event handled once; a new touch that no longer
+ * carries ours ends ours; and `cancelGestures()` ends every live one (App
+ * calls it when the page is hidden or loses focus). A cancelled panel springs
+ * to its nearest end. */
+const liveGestures = new Set<() => void>();
+/** End every touch gesture still in progress, as cancelled. */
+export function cancelGestures(): void {
+  for (const end of Array.from(liveGestures)) end();
+}
+/** True while a finger is down on a shell surface as a (possible) gesture. */
+export const fingerDown = () => liveGestures.size > 0 || dragLive();
+
 /** Binds `begin` to touches on `el`. `begin` runs on touchstart and returns the
  *  gesture this touch could be, or null. Returns the unbind function. */
 export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGesture | null): () => void {
@@ -275,10 +297,26 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
     return null;
   };
+  /* The node the finger landed on, heard directly while the touch is ours. */
+  let tgt: EventTarget | null = null;
+  let seen: Event | null = null;
+  const unhook = () => {
+    if (tgt && tgt !== el) {
+      tgt.removeEventListener('touchmove', onMoveAny as EventListener);
+      tgt.removeEventListener('touchend', onEndAny as EventListener);
+      tgt.removeEventListener('touchcancel', onEndAny as EventListener);
+    }
+    tgt = null;
+    window.removeEventListener('touchend', onEndAny, true);
+    window.removeEventListener('touchcancel', onEndAny, true);
+    window.removeEventListener('touchstart', onOther, true);
+    liveGestures.delete(cancelThis);
+  };
   /** Let go of a touch that never became the gesture. */
   const drop = () => {
     const was = g;
     g = null;
+    unhook();
     was?.abort?.();
   };
   const finish = (cancelled: boolean, t: Touch | null) => {
@@ -286,6 +324,7 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     if (!was) return;
     if (!live) return drop();
     g = null;
+    unhook();
     live = false;
     app()?.classList.remove('shDragging');
     settleMoving();
@@ -293,6 +332,13 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     if (t) track.add(t.clientX, t.clientY);
     const [vx, vy] = track.velocity();
     was.end((t?.clientX ?? lx) - x0, (t?.clientY ?? ly) - y0, vx, vy, cancelled);
+  };
+  const cancelThis = () => finish(true, null);
+  /* Any new touch on the page: if ours is no longer among the fingers down,
+     its end was lost; a second finger alongside ours ends ours too. */
+  const onOther = (e: TouchEvent) => {
+    if (!g || e.changedTouches[0]?.identifier === id) return;
+    finish(true, null);
   };
   const onStart = (e: TouchEvent) => {
     if (g) {
@@ -309,6 +355,27 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     y0 = ly = t.clientY;
     track.reset(x0, y0);
     live = false;
+    tgt = e.target;
+    if (tgt && tgt !== el) {
+      tgt.addEventListener('touchmove', onMoveAny as EventListener, { passive: false });
+      tgt.addEventListener('touchend', onEndAny as EventListener);
+      tgt.addEventListener('touchcancel', onEndAny as EventListener);
+    }
+    window.addEventListener('touchend', onEndAny, true);
+    window.addEventListener('touchcancel', onEndAny, true);
+    window.addEventListener('touchstart', onOther, true);
+    liveGestures.add(cancelThis);
+  };
+  /* Each event once, whichever listener hears it first. */
+  const onMoveAny = (e: TouchEvent) => {
+    if (seen === e) return;
+    seen = e;
+    onMove(e);
+  };
+  const onEndAny = (e: TouchEvent) => {
+    if (seen === e) return;
+    seen = e;
+    onEnd(e);
   };
   const onMove = (e: TouchEvent) => {
     if (!g) return;
@@ -340,14 +407,15 @@ export function bindTouch(el: HTMLElement, begin: (e: TouchEvent) => TouchGestur
     finish(e.type === 'touchcancel', t);
   };
   el.addEventListener('touchstart', onStart, { passive: true });
-  el.addEventListener('touchmove', onMove, { passive: false });
-  el.addEventListener('touchend', onEnd);
-  el.addEventListener('touchcancel', onEnd);
+  el.addEventListener('touchmove', onMoveAny, { passive: false });
+  el.addEventListener('touchend', onEndAny);
+  el.addEventListener('touchcancel', onEndAny);
   return () => {
+    unhook();
     el.removeEventListener('touchstart', onStart);
-    el.removeEventListener('touchmove', onMove);
-    el.removeEventListener('touchend', onEnd);
-    el.removeEventListener('touchcancel', onEnd);
+    el.removeEventListener('touchmove', onMoveAny);
+    el.removeEventListener('touchend', onEndAny);
+    el.removeEventListener('touchcancel', onEndAny);
   };
 }
 

@@ -13,7 +13,7 @@ import RoomSheet, { type SheetHeight, type SheetPage } from './components/shell/
 import PushPages from './components/shell/PushPages';
 import ShortcutBar, { type BarCtl, type BarExtra } from './components/shell/ShortcutBar';
 import { ROOMS, SH_ICONS, type RoomKey } from './components/shell/rooms';
-import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, settleMoving, HOME_ZONE, type TouchGesture } from './components/shell/drag';
+import { clamp, ownsSideways, reducedMotion, bindTouch, scrollerOf, atBottom, settleMoving, cancelGestures, fingerDown, HOME_ZONE, type TouchGesture } from './components/shell/drag';
 import { Spring, SPRING_OPEN, SPRING_CLOSE, SPRING_CARD_OPEN, SPRING_CARD_CLOSE, project, rubber, toPxS } from './components/shell/spring';
 import { haptic } from './components/shell/haptic';
 import ChatScreen from './screens/ChatScreen';
@@ -70,6 +70,23 @@ type Origin = 'rail' | 'bar' | null;
    (tokens.css), so the bar's bottom is the keyboard's top, whether or not
    Safari panned. Re-read on every resize and scroll of the viewport, once a
    frame. Pinch-zoomed, it leaves the layout alone. */
+function isTypingField(el: Element | null): boolean {
+  return !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || (el instanceof HTMLElement && el.isContentEditable));
+}
+
+/** Put the keyboard down for the chat card: blur a field inside `scope` and
+ *  drop the keyboard layout now (the hook's focusout unpins --vv-h/--vv-top
+ *  in the same task), so whatever opens next (the menu page, a room) lays out
+ *  at the full screen height, not the keyboard-shrunk one. iOS can leave the
+ *  page panned for a frame after the blur; put it back at the top. */
+function dropKeyboard(scope: Element | null | undefined): boolean {
+  const a = document.activeElement;
+  if (!(a instanceof HTMLElement) || !scope?.contains(a) || !isTypingField(a)) return false;
+  a.blur();
+  if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
+  return true;
+}
+
 function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -90,7 +107,12 @@ function useKeyboardOpen(): boolean {
       const vv = window.visualViewport;
       if (!vv) return;
       const shrink = root.clientHeight - vv.height;
-      const on = shrink > 160;
+      /* A keyboard only counts while a field has focus (Dec 28, his report:
+         swiping the menu open with the keyboard up broke the layout). After a
+         blur the viewport keeps reporting the shrink for the ~250ms the
+         keyboard takes to go down; re-pinning on those frames sized the app,
+         and the card sliding off, to the shrinking viewport. */
+      const on = shrink > 160 && isTypingField(document.activeElement);
       setOpen(on);
       pin(on);
     };
@@ -299,6 +321,8 @@ function Shell() {
   roomRef.current = room;
   const openRoom = useCallback((key: string, from: Origin = null) => {
     if (!ROOMS.some((r) => r.key === key)) return;
+    /* A room is full screen over the chat: the composer's keyboard goes. */
+    dropKeyboard(document.querySelector('.shChat'));
     setSheetStack([]);
     setSheetHeight('full');
     setRoomFrom(from);
@@ -607,6 +631,8 @@ function Shell() {
      area, so the card rounds all four corners and the panel rides along. */
   const cardW = () => window.innerWidth + CARD_GAP;
   const cardEdge = useRef(0);
+  /** Where the card was last drawn by script (px from home), null at rest on its class. */
+  const cardAt = useRef<number | null>(null);
   const menuPage = () => menuEl.current?.firstElementChild;
   const openRail = () => {
     const r = railEl.current;
@@ -618,6 +644,7 @@ function Shell() {
     if (reducedMotion()) return;
     const w = cardW();
     const q = clamp(x, 0, w);
+    cardAt.current = q;
     const c = chatCol.current;
     if (c) {
       c.style.transform = `translate3d(${q.toFixed(2)}px,0,0)`;
@@ -644,12 +671,12 @@ function Shell() {
   };
   const clearCard = () => {
     cardEdge.current = 0;
+    cardAt.current = null;
     clearDrawn(chatCol.current, menuEl.current, menuPage(), openRail());
   };
   const runMenu = (open: boolean, from: number, v: number) => {
     /* The keyboard goes down with the card: nothing typed is lost. */
-    const a = document.activeElement;
-    if (open && a instanceof HTMLElement && chatCol.current?.contains(a)) a.blur();
+    if (open) dropKeyboard(chatCol.current);
     /* The tick lands when the card does: flush home, or the moment its edge
        clears the screen on the way out (it parks a shadow's width further). */
     const edge = window.innerWidth;
@@ -683,23 +710,62 @@ function Shell() {
   };
 
   /* The rail (Dec 28, his spec). On a phone it is a short panel over the chat
-     body, under the header and above the composer, as tall as its rows. As
-     it slides in, the messages slide left as one block (a transform on
-     .thread, so nothing re-wraps) and the rest tucks under the panel; the
-     composer never moves or changes size. On a wide screen it docks beside
-     the chat as before: the chat column's width changes once, at the start
-     (`room` is the width the chat keeps for the rail during this motion),
-     and the rail itself only moves by transform. */
+     body, as tall as its rows and centred between the top bar and the input
+     bar (equal gap above and below; if they can't all fit, it fills that
+     space and scrolls inside). The input bar never moves or changes size.
+     The messages make room (his pick, Dec 28: the smaller text boxes): the
+     moment the rail starts in, the message column narrows to the space left
+     of it and the bubbles re-wrap there, with a quick soft fade so the
+     re-wrap reads as one change; it widens back once the rail has fully
+     gone. One layout change per open and per close, never one a frame (a
+     re-wrap every frame hops words between lines and jolts the history up
+     and down). On a wide screen it docks beside the chat as before: the chat
+     column's width changes once, at the start (`room` is the width the chat
+     keeps for the rail during this motion), and the rail itself only moves
+     by transform. */
+  /* Where the rail sits on a phone: the space between the bottom of the top
+     bar and the top of the input bar, written on <html> (the rail's own
+     inline styles are the spring's and get cleared at rest). */
+  const RAIL_GAP_MIN = 8;
+  const markRail = () => {
+    const c = chatCol.current;
+    const root = document.documentElement;
+    if (!c) return;
+    const head = c.querySelector('.shTop');
+    const foot = c.querySelector('.chatFoot .cmp') ?? c.querySelector('.chatFoot');
+    const sc = railEl.current?.querySelector<HTMLElement>('.shRscroll');
+    if (!head || !foot) return;
+    const a = head.getBoundingClientRect().bottom;
+    const b = foot.getBoundingClientRect().top;
+    const space = Math.max(0, b - a);
+    const natural = sc ? sc.scrollHeight + 2 : 0; /* rows + the 1px edge top and bottom */
+    const h = Math.min(natural, Math.max(0, space - 2 * RAIL_GAP_MIN));
+    const y = a + (space - h) / 2;
+    root.style.setProperty('--sh-rail-y', `${y.toFixed(1)}px`);
+    root.style.setProperty('--sh-rail-max', `${Math.max(0, space - 2 * RAIL_GAP_MIN).toFixed(1)}px`);
+  };
+  const chatScroller = () => chatCol.current?.querySelector<HTMLElement>('.chatScroll') ?? null;
   const chatThread = () => chatCol.current?.querySelector<HTMLElement>('.thread') ?? null;
-  const chatShift = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sh-chat-shift')) || 0;
-  /* Where the composer starts, so the panel ends above it (shell.css). */
-  const markFoot = () => {
-    const f = chatCol.current?.querySelector('.chatFoot');
-    if (f) document.documentElement.style.setProperty('--sh-foot-top', `${Math.round(f.getBoundingClientRect().top)}px`);
+  /** Narrow (or widen) the message column on a phone: one switch, the view
+   *  held where it was from the bottom (the newest line stays put), and a
+   *  short fade over the re-wrap. */
+  const narrowed = useRef(false);
+  const setNarrow = (on: boolean) => {
+    if (narrowed.current === on) return;
+    narrowed.current = on;
+    const sc = chatScroller();
+    const fromBottom = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight : 0;
+    document.documentElement.classList.toggle('shNarrow', on);
+    if (sc) sc.scrollTop = sc.scrollHeight - sc.clientHeight - fromBottom;
+    const t = chatThread();
+    if (t && !reducedMotion() && typeof t.animate === 'function') {
+      t.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0,0,.2,1)' });
+    }
   };
   const drawRail = (p: number, room: boolean) => {
     const r = railEl.current;
     const q = Math.max(0, p);
+    railAt.current = q;
     if (r) {
       r.style.transform = `translate3d(${((1 - q) * 100).toFixed(3)}%,0,0)`;
       r.style.visibility = 'visible';
@@ -710,18 +776,24 @@ function Shell() {
       if (c) c.style.marginRight = room ? `${railW()}px` : '0px';
       return;
     }
-    const t = chatThread();
-    if (t) t.style.transform = `translate3d(${(-Math.min(q, 1.1) * chatShift()).toFixed(2)}px,0,0)`;
+    if (q > 0.001) setNarrow(true);
   };
-  const clearRail = () => clearDrawn(railEl.current, chatCol.current, chatThread());
+  const railAt = useRef<number | null>(null);
+  const clearRail = () => {
+    railAt.current = null;
+    clearDrawn(railEl.current, chatCol.current);
+  };
   const runRail = (open: boolean, from: number, v: number) => {
     const w = railW();
-    markFoot();
+    markRail();
     railSpring.start(from, open ? w : 0, v, open ? SPRING_OPEN : SPRING_CLOSE, {
       frame: (x) => drawRail(x / w, open),
       arrive: haptic,
       rest: () => {
-        if (!open) reveal.current.rail = 0;
+        if (!open) {
+          reveal.current.rail = 0;
+          setNarrow(false);
+        }
         clearRail();
       },
     });
@@ -731,6 +803,7 @@ function Shell() {
       railSpring.stop();
       flushSync(() => setRailOpen(open));
       clearRail();
+      if (!railDocks()) setNarrow(open);
       return;
     }
     runRail(open, x, v);
@@ -766,22 +839,26 @@ function Shell() {
     runRail(railOpen, run ? railSpring.value : railOpen ? 0 : railW(), run ? railSpring.velocity : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [railOpen]);
-  /* Keep the panel's bottom limit on the composer's top as the composer grows
-     (a long draft), the keyboard comes up, or the screen turns. */
+  /* Keep the panel centred between the top bar and the input bar as the
+     composer grows (a long draft), the keyboard comes up, or the screen
+     turns. */
   useEffect(() => {
-    markFoot();
+    markRail();
     const c = chatCol.current;
     const f = c?.querySelector('.chatFoot');
-    const ro = new ResizeObserver(markFoot);
+    const sc = railEl.current?.querySelector('.shRscroll');
+    const ro = new ResizeObserver(markRail);
     if (c) ro.observe(c);
     if (f) ro.observe(f);
+    /* The rows themselves (a live label appears or goes). */
+    if (sc) for (const k of Array.from(sc.children)) ro.observe(k);
     const vv = window.visualViewport;
-    window.addEventListener('resize', markFoot);
-    vv?.addEventListener('resize', markFoot);
+    window.addEventListener('resize', markRail);
+    vv?.addEventListener('resize', markRail);
     return () => {
       ro.disconnect();
-      window.removeEventListener('resize', markFoot);
-      vv?.removeEventListener('resize', markFoot);
+      window.removeEventListener('resize', markRail);
+      vv?.removeEventListener('resize', markRail);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -819,7 +896,9 @@ function Shell() {
         let v = dir * toPxS(vx);
         /* Out in the stretch, the panel moved at a fraction of the finger. */
         if (shown > size) v *= 0.3;
-        settle(cancelled ? isOpen() : project(shown, v) > size / 2, shown, v);
+        /* A touch the system took away (or one whose end was lost) carries
+           no intent: the panel goes to whichever end is nearer. */
+        settle(cancelled ? shown > size / 2 : project(shown, v) > size / 2, shown, cancelled ? 0 : v);
       },
       abort: () => {
         if (caught) settle(isOpen(), base, 0);
@@ -899,6 +978,11 @@ function Shell() {
         if (Math.abs(dx) >= Math.abs(dy) * 1.2) {
           if (sideways) return false;
           const which = dx > 0 ? 'menu' : 'rail';
+          /* A swipe toward the menu takes the keyboard down the moment it
+             starts, so the card and the page underneath are full height for
+             the whole slide (the rail sits above the composer: the keyboard
+             stays for it). */
+          if (which === 'menu') dropKeyboard(chatCol.current);
           const g = grab(which);
           drag = panelDrag(which, g.base, false, true);
           mode = 'panel';
@@ -943,6 +1027,53 @@ function Shell() {
     if ((!railOpen && !railSpring.running) || room) return null;
     return railClose();
   };
+
+  /* Never at rest part-way (Dec 28, his recording). If no finger holds the
+     card or the rail and no spring moves it, but script last left it
+     somewhere between its two ends, it springs to the nearer one. Checked
+     when the page is hidden, loses focus or comes back (any live drag is
+     ended first: the finger that went with the page isn't coming back), and
+     shortly after every touch ends. */
+  const settleStray = () => {
+    if (fingerDown()) return;
+    const c = cardAt.current;
+    const w = cardW();
+    if (!menuSpring.running && c !== null && c > 0.5 && c < w - 0.5) settleMenu(c > w / 2, c, 0);
+    const r = railAt.current;
+    if (!railSpring.running && r !== null && r > 0.002 && Math.abs(r - 1) > 0.002) {
+      const rw = railW();
+      settleRail(r > 0.5, r * rw, 0);
+    }
+  };
+  const strayRef = useRef(settleStray);
+  strayRef.current = settleStray;
+  useEffect(() => {
+    let timer = 0;
+    const now = () => {
+      cancelGestures();
+      strayRef.current();
+    };
+    const later = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => strayRef.current(), 450);
+    };
+    const onVis = () => now();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('blur', now);
+    window.addEventListener('pagehide', now);
+    window.addEventListener('pageshow', now);
+    window.addEventListener('touchend', later, true);
+    window.addEventListener('touchcancel', later, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('blur', now);
+      window.removeEventListener('pagehide', now);
+      window.removeEventListener('pageshow', now);
+      window.removeEventListener('touchend', later, true);
+      window.removeEventListener('touchcancel', later, true);
+    };
+  }, []);
 
   /* Bound once on the elements; each touch reads the latest state. */
   const gestures = useRef({ chatGesture, menuGesture, railGesture });
