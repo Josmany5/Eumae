@@ -19,6 +19,11 @@ interface PushPagesProps {
   onSwipedBack: () => void;
 }
 
+/** The corner radius a page wears while it moves, about an iPhone's own
+ *  screen corner. It eases to square over the last few px as it lands. */
+const MOVING_RADIUS = 40;
+const RADIUS_RAMP = 24;
+
 const keyOf = (p: PushedPage, i: number) =>
   `${i}:${p.page}:${typeof p.arg === 'string' || typeof p.arg === 'number' ? p.arg : ''}`;
 
@@ -41,7 +46,9 @@ export default function PushPages({ stack, leaving, onBack, onSwipedBack }: Push
     const el = moving.current;
     if (!el) return;
     const q = Math.max(0, x);
+    const r = MOVING_RADIUS * Math.min(1, q / RADIUS_RAMP);
     el.style.transform = `translate3d(${q.toFixed(2)}px,0,0)`;
+    el.style.borderRadius = r > 0.5 ? `${r.toFixed(1)}px 0 0 ${r.toFixed(1)}px` : '';
   };
   const clear = () => moving.current?.removeAttribute('style');
   /** Point the spring at the top page; a page it was moving lands where it rests. */

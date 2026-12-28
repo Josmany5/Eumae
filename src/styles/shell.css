@@ -95,16 +95,17 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 .shScrim.open{ opacity:1; pointer-events:auto; }
 
 /* The menu: a drawer from the left. */
-/* ::before carries the panel's colour off the left edge, so a stretch or a
+/* Rounded on its inner edge (Dec 27): the right corners curve like a sheet's.
+   ::before carries the panel's colour off the left edge, so a stretch or a
    tiny overshoot past open never shows a gap. */
-.shMenu{ position:fixed; top:0; bottom:0; left:0; width:var(--sh-menu-w); z-index:31; background:var(--x-menu); color:var(--x-text);
-  border-right:1px solid var(--x-border); box-shadow:var(--sh-shadow-l);
+.shMenu{ --sh-r:30px; position:fixed; top:0; bottom:0; left:0; width:var(--sh-menu-w); z-index:31; background:var(--x-menu); color:var(--x-text);
+  border-right:1px solid var(--x-border); box-shadow:var(--sh-shadow-l); border-radius:0 var(--sh-r) var(--sh-r) 0;
   transform:translate3d(-100%,0,0); visibility:hidden;
   transition:transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
 .shMenu.open{ transform:translate3d(0,0,0); visibility:visible; transition:transform var(--sh-dur) var(--sh-ease), visibility 0s; }
 #app.shDragging .shMenu{ visibility:visible; }
 .shMenu::before{ content:""; position:absolute; top:0; bottom:0; right:100%; width:80px; background:var(--x-menu); }
-.shMscroll{ touch-action:pan-y pinch-zoom; height:100%; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+.shMscroll{ touch-action:pan-y pinch-zoom; height:100%; overflow-y:auto; border-radius:0 var(--sh-r) var(--sh-r) 0; overscroll-behavior:contain; scrollbar-width:none;
   padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 20px); }
 .shMscroll::-webkit-scrollbar{ display:none; }
 .shMrow{ width:100%; min-height:44px; display:flex; align-items:center; gap:12px; padding:0 10px; border-radius:12px;
@@ -146,14 +147,15 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
   .cmp.ready:not(.listening) .cmpMic{ display:none; }
   .cmp:not(.ready) .cmpSend, .cmp.listening .cmpSend{ display:none; }
 }
-/* The rows scroll inside .shRscroll; ::after carries the colour off the
-   right edge for the stretch past open. */
-.shRail{ touch-action:pan-y pinch-zoom; position:fixed; top:0; bottom:0; right:0; width:var(--sh-rail-w); z-index:29; background:var(--x-menu); color:var(--x-muted);
-  border-left:1px solid var(--x-border); box-shadow:var(--sh-shadow-r);
+/* Flush to the screen's right edge with its inner (left) corners rounded
+   (Dec 27). The rows scroll inside .shRscroll, which clips to the same curve;
+   ::after carries the colour off the right edge for the stretch past open. */
+.shRail{ --sh-r:28px; touch-action:pan-y pinch-zoom; position:fixed; top:0; bottom:0; right:0; width:var(--sh-rail-w); z-index:29; background:var(--x-menu); color:var(--x-muted);
+  border-left:1px solid var(--x-border); box-shadow:var(--sh-shadow-r); border-radius:var(--sh-r) 0 0 var(--sh-r);
   transform:translate3d(100%,0,0); visibility:hidden;
   transition:transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
 .shRail::after{ content:""; position:absolute; top:0; bottom:0; left:100%; width:80px; background:var(--x-menu); }
-.shRscroll{ height:100%;
+.shRscroll{ height:100%; border-radius:var(--sh-r) 0 0 var(--sh-r);
   display:flex; flex-direction:column; align-items:center; gap:2px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain;
   padding:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px); touch-action:pan-y pinch-zoom; }
 .shRscroll::-webkit-scrollbar{ display:none; }
@@ -194,9 +196,11 @@ html.shMoving .shScrim, html.shMoving .shSscrim, html.shMoving .shBarScrim{ will
 .shRdiv{ width:40px; height:1px; background:var(--x-border-2); margin:6px 0; }
 
 /* Full-screen pages from the menu: they push in from the right. */
-/* A page springs in and out (PushPages, spring.ts). */
+/* A page springs in and out (PushPages, spring.ts). While it moves its left
+   corners round to about the phone's own screen corner (set inline), and
+   settle square as it lands; overflow clips the page to that curve. */
 .shPage{ position:fixed; inset:0; z-index:33; display:flex; flex-direction:column; background:var(--bg);
-  box-shadow:var(--sh-shadow-r);
+  box-shadow:var(--sh-shadow-r); overflow:hidden;
   transition:opacity var(--sh-dur) var(--sh-ease); }
 .shPage.leaving{ transform:translate3d(100%,0,0); }
 .shPage.under{ pointer-events:none; }
