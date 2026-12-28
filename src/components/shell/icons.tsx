@@ -26,6 +26,8 @@ const PATHS: Record<string, JSX.Element> = {
   bk: <path d="M15 6l-6 6 6 6" />,
   hm: <path d="M4 11l8-7 8 7M6 9.5V20h12V9.5" />,
   up: <path d="M12 19V5M5 12l7-7 7 7" />,
+  /* Voice mode (Dec 28): four bars, like ChatGPT's, so it never reads as a dictation mic. */
+  wave: <path d="M6 10v4M10 7v10M14 4.5v15M18 9v6" />,
   /* Scroll-to-latest — the mirror of `up`, same stroke. Centered over the
      composer in its own circle, so it reads as furniture rather than text. */
   dn: <path d="M12 5v14M5 12l7 7 7-7" />,

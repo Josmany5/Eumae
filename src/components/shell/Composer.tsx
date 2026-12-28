@@ -35,7 +35,7 @@ interface ComposerProps {
  *  time round: `+` sets the chat up and never attaches anything, and the
  *  paperclip brings a photo or PDF into this message. */
 export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', generating = false, onStop }: ComposerProps) {
-  const { openAdd, pickFile, notify, refs, detach } = useNav();
+  const { pickFile, notify, refs, detach } = useNav();
   const [text, setTextState] = useState('');
   const [micOn, setMicOn] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -205,6 +205,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
     bar.addEventListener('touchmove', onMove, { passive: true });
     bar.addEventListener('touchend', onEnd, { passive: false });
     bar.addEventListener('touchcancel', onEnd);
+
     return () => {
       bar.removeEventListener('touchstart', onStart);
       bar.removeEventListener('touchmove', onMove);
@@ -220,6 +221,8 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
     armVisibility();
     return stopListening;
   }, []);
+
+  const btn: 'voice' | 'stop' | 'send' = micOn ? 'voice' : generating ? 'stop' : text.trim() || refs.length ? 'send' : 'voice';
 
   return (
     <div className="cmpWrap">
@@ -265,7 +268,10 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
       )}
 
       <div className={'cmp' + (text.trim() || refs.length ? ' ready' : '') + (micOn ? ' listening' : '')} ref={barRef}>
-        <button className="cmpIcon" data-press="blur" onClick={openAdd} aria-label="Add" title="Add to this chat">
+        {/* + adds files now: photos, camera, PDFs (his call, Dec 28). The old
+            context/mode menu behind + is parked until we design it again. No
+            circle; a bigger glyph. */}
+        <button className="cmpIcon cmpPlus" data-press="blur" onClick={pickFile} aria-label="Add a photo or file" title="Add a photo or file">
           <Icon name="pls" />
         </button>
 
@@ -299,45 +305,28 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
           }}
         />
 
-        {/* The mockup's paperclip. What you get when it opens is the OS picker,
-            and for `image/*` that is where "Photo library / Take photo / Choose
-            file" comes from — no menu of ours to draw. */}
-        <button
-          className="cmpIcon"
-          data-press="blur"
-          onClick={pickFile}
-          aria-label="Attach a photo or PDF"
-          title="Attach a photo or PDF"
-        >
-          <Icon name="clp" />
-        </button>
-
-        <button
-          className={`cmpIcon cmpMic${micOn ? ' on' : ''}`}
-          data-press="keep"
-          onMouseDown={keepFocus}
-          onClick={micTap}
-          aria-label="Mic"
-          title="Mic"
-        >
-          <Icon name="mic" />
-        </button>
         {/* Not `disabled`: a disabled button swallows nothing, so a tap on it
             fell through and closed the keyboard. Empty, it looks off (grey)
             and does nothing; the bar still holds the touch. */}
         {/* While a reply is arriving this is Stop (Dec 28): a square, crossfaded
             in 160ms; a tap aborts the request and keeps the words so far. */}
+        {/* One button on the right (his call, Dec 28, like ChatGPT): empty, it
+            starts voice mode; with text it sends; while a reply arrives it is
+            Stop. While voice mode is on it stays the lit voice button, and a
+            tap ends voice mode. */}
         <button
-          className={`cmpSend${generating ? ' busy' : ''}`}
+          className={`cmpSend${btn === 'stop' ? ' busy' : ''}${btn === 'voice' ? ' voice' : ''}${micOn ? ' on' : ''}`}
           data-press="keep"
           onMouseDown={keepFocus}
-          onClick={() => (generating ? onStop?.() : send())}
-          aria-label={generating ? 'Stop' : 'Send'}
-          title={generating ? 'Stop' : undefined}
-          aria-disabled={!generating && !text.trim() && refs.length === 0}
+          onClick={() => (btn === 'voice' ? micTap() : btn === 'stop' ? onStop?.() : send())}
+          aria-label={btn === 'voice' ? (micOn ? 'End voice mode' : 'Voice mode') : btn === 'stop' ? 'Stop' : 'Send'}
+          title={btn === 'voice' ? (micOn ? 'End voice mode' : 'Voice mode') : btn === 'stop' ? 'Stop' : undefined}
         >
           <span className="ico arrow" aria-hidden="true">
             <Icon name="up" />
+          </span>
+          <span className="ico wave" aria-hidden="true">
+            <Icon name="wave" />
           </span>
           <span className="ico stop" aria-hidden="true">
             <i />

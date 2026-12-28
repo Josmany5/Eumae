@@ -2701,3 +2701,16 @@ select.itIn{ text-align-last:right; padding-right:8px; }
 .cmpSend .stop i{ width:12px; height:12px; border-radius:2.5px; background:currentColor; display:block; }
 .cmpSend.busy .arrow{ opacity:0; transform:scale(.6); filter:blur(2px); }
 .cmpSend.busy .stop{ opacity:1; transform:none; filter:none; }
+
+/* Dec 28: + is the add-files button: no circle, a bigger glyph. The right
+   button is voice mode when the box is empty (four bars, filled purple),
+   send when there is text, Stop while a reply arrives. */
+.cmp .cmpPlus{ background:none; width:44px; height:44px; color:var(--tx); }
+.cmp .cmpPlus:hover{ background:none; }
+.cmp .cmpPlus svg{ width:28px; height:28px; stroke-width:1.9; }
+.cmpSend .wave{ opacity:0; transform:scale(.6); filter:blur(2px); }
+.cmpSend.voice .arrow{ opacity:0; transform:scale(.6); filter:blur(2px); }
+.cmpSend.voice .wave{ opacity:1; transform:none; filter:none; }
+.cmpSend.voice{ background:var(--x-accent); color:var(--x-on-accent); }
+.cmpSend.voice.on{ box-shadow:0 0 0 3px color-mix(in srgb, var(--x-accent) 35%, transparent); animation:cmpVoicePulse 1.6s ease-in-out infinite; }
+@keyframes cmpVoicePulse{ 50%{ box-shadow:0 0 0 7px color-mix(in srgb, var(--x-accent) 12%, transparent); } }
