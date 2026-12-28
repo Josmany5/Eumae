@@ -14,7 +14,7 @@ import { renderMd } from '../md';
 import { timeLabels } from '../stamp';
 import { runEumaeTurn } from '../eumae/loop';
 import { planNote, detachFresh, type Plan } from '../eumae/plan';
-import { PlanCard, EumaeSteps } from '../components/PlanCard';
+import { PlanCard, EumaeSteps, hasEumaeSteps } from '../components/PlanCard';
 import { setFocus } from '../focus';
 import { extractHtml, hideHtmlWhileStreaming, addFromReply, sandboxContext, openSbx, wantsAThing, thingHint, saidNoHint } from '../sandbox';
 import { SbxRow } from '../components/SandboxView';
@@ -446,6 +446,10 @@ export default function ChatScreen() {
      (wove swaps the icon the same way, 1704). Zero is no message: ids are
      `Date.now()`, so no real one is ever 0. */
   const [copied, setCopied] = useState(0);
+  /* Which reply has its receipt line open ("Read the overview · Listed 0
+     events…"). Hidden by default (his ask, Dec 28): the chat shows the
+     answer, and the reply's Details button shows what Eumae did for it. */
+  const [details, setDetails] = useState<Msg['id'] | null>(null);
 
   /* Keep the newest line in view as pieces land. The mockup scrolls its thread
      the same way (1882); the trigger here is the thread itself, since a piece of
@@ -912,7 +916,7 @@ export default function ChatScreen() {
                           ) : null}
                         </div>
                       ) : null}
-                      {m.role === 'eumae' && !m.streaming ? <EumaeSteps steps={m.steps} plan={m.plan} /> : null}
+                      {m.role === 'eumae' && !m.streaming && details === m.id ? <EumaeSteps steps={m.steps} plan={m.plan} /> : null}
                       {m.plan ? <PlanCard plan={m.plan} notify={notify} onChange={(p) => setPlan(m.id, p)} /> : null}
                       {m.made ? <SbxRow made={m.made} /> : null}
                     </>
@@ -958,6 +962,17 @@ export default function ChatScreen() {
                           >
                             <Icon name="rgn" />
                           </button>
+                          {hasEumaeSteps(m.steps, m.plan) ? (
+                            <button
+                              className={`mrowBtn${details === m.id ? ' on' : ''}`}
+                              onClick={() => setDetails((d) => (d === m.id ? null : m.id))}
+                              aria-label={details === m.id ? 'Hide details' : 'Show details'}
+                              aria-expanded={details === m.id}
+                              title="What Eumae did"
+                            >
+                              <Icon name="inf" />
+                            </button>
+                          ) : null}
                         </>
                       ) : (
                         <button

@@ -49,7 +49,7 @@ export function madeLine(plan: Plan): string {
 /** What Eumae did this turn, folded into one quiet line (his call, Oct 19):
  *  reads once each, then one "Planned 3 tasks, 2 events" instead of a row per
  *  call. A step that failed still gets its own row, because that one matters. */
-export function EumaeSteps({ steps, plan }: { steps?: EumaeStep[]; plan?: Plan }) {
+function stepLines(steps?: EumaeStep[], plan?: Plan): { parts: string[]; bad: EumaeStep[] } | null {
   if (!steps || !steps.length) return null;
   const reads = [...new Set(steps.filter((s) => s.ok && !s.label.startsWith('Planned') && !s.label.startsWith('Took ')).map((s) => s.label))];
   const bad = steps.filter((s) => !s.ok);
@@ -63,6 +63,19 @@ export function EumaeSteps({ steps, plan }: { steps?: EumaeStep[]; plan?: Plan }
     parts.push('Planned ' + countLine(c));
   }
   if (!parts.length && !bad.length) return null;
+  return { parts, bad };
+}
+
+/** Does this turn have a receipt line to show? In chat the line is hidden
+ *  until asked for (his ask, Dec 28): the reply's Details button opens it. */
+export function hasEumaeSteps(steps?: EumaeStep[], plan?: Plan): boolean {
+  return stepLines(steps, plan) !== null;
+}
+
+export function EumaeSteps({ steps, plan }: { steps?: EumaeStep[]; plan?: Plan }) {
+  const lines = stepLines(steps, plan);
+  if (!lines) return null;
+  const { parts, bad } = lines;
   return (
     <div className="eumaeSteps">
       {parts.length ? <div className="eumaeStep">{parts.join(' · ')}</div> : null}

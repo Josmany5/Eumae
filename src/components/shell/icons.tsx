@@ -78,6 +78,7 @@ const PATHS: Record<string, JSX.Element> = {
      copy's light strokes. Same 20px frame, less fill. */
   ed: <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />,
   tick: <path d="M5 13l4 4L19 7" />,
+  inf: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><path d="M12 7.6v.1" /></>,
 
   /* The six settings-only glyphs. Each is here because the nearest existing
      icon would have said something untrue: `lnk` is an attach, not a language;
