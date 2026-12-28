@@ -698,9 +698,9 @@ input[type=checkbox]{ accent-color:var(--ac); }
 /* Keyboard up (Dec 28): the app is pinned to the visible part of the page
    (App.tsx useKeyboardOpen writes --vv-h / --vv-top), so its bottom edge is
    the keyboard's top — Safari's own ⌃⌄✓ bar included. The home indicator is
-   behind the keyboard, so its inset goes, and the bar sits 6px above. */
-#app.kbd-open{ position:relative; top:var(--vv-top, 0px); height:var(--vv-h, 100dvh); }
-#app.kbd-open .chatFoot{ padding-bottom:6px; }
+   behind the keyboard, so its inset goes, and the bar sits ~6-8px above. */
+#app.kbd-open{ position:relative; top:var(--vv-top, 0px); height:var(--vv-h, 100dvh); min-height:0; }  /* min-height: index.html's first-paint style sets 100dvh */
+#app.kbd-open .chatFoot{ padding-bottom:8px; }
 
 /* Desktop has no tab bar under the composer — the window edge is the floor, so
    the padding comes back. */
