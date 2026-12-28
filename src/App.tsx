@@ -1094,6 +1094,43 @@ function Shell() {
     return () => offs.forEach((f) => f());
   }, []);
 
+  /* With the rail open on a phone, a tap anywhere outside it closes it (his
+     ask, Dec 28). That tap is used up by the close, so it doesn't also press
+     whatever sits under the finger. Scrolls and drags pass through; the
+     wrench keeps its own toggle; the input bar keeps its own rule (a tap
+     there closes the rail and brings up the keyboard). */
+  useEffect(() => {
+    if (!railOpen || railDocks() || menuOpen || room) return;
+    let down: { x: number; y: number; t: number; ok: boolean } | null = null;
+    const skip = (el: EventTarget | null) => {
+      const n = el as Element | null;
+      if (!n?.closest) return true;
+      return !!(n.closest('.shRail') || n.closest('.chatFoot') || n.closest('[aria-label="Open the Console rail"]'));
+    };
+    const swallow = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY, t: performance.now(), ok: !skip(e.target) };
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = down;
+      down = null;
+      if (!d || !d.ok) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || performance.now() - d.t > 600) return;
+      document.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 400);
+      setRailOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('pointerup', onUp, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('pointerup', onUp, true);
+    };
+  }, [railOpen, menuOpen, room]);
+
   /* Escape closes the top-most thing, one at a time. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
