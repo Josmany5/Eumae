@@ -286,6 +286,18 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 .rng::-moz-range-thumb{ width:26px; height:26px; border-radius:50%; background:#fff; border:0; }
 .spdL{ display:flex; justify-content:space-between; font-size:13px; color:var(--x-muted); font-weight:500; }
 .spdL span.on{ color:var(--x-text); font-weight:600; }
+.iniL{ display:grid; grid-template-columns:1fr 1fr 1fr; }
+.iniL button{ font-size:13px; color:var(--x-muted); font-weight:500; padding:2px 0 0; white-space:nowrap; transition:color .2s ease; }
+.iniL button:nth-child(1){ text-align:left; } .iniL button:nth-child(2){ text-align:center; } .iniL button:nth-child(3){ text-align:right; }
+.iniL button.on{ color:var(--x-text); font-weight:600; }
+.iniGo{ min-height:40px !important; margin:2px -10px 0; width:calc(100% + 20px) !important; padding:6px 10px !important; font-size:15px !important; font-weight:600 !important; color:var(--x-accent); }
+.iniGo .cv{ color:var(--x-accent) !important; }
+/* Initiative sub-page: the six behaviors the current stop sets. */
+.iniList{ padding:4px 6px 0; }
+.iniB{ padding:9px 12px; border-top:1px solid var(--x-border); }
+.iniB:first-child{ border-top:0; }
+.iniK{ font-size:12.5px; font-weight:600; color:var(--x-muted); line-height:1.3; }
+.iniV{ font-size:15px; font-weight:500; color:var(--x-text); line-height:1.35; margin-top:2px; transition:opacity .15s ease; }
 .bsm{ font-size:11.5px; text-wrap:balance; color:var(--x-muted); opacity:.8; margin:3px 2px 0; line-height:1.35; }
 /* Permissions sub-page. */
 .psub{ font-size:12.5px; color:var(--x-muted); opacity:.85; margin:-4px 2px 8px; line-height:1.3; }
@@ -430,6 +442,11 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
       <div class="bd" id="lenD"></div></div>
     <div class="bs" style="padding-left:0;padding-right:0"><div class="bh" style="margin-left:18px">Personality</div>
       <div class="pers" id="pers"></div></div>
+    <div class="bs"><div class="bh">Initiative</div>
+      <input type="range" class="rng iniR" min="0" max="2" step="1" value="1" aria-label="Initiative">
+      <div class="iniL"><button data-s="0">Guide me</button><button data-s="1">Team up</button><button data-s="2">Take the lead</button></div>
+      <div class="bd" id="iniD"></div>
+      <button class="r iniGo" data-go="ini"><span class="rl">What changes</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
     <div class="div" style="margin-top:6px"></div>
     <div class="brows">
       <button class="r" data-go="perm"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.3c0 4.3-2.9 7.6-7 8.9-4.1-1.3-7-4.6-7-8.9V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><span class="rl">Permissions</span><span class="rv" id="permV">Ask</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -465,6 +482,14 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
       <div class="bd" id="pHowD"></div></div>
     <div class="bsm pfn">Emptying Trash, deleting forever and deleting your account always ask. These apply everywhere, same as Settings → Permissions.</div>
   </div>
+  <div class="pg" data-pg="ini" hidden>
+    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Initiative</h3></div>
+    <div class="bs" style="padding-top:2px">
+      <input type="range" class="rng iniR" min="0" max="2" step="1" value="1" aria-label="Initiative">
+      <div class="iniL"><button data-s="0">Guide me</button><button data-s="1">Team up</button><button data-s="2">Take the lead</button></div></div>
+    <div class="iniList" id="iniList"></div>
+    <div class="bsm pfn">Permissions still sets the limits. Take the lead only does what Permissions allows without asking.</div>
+  </div>
   <div class="pg" data-pg="lang" hidden>
     <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Language</h3></div>
     <div class="list" id="langList"></div>
@@ -472,7 +497,7 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 </section>
 
 <section class="fcard" id="legend" aria-label="What these menus are">
-  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs. <b>Connectors</b> opens Gmail or Calendar as a mini panel: its buttons start a task, its emails, contacts and events can be picked. <b>Skills</b> adds a skill. In Library, Connectors and Skills you can <b>pick several things</b>, even from different places: tap each one to tick it, then tap <b>Attach</b> at the bottom to add them all at once (or <b>Clear</b> to start over). Each thing you attach shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, how long its answers are, its personality, <b>Permissions</b> (for things <b>inside Eumae</b> like tasks, notes, goals and edits: Ask first, Always do it and show a Done card, or Never; for things <b>outside Eumae</b> like email, Google Calendar, sharing and spending: Ask first or Never, it never just does those; and <b>how it asks</b>: an Approve card or just say yes in chat. Emptying Trash and deleting forever always ask), your own instructions for this chat, its voice and language, whether it searches the web, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
+  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs. <b>Connectors</b> opens Gmail or Calendar as a mini panel: its buttons start a task, its emails, contacts and events can be picked. <b>Skills</b> adds a skill. In Library, Connectors and Skills you can <b>pick several things</b>, even from different places: tap each one to tick it, then tap <b>Attach</b> at the bottom to add them all at once (or <b>Clear</b> to start over). Each thing you attach shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, how long its answers are, its personality, its <b>Initiative</b> (how much Eumae takes the lead, from <b>Guide me</b>: asks first and goes step by step, to <b>Take the lead</b>: guesses, does it all and follows up, always within Permissions; <b>What changes</b> shows the six things each stop sets), <b>Permissions</b> (for things <b>inside Eumae</b> like tasks, notes, goals and edits: Ask first, Always do it and show a Done card, or Never; for things <b>outside Eumae</b> like email, Google Calendar, sharing and spending: Ask first or Never, it never just does those; and <b>how it asks</b>: an Approve card or just say yes in chat. Emptying Trash and deleting forever always ask), your own instructions for this chat, its voice and language, whether it searches the web, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
 </section>
 <div class="toast" id="toast"></div>
 
@@ -797,7 +822,7 @@ function segSet(seg,v){
 function segBind(seg,cb){ seg.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; segSet(seg,b.dataset.v); cb(b.dataset.v); }); }
 
 /* ── Menu 2: the brain ─────────────────────────────── */
-var S={model:'Auto',think:'Auto',len:'Normal',pIn:'Ask',pOut:'Ask',pHow:'Card',inst:'',pers:'Default',voice:'Andrew',lang:'Auto',speed:1,web:true,mem:true,temp:false};
+var S={ini:1,model:'Auto',think:'Auto',len:'Normal',pIn:'Ask',pOut:'Ask',pHow:'Card',inst:'',pers:'Default',voice:'Andrew',lang:'Auto',speed:1,web:true,mem:true,temp:false};
 var DESC={
   model:{Auto:'Fast and light for everyday',Best:'Strongest answers, a bit slower'},
   think:{Auto:'Thinks as long as the question needs',Quick:'Answers right away',Deep:'Takes its time and works it through'},
@@ -806,6 +831,16 @@ var DESC={
   pOut:{Ask:'Always asks first',Never:"Eumae won't do these"},
   pHow:{Card:'An Approve card in the chat',Text:'Just say yes in chat'}
 };
+var INI=['Guide me','Team up','Take the lead'];
+var INI_D=['Asks first, goes step by step, teaches you','Asks what matters, drafts with you','Guesses, does it all, follows up and pushes'];
+var INI_B=[
+  ['Unclear request',"Asks until it's clear",'Asks the one thing that matters','Makes sensible guesses and says what it guessed'],
+  ['Teach or do','Shows you how, so you learn','Does it with you, explains the key bits','Just does it'],
+  ['Pace','One step at a time, waits for you','A draft, then you shape it','All of it at once'],
+  ['Jumping ahead','Never goes past what you asked','Suggests next steps','Does the obvious next steps too'],
+  ['Follow-ups','Only when you ask',"Checks in when something's due",'Checks in often and nudges you'],
+  ['Push','Gentle, no pressure','Honest reminders','Holds you to it']
+];
 var LANGS=['Auto','English','Español','Français','Português'];
 var PERS=[['Default','Default'],['Coach','Coach'],['Teacher','Teacher'],['Sparring','Sparring partner'],['New','New']];
 var VOICES=[['Andrew','Warm and steady'],['Ava','Bright and clear'],['Brian','Calm and low'],['Emma','Friendly and upbeat']];
@@ -831,6 +866,20 @@ pers.addEventListener('click',function(e){ var b=e.target.closest('.pt'); if(!b)
 var vl=$('voiceList');
 vl.innerHTML=VOICES.map(function(v){ return '<button class="r vrow" data-v="'+v[0]+'"><span class="rl">'+v[0]+'<small>'+v[1]+'</small></span>'+svg('check','ck')+'</button>'; }).join('');
 vl.addEventListener('click',function(e){ var b=e.target.closest('.vrow'); if(!b) return; S.voice=b.dataset.v; renderBrain(); });
+/* Initiative: one value, two dials (card + sub-page) kept in step. */
+var iniList=$('iniList');
+iniList.innerHTML=INI_B.map(function(b){ return '<div class="iniB"><div class="iniK">'+esc(b[0])+'</div><div class="iniV"></div></div>'; }).join('');
+function setIni(v){
+  if(v===S.ini) return;
+  var onSub=brain.cur()==='ini', pg=brain.page('ini'), h0=brainCard.offsetHeight;
+  if(onSub){ brainCard.style.height=h0+'px'; }
+  S.ini=v; renderBrain();
+  if(onSub){ /* card grows or shrinks smoothly if a line wraps differently */
+    var h1=pg.offsetHeight+(brainCard.offsetHeight-brainCard.clientHeight); void brainCard.offsetWidth; brainCard.style.height=h1+'px';
+    clearTimeout(brain._ih); brain._ih=setTimeout(function(){ if(brain.cur()==='ini') brainCard.style.height=''; },320); }
+}
+brainCard.querySelectorAll('.iniR').forEach(function(r){ r.addEventListener('input',function(){ setIni(+r.value); }); });
+brainCard.querySelectorAll('.iniL').forEach(function(l){ l.addEventListener('click',function(e){ var b=e.target.closest('button'); if(b) setIni(+b.dataset.s); }); });
 var sp=$('speed'); sp.addEventListener('input',function(){ S.speed=+sp.value; renderBrain(); });
 var ll=$('langList');
 ll.innerHTML=LANGS.map(function(v){ return '<button class="r vrow" data-v="'+v+'"><span class="rl">'+v+(v==='Auto'?'<small>Matches the language you write in</small>':'')+'</span>'+svg('check','ck')+'</button>'; }).join('');
@@ -851,6 +900,10 @@ function renderBrain(){
   sp.value=S.speed; sp.style.setProperty('--p',(S.speed*50)+'%');
   $('speedL').querySelectorAll('span').forEach(function(s){ s.classList.toggle('on',+s.dataset.s===S.speed); });
   $('lenD').textContent=DESC.len[S.len];
+  brainCard.querySelectorAll('.iniR').forEach(function(r){ r.value=S.ini; r.style.setProperty('--p',(S.ini*50)+'%'); r.setAttribute('aria-valuetext',INI[S.ini]); });
+  brainCard.querySelectorAll('.iniL button').forEach(function(b){ b.classList.toggle('on',+b.dataset.s===S.ini); });
+  $('iniD').textContent=INI_D[S.ini];
+  iniList.querySelectorAll('.iniV').forEach(function(e,i){ e.textContent=INI_B[i][S.ini+1]; });
   $('pInD').textContent=DESC.pIn[S.pIn]; $('pOutD').textContent=DESC.pOut[S.pOut]; $('pHowD').textContent=DESC.pHow[S.pHow];
   $('permV').textContent=(S.pIn==='Ask'&&S.pOut==='Ask')?'Ask':'Custom';
   $('langV').textContent=S.lang;
@@ -865,6 +918,7 @@ function syncTop(){
   var bits=[];
   if(S.model!=='Auto') bits.push(S.model);
   if(S.pers!=='Default') bits.push(S.pers==='Sparring'?'Sparring partner':S.pers);
+  if(S.ini!==1) bits.push(INI[S.ini]);
   if(S.think!=='Auto') bits.push(S.think);
   if(S.len!=='Normal') bits.push(S.len);
   var sub=$('ttlSub'); if(bits.length) sub.textContent=bits.join(' · '); sub.classList.toggle('on',bits.length>0);
