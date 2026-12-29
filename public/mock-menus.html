@@ -59,7 +59,7 @@ svg.i{ fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:rou
 body.brainOpen .ttlMain .chev{ transform:rotate(180deg); }
 .ttlMain .dash{ width:17px; height:17px; color:var(--x-muted); display:none; }
 body.temp .ttlMain .dash{ display:block; }
-.ttlSub{ font-size:12.5px; font-weight:500; color:var(--x-muted); line-height:15px; margin-top:-4px; white-space:nowrap;
+.ttlSub{ font-size:12.5px; font-weight:500; color:var(--x-muted); line-height:15px; margin-top:-4px; white-space:nowrap; max-width:calc(100vw - 130px); text-overflow:ellipsis;
   max-height:0; opacity:0; overflow:hidden; transition:max-height .25s var(--sh-ease), opacity .2s ease; }
 .ttlSub.on{ max-height:16px; opacity:1; }
 
@@ -232,6 +232,21 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 .act:active{ transform:scale(.96); background:color-mix(in srgb, var(--x-accent) 24%, transparent); }
 .list .srch{ margin:0 4px 2px; }
 .r[hidden], .lbl[hidden]{ display:none; }
+.r .sel{ position:relative; width:22px; height:22px; border-radius:50%; flex:none; border:1.5px solid rgba(255,255,255,.28); display:inline-flex; align-items:center; justify-content:center;
+  transition:background .18s ease, border-color .18s ease; }
+.r .sel svg{ width:13px; height:13px; stroke-width:3.2; color:var(--x-on-accent); opacity:0; transform:scale(.6); transition:opacity .16s ease, transform .25s var(--sh-ease); }
+.r.picked .sel{ background:var(--x-accent); border-color:var(--x-accent); }
+.r.picked .sel svg{ opacity:1; transform:none; }
+/* Pinned bar while anything is picked. */
+.selBar{ position:absolute; left:0; right:0; bottom:0; z-index:3; display:flex; align-items:center; gap:6px; padding:10px 12px 12px 8px;
+  background:var(--x-sheet); border-top:1px solid var(--x-border-2); transform:translateY(100%); opacity:0; pointer-events:none;
+  transition:transform var(--sh-dur) var(--sh-ease), opacity .2s ease; }
+#plusCard.hasSel .selBar{ transform:none; opacity:1; pointer-events:auto; }
+.selClr{ height:44px; padding:0 12px; border-radius:12px; font-size:15px; font-weight:600; color:var(--x-muted); flex:none; }
+.selClr:active{ background:var(--sh-field); }
+.selGo{ flex:1; height:44px; border-radius:14px; font-size:16px; }
+#plusCard.hasSel .list{ padding-bottom:78px; }
+#plusCard.hasSel .pg[data-pg=main]{ padding-bottom:67px; }
 .fnote{ font-size:12px; color:var(--x-muted); text-align:center; padding:12px 10px 2px; line-height:1.35; }
 
 /* Brain card. */
@@ -263,18 +278,35 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 .vrow .ck{ width:20px; height:20px; color:var(--x-accent); stroke-width:2.6; flex:none; opacity:0; transition:opacity .18s ease; }
 .vrow.on .ck{ opacity:1; }
 .spd{ padding:6px 16px 16px; }
-.spd input{ width:100%; margin:4px 0 0; -webkit-appearance:none; appearance:none; height:28px; background:none; touch-action:none; }
-.spd input::-webkit-slider-runnable-track{ height:4px; border-radius:2px; background:linear-gradient(to right, var(--x-accent) var(--p,50%), var(--card3) var(--p,50%)); }
-.spd input::-webkit-slider-thumb{ -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:#fff; margin-top:-11px; box-shadow:0 2px 6px rgba(0,0,0,.4); }
-.spd input::-moz-range-track{ height:4px; border-radius:2px; background:var(--card3); }
-.spd input::-moz-range-progress{ height:4px; border-radius:2px; background:var(--x-accent); }
-.spd input::-moz-range-thumb{ width:26px; height:26px; border-radius:50%; background:#fff; border:0; }
+.rng{ width:100%; margin:4px 0 0; -webkit-appearance:none; appearance:none; height:28px; background:none; touch-action:none; }
+.rng::-webkit-slider-runnable-track{ height:4px; border-radius:2px; background:linear-gradient(to right, var(--x-accent) var(--p,50%), var(--card3) var(--p,50%)); }
+.rng::-webkit-slider-thumb{ -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:#fff; margin-top:-11px; box-shadow:0 2px 6px rgba(0,0,0,.4); }
+.rng::-moz-range-track{ height:4px; border-radius:2px; background:var(--card3); }
+.rng::-moz-range-progress{ height:4px; border-radius:2px; background:var(--x-accent); }
+.rng::-moz-range-thumb{ width:26px; height:26px; border-radius:50%; background:#fff; border:0; }
 .spdL{ display:flex; justify-content:space-between; font-size:13px; color:var(--x-muted); font-weight:500; }
 .spdL span.on{ color:var(--x-text); font-weight:600; }
+.dial .spdL{ margin:0 1px; display:grid; grid-template-columns:1fr auto 1fr; }
+.dial .spdL span:last-child{ text-align:right; }
+.dial .spdL span{ cursor:pointer; padding:2px 0; }
+.dial .rng{ margin:0; }
+.bsm{ font-size:11.5px; text-wrap:balance; color:var(--x-muted); opacity:.8; margin:3px 2px 0; line-height:1.35; }
+/* Instructions row: tap to open a small field under it. */
+#instRow .cv{ transform:rotate(90deg); transition:transform var(--sh-dur) var(--sh-ease); }
+#instRow.on .cv{ transform:rotate(-90deg); }
+.instX{ display:grid; grid-template-rows:0fr; transition:grid-template-rows var(--sh-dur) var(--sh-ease); }
+.instX.on{ grid-template-rows:1fr; }
+.instX > div{ overflow:hidden; min-height:0; }
+.instX textarea.field{ display:block; width:calc(100% - 24px); height:62px; margin:3px 12px 8px; padding:9px 12px; resize:none; line-height:1.35; font-size:15px; }
+/* Brain card scrolls inside when taller than the room above the input bar. */
+#brainCard .pg[data-pg=main]{ max-height:var(--brainMax,640px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+  transition:transform var(--sh-dur) var(--sh-ease), opacity .22s ease, max-height var(--sh-dur) var(--sh-ease); }
+#brainCard .pg[data-pg=main]::-webkit-scrollbar{ display:none; }
+#brainCard .pg[data-pg=main] > :last-child{ padding-bottom:10px; }
 
 /* Legend + toast. */
 #legend{ position:fixed; z-index:30; right:12px; top:calc(env(safe-area-inset-top) + 94px); width:min(330px, calc(100vw - 24px)); border-radius:22px;
-  padding:16px 18px; font-size:15px; line-height:1.5; transform-origin:calc(100% - 15px) 0; transform:translateY(-6px) scale(.96); }
+  padding:16px 18px; font-size:15px; line-height:1.5; max-height:calc(var(--vv-h,100dvh) - env(safe-area-inset-top) - 110px); overflow-y:auto; overscroll-behavior:contain; transform-origin:calc(100% - 15px) 0; transform:translateY(-6px) scale(.96); }
 #legend p{ margin:0; }
 #legend b{ font-weight:600; }
 .toast{ position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 58px); z-index:40; transform:translate(-50%,-6px);
@@ -337,7 +369,7 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
       <div class="pg" data-pg="lib" hidden>
         <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Library</h3></div>
         <div class="pk">
-          <div class="hint">Attach the exact thing so Eumae doesn't have to guess.</div>
+          <div class="hint">Tap to pick as many as you like, then Attach.</div>
           <div class="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input class="field" id="libQ" placeholder="Search your library" autocomplete="off"></div>
         </div>
         <div class="list" id="libList">
@@ -373,6 +405,7 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
         <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Skills</h3></div>
         <div class="list" id="skillList"></div>
       </div>
+      <div class="selBar" id="selBar"><button class="selClr" id="selClr">Clear</button><button class="btnA selGo" id="selGo">Attach 1</button></div>
     </section>
   </footer>
   <div class="kbd" id="kbd"><div class="kbdIn">
@@ -393,11 +426,24 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
     <div class="bs"><div class="bh">Thinking</div>
       <div class="seg" data-set="think"><span class="knob"></span><button data-v="Auto">Auto</button><button data-v="Quick">Quick</button><button data-v="Deep">Deep</button></div>
       <div class="bd" id="thinkD"></div></div>
+    <div class="bs"><div class="bh">Answer length</div>
+      <div class="seg" data-set="len"><span class="knob"></span><button data-v="Short">Short</button><button data-v="Normal">Normal</button><button data-v="Detailed">Detailed</button></div>
+      <div class="bd" id="lenD"></div></div>
     <div class="bs" style="padding-left:0;padding-right:0"><div class="bh" style="margin-left:18px">Personality</div>
       <div class="pers" id="pers"></div></div>
     <div class="div" style="margin-top:6px"></div>
+    <div class="bs dial"><div class="bh">Permissions</div>
+      <input type="range" class="rng" id="perm" min="0" max="2" step="1" value="1" aria-label="How bold Eumae is">
+      <div class="spdL" id="permL"><span data-s="0">Careful</span><span data-s="1">Balanced</span><span data-s="2">Bold</span></div>
+      <div class="bd" id="permD"></div>
+      <div class="bsm">Big things = sending, deleting, spending, inviting people.</div></div>
+    <div class="div" style="margin-top:12px"></div>
     <div class="brows">
+      <button class="r" id="instRow" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span class="rl">Instructions for this chat<small id="instV" hidden></small></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="instX" id="instX"><div><textarea class="field" id="instIn" rows="2" placeholder="e.g. keep it short, Spanish only" autocomplete="off"></textarea></div></div>
       <button class="r" data-go="voice"><svg class="i ri" viewBox="0 0 24 24"><path d="M6 10v4M10 7v10M14 4.5v15M18 9v6"/></svg><span class="rl">Voice</span><span class="rv" id="voiceV">Andrew</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="r" data-go="lang"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 6h9M8.5 4v2M6 6c.6 3 2.6 5.5 5.5 7M11 6c-.7 3.3-3 6-6.5 7.5"/><path d="M13 20l3.5-8 3.5 8M14.3 17h4.4"/></svg><span class="rl">Language</span><span class="rv" id="langV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="r" data-sw="web"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span class="rl">Web search<small>Looks things up online when it helps</small></span><button class="sw" role="switch" aria-checked="true" aria-label="Web search"></button></div>
       <div class="r" data-sw="mem"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 4.5a5 5 0 0 0-5 5c0 1.8.9 2.9 1.8 3.9.7.8 1.2 1.5 1.2 2.6h4c0-1.1.5-1.8 1.2-2.6.9-1 1.8-2.1 1.8-3.9a5 5 0 0 0-5-5zM10 19.5h4"/></svg><span class="rl">Use memory in this chat</span><button class="sw" role="switch" aria-checked="true" aria-label="Use memory in this chat"></button></div>
       <div class="r" data-sw="temp"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 2.6"/></svg><span class="rl">Temporary chat<small>Won't be saved or remembered</small></span><button class="sw" role="switch" aria-checked="false" aria-label="Temporary chat"></button></div>
     </div>
@@ -407,13 +453,17 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
     <div class="list" id="voiceList"></div>
     <div class="div"></div>
     <div class="spd"><div class="bh" style="margin:10px 0 0 0">Speed</div>
-      <input type="range" id="speed" min="0" max="2" step="1" value="1" aria-label="Speed">
-      <div class="spdL"><span data-s="0">Slow</span><span data-s="1">Normal</span><span data-s="2">Fast</span></div></div>
+      <input type="range" class="rng" id="speed" min="0" max="2" step="1" value="1" aria-label="Speed">
+      <div class="spdL" id="speedL"><span data-s="0">Slow</span><span data-s="1">Normal</span><span data-s="2">Fast</span></div></div>
+  </div>
+  <div class="pg" data-pg="lang" hidden>
+    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Language</h3></div>
+    <div class="list" id="langList"></div>
   </div>
 </section>
 
 <section class="fcard" id="legend" aria-label="What these menus are">
-  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs. <b>Connectors</b> opens Gmail or Calendar as a mini panel: its buttons start a task, its items attach. <b>Skills</b> adds a skill. Each thing you attach shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, its personality and voice, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
+  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs. <b>Connectors</b> opens Gmail or Calendar as a mini panel: its buttons start a task, its emails, contacts and events can be picked. <b>Skills</b> adds a skill. In Library, Connectors and Skills you can <b>pick several things</b>, even from different places: tap each one to tick it, then tap <b>Attach</b> at the bottom to add them all at once (or <b>Clear</b> to start over). Each thing you attach shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, how long its answers are, its personality, <b>how bold</b> it is (Careful asks first, Balanced does small things and asks before big ones, Bold just does it and tells you after), your own instructions for this chat, its voice and language, whether it searches the web, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
 </section>
 <div class="toast" id="toast"></div>
 
@@ -478,7 +528,7 @@ $('kbdBtn').addEventListener('click',function(){
   kbdOn=!kbdOn; B.classList.toggle('kbdOn',kbdOn);
   document.documentElement.style.setProperty('--kbdH',kbdOn?KBD+'px':'0px');
   $('kbdLbl').textContent=kbdOn?'Hide keyboard':'Show keyboard';
-  fitPlus();
+  fitPlus(); fitBrain();
 });
 
 /* Only a part that really overflows takes vertical touch for scrolling; the
@@ -521,8 +571,9 @@ function bindSwipe(card){
   var el=card.el, s=null;
   el.addEventListener('pointerdown',function(e){
     if(!card.isOpen()) return;
+    if(card._inr){ cancelAnimationFrame(card._inr); card._inr=0; }
     if(e.target.closest('input[type=range]')) return;
-    s={x:e.clientX,y:e.clientY,t:Date.now(),axis:null,id:e.pointerId,dx:0,dy:0,list:e.target.closest('.tabs,.list,.pers,.pg[data-pg=main]'),vl:e.target.closest('.list,.pg[data-pg=main]')};
+    s={sc:card.opts.scroller?e.target.closest(card.opts.scroller):null,x:e.clientX,y:e.clientY,t:Date.now(),axis:null,id:e.pointerId,dx:0,dy:0,list:e.target.closest('.tabs,.list,.pers,.pg[data-pg=main]'),vl:e.target.closest('.list,.pg[data-pg=main]')};
   });
   el.addEventListener('pointermove',function(e){
     if(!s||e.pointerId!==s.id) return;
@@ -531,7 +582,10 @@ function bindSwipe(card){
       if(Math.abs(dx)<8 && Math.abs(dy)<8) return;
       s.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
       if(s.axis==='x' && (card.stack.length<2 || dx<0 || (s.list&&(s.list.classList.contains('pers')||s.list.classList.contains('tabs'))))){ s=null; return; }
-      if(s.axis==='y'){
+      if(s.axis==='y' && s.sc && s.sc.scrollHeight>s.sc.clientHeight+1){ s.js=true; s.st0=s.sc.scrollTop; s.smp=[];
+        /* The card only follows when the gesture starts with the page already at its end, so a fling never closes it by accident. */
+        var m0=s.sc.scrollHeight-s.sc.clientHeight; s.edge=card.opts.dismiss==='up'?s.st0>=m0-1:s.st0<=1; }
+      else if(s.axis==='y'){
         var want=card.opts.dismiss; /* 'down' or 'up' */
         if(s.vl && s.vl.classList.contains('scrolls')){ s=null; return; }
         if((want==='down'&&dy<0)||(want==='up'&&dy>0)){ s=null; return; }
@@ -540,7 +594,15 @@ function bindSwipe(card){
       if(s.axis==='y') el.classList.add('drag');
       else { s.pg=card.page(card.cur()); s.pg.style.transition='none'; }
     }
-    if(s.axis==='y'){
+    if(s.js){
+      /* Scroll the page with the finger; only past its end does the card follow, to be swiped away. */
+      var sc=s.sc, mx=sc.scrollHeight-sc.clientHeight, w=s.st0-dy, ov=0;
+      if(w<0){ ov=w; w=0; } else if(w>mx){ ov=w-mx; w=mx; }
+      sc.scrollTop=w;
+      var tv=!s.edge?0:card.opts.dismiss==='up'?-Math.max(0,ov):Math.max(0,-ov); s.dy=tv;
+      el.style.transform=tv?'translateY('+tv+'px)':''; el.style.opacity=tv?String(Math.max(.35,1-Math.abs(tv)/320)):'';
+      var now=Date.now(); s.smp.push([now,e.clientY]); while(s.smp.length>2 && now-s.smp[0][0]>100) s.smp.shift();
+    } else if(s.axis==='y'){
       var v=card.opts.dismiss==='down'?Math.max(0,dy):Math.min(0,dy); s.dy=v;
       el.style.transform='translateY('+v+'px)'; el.style.opacity=String(Math.max(.35,1-Math.abs(v)/320));
     } else { s.dx=Math.max(0,dx); s.pg.style.transform='translateX('+s.dx+'px)'; }
@@ -550,7 +612,19 @@ function bindSwipe(card){
     if(!s||e.pointerId!==s.id) return;
     var st=s; s=null; if(!st.axis) return;
     var dt=Math.max(1,Date.now()-st.t);
-    if(st.axis==='y'){
+    if(st.js){
+      el.classList.remove('drag');
+      var a=st.smp[0], z=st.smp[st.smp.length-1], fv=(a&&z&&z[0]>a[0])?(z[1]-a[1])/(z[0]-a[0]):0;
+      if(Math.abs(st.dy)>70||(Math.abs(fv)>0.5&&Math.abs(st.dy)>24)){ el.style.transform=''; el.style.opacity=''; card.opts.close(true,st.dy); return; }
+      el.style.transform=''; el.style.opacity='';
+      if(!st.dy && Math.abs(fv)>0.15){ /* glide to a stop, never past the edge */
+        var sc2=st.sc, pos=sc2.scrollTop, vel=-fv, last=performance.now();
+        var step=function(t){ var d=t-last; last=t; pos+=vel*d; var m2=sc2.scrollHeight-sc2.clientHeight;
+          if(pos<=0||pos>=m2){ sc2.scrollTop=Math.max(0,Math.min(m2,pos)); card._inr=0; return; }
+          sc2.scrollTop=pos; vel*=Math.pow(0.95,d/16); card._inr=Math.abs(vel)>0.02?requestAnimationFrame(step):0; };
+        card._inr=requestAnimationFrame(step);
+      }
+    } else if(st.axis==='y'){
       el.classList.remove('drag');
       var fast=Math.abs(st.dy)/dt>0.5;
       if(Math.abs(st.dy)>70||(fast&&Math.abs(st.dy)>24)){ el.style.transform=''; el.style.opacity=''; card.opts.close(true,st.dy); }
@@ -575,7 +649,7 @@ function pickH(n,pg){ var cap=Math.min(500, availH()); if(n && n!=='lib' && pg){
 var plus=new Card(plusCard,{dismiss:'down',fixH:pickH,
   close:function(){ setPlus(false); },
   onPage:function(n){ if(n==='lib'){ renderLib(); } else if(PANELS[n]){ renderPanel(n); } },
-  onReset:function(){ $('libQ').value=''; ['gmail','cal','drive'].forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
+  onReset:function(){ SEL=[]; syncSel(true); $('libQ').value=''; ['gmail','cal','drive'].forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
 });
 function setPlus(o){
   if(o && !plus.isOpen()){ closeAll(); clearTimeout(plus._r); plus.reset(); fitPlus(); }
@@ -583,7 +657,33 @@ function setPlus(o){
   if(!o){ clearTimeout(plus._r); plus._r=setTimeout(function(){ if(!plus.isOpen()) plus.reset(); },320); }
 }
 $('plusBtn').addEventListener('click',function(e){ e.stopPropagation(); setPlus(!plus.isOpen()); });
-function pick(icon,title){ addChip(icon,title); setPlus(false); }
+/* Tiles and connector buttons still act at once; anything already picked goes along, so nothing is lost. */
+function flushSel(){ var l=SEL.slice(); SEL=[]; l.forEach(function(x){ addChip(x.icon,x.title); }); }
+function pick(icon,title){ flushSel(); addChip(icon,title); setPlus(false); }
+
+/* ── Multi-select: one shared set across Library, Connectors and Skills ── */
+var SEL=[];
+function selIdx(k){ for(var i=0;i<SEL.length;i++) if(SEL[i].k===k) return i; return -1; }
+function selRow(b,icon,title){
+  var k=icon+'|'+title; b.dataset.k=k; b.classList.add('pickable');
+  b.insertAdjacentHTML('beforeend','<span class="sel">'+svg('check')+'</span>');
+  b.addEventListener('click',function(){ var i=selIdx(k); if(i>=0) SEL.splice(i,1); else SEL.push({k:k,icon:icon,title:title}); syncSel(); });
+}
+function syncSel(noFit){
+  plusCard.querySelectorAll('.pickable').forEach(function(b){ var on=selIdx(b.dataset.k)>=0; b.classList.toggle('picked',on); b.setAttribute('aria-pressed',String(on)); });
+  var n=SEL.length; if(n) $('selGo').textContent='Attach '+n;
+  var had=plusCard.classList.contains('hasSel');
+  if(had===(n>0)) return;
+  if(noFit){ plusCard.classList.toggle('hasSel',n>0); return; }
+  var c=plus.cur(), pg=plus.page(c);
+  if(c==='main'){ /* grow/shrink smoothly to make room for the bar */
+    plusCard.style.height=plusCard.offsetHeight+'px'; plusCard.classList.toggle('hasSel',n>0);
+    var h1=pg.offsetHeight; void plusCard.offsetWidth; plusCard.style.height=h1+'px';
+    clearTimeout(plus._hs); plus._hs=setTimeout(function(){ if(plus.cur()==='main') plusCard.style.height=''; },320);
+  } else { plusCard.classList.toggle('hasSel',n>0); fitPlus(); }
+}
+$('selGo').addEventListener('click',function(){ flushSel(); setPlus(false); });
+$('selClr').addEventListener('click',function(){ SEL=[]; syncSel(); });
 plusCard.querySelectorAll('[data-chip]').forEach(function(b){ b.addEventListener('click',function(){ var p=b.dataset.chip.split('|'); pick(p[0],p[1]); }); });
 $('driveRow').addEventListener('click',function(){ if(DRIVE_CONNECTED) plus.go('drive'); else toast('Opens Settings → Connected accounts'); });
 
@@ -614,7 +714,7 @@ function renderLib(){
   else items=STUFF[tab].map(function(it){ return [it[0],it[1],tab]; });
   libTabs.hidden=!!q;
   var L=$('libItems'); L.innerHTML=items.length?rowsHTML(items):'<div class="empt">Nothing in Eumae matches “'+esc(q)+'”</div>';
-  L.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ var it=items[+b.dataset.i]; pick(it[2],it[0]); }); });
+  L.querySelectorAll('.r').forEach(function(b){ var it=items[+b.dataset.i]; selRow(b,it[2],it[0]); }); syncSel(true);
 }
 
 /* Connector mini panels: two buttons on top start a task, items below attach. */
@@ -639,7 +739,7 @@ function renderPanel(k){
       +'<div class="srch">'+'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input class="field" id="'+k+'Q" placeholder="'+P.q+'" autocomplete="off"></div>'
       +'<div class="lbl">Recent</div><div data-sec="recent"></div>'
       +(P.contacts?'<div class="lbl">Contacts</div><div data-sec="contacts"></div>':'')
-      +'<div class="fnote">Buttons start a task. Items attach to the chat.</div>';
+      +'<div class="fnote">Buttons start a task. Tap items to pick them, then Attach.</div>';
     body.querySelectorAll('.act').forEach(function(b){ b.addEventListener('click',function(){ prefill(P.acts[+b.dataset.a][2]); }); });
     $(k+'Q').addEventListener('input',function(){ fillPanel(k); });
   }
@@ -653,17 +753,18 @@ function fillPanel(k){
     var main=k==='gmail'?r[0]:r[0], sub=k==='gmail'?r[1]:(k==='cal'?r[1]+' · '+r[2]:r[1]), tag=k==='cal'?'':r[2];
     return '<button class="r" data-i="'+i+'">'+svg(P.icon,'ri')+'<span class="rl">'+esc(main)+'<small>'+esc(sub)+'</small></span>'+(tag?'<span class="tag">'+esc(tag)+'</span>':'')+'</button>'; }).join('')
     :'<div class="empt">Nothing matches “'+esc(q)+'”</div>';
-  R.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ var r=rec[+b.dataset.i];
-    pick(P.icon, k==='gmail'? r[0].split(' ')[0]+': '+r[1] : k==='cal'? r[0]+' · '+r[1]+' '+r[2] : r[0]); }); });
+  R.querySelectorAll('.r').forEach(function(b){ var r=rec[+b.dataset.i];
+    selRow(b,P.icon, k==='gmail'? r[0].split(' ')[0]+': '+r[1] : k==='cal'? r[0]+' · '+r[1]+' '+r[2] : r[0]); });
   var C=body.querySelector('[data-sec=contacts]');
   if(C){ var con=P.contacts.filter(function(c){ return m(c[0],c[1]); });
     C.previousElementSibling.hidden=!con.length;
     C.innerHTML=con.map(function(c,i){ return '<button class="r" data-i="'+i+'">'+svg('person','ri')+'<span class="rl">'+esc(c[0])+'<small>'+esc(c[1])+'</small></span></button>'; }).join('');
-    C.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ pick('person',con[+b.dataset.i][0]); }); }); }
+    C.querySelectorAll('.r').forEach(function(b){ selRow(b,'person',con[+b.dataset.i][0]); }); }
+  syncSel(true);
 }
 /* An action closes the menu and leaves a starter request in the input, cursor at the end. */
 function prefill(t){
-  setPlus(false);
+  flushSel(); setPlus(false);
   input.value=t; syncSend();
   input.focus({preventScroll:true});
   try{ input.setSelectionRange(t.length,t.length); }catch(_){}
@@ -671,7 +772,7 @@ function prefill(t){
 }
 function fillList(id,items,icon,prefix){
   var L=$(id); L.innerHTML=rowsHTML(items,icon);
-  L.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ pick(icon,(prefix||'')+items[+b.dataset.i][0]); }); });
+  L.querySelectorAll('.r').forEach(function(b){ selRow(b,icon,(prefix||'')+items[+b.dataset.i][0]); });
 }
 fillList('skillList',[['Workout plan','Builds a week of training around your schedule'],['Weekly review','Looks back at your week and sets the next'],['Meal prep','Plans meals and a shopping list']],'skill','Skill: ');
 /* List pages: header fixed, list fills the rest of the card's fixed height. */
@@ -687,17 +788,26 @@ function segSet(seg,v){
 function segBind(seg,cb){ seg.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; segSet(seg,b.dataset.v); cb(b.dataset.v); }); }
 
 /* ── Menu 2: the brain ─────────────────────────────── */
-var S={model:'Auto',think:'Auto',pers:'Default',voice:'Andrew',speed:1,mem:true,temp:false};
+var S={model:'Auto',think:'Auto',len:'Normal',perm:1,inst:'',pers:'Default',voice:'Andrew',lang:'Auto',speed:1,web:true,mem:true,temp:false};
 var DESC={
   model:{Auto:'Fast and light for everyday',Best:'Strongest answers, a bit slower'},
-  think:{Auto:'Thinks as long as the question needs',Quick:'Answers right away',Deep:'Takes its time and works it through'}
+  think:{Auto:'Thinks as long as the question needs',Quick:'Answers right away',Deep:'Takes its time and works it through'},
+  len:{Short:'A few lines, straight to the point',Normal:'As long as the answer needs',Detailed:'Full answers with the why and the steps'},
+  perm:['Asks before changing anything','Does small things, asks before big ones','Just does it and tells you after']
 };
+var PERM=['Careful','Balanced','Bold'];
+var LANGS=['Auto','English','Español','Français','Português'];
 var PERS=[['Default','Default'],['Coach','Coach'],['Teacher','Teacher'],['Sparring','Sparring partner'],['New','New']];
 var VOICES=[['Andrew','Warm and steady'],['Ava','Bright and clear'],['Brian','Calm and low'],['Emma','Friendly and upbeat']];
 var brainCard=$('brainCard');
-var brain=new Card(brainCard,{dismiss:'up',close:function(){ setBrain(false); }});
+var brain=new Card(brainCard,{dismiss:'up',scroller:'.pg[data-pg=main]',close:function(){ setBrain(false); },
+  onReset:function(){ setInst(false); brain.page('main').scrollTop=0; }});
+/* Room from under the title down to the input bar (and keyboard), so the bar always shows. */
+function fitBrain(){ var top=parseFloat(getComputedStyle(brainCard).top)||60;
+  var footTop=window.innerHeight-(kbdOn?KBD:0)-$('foot').offsetHeight;
+  document.documentElement.style.setProperty('--brainMax',Math.max(200,footTop-top-12)+'px'); }
 function setBrain(o){
-  if(o && !brain.isOpen()){ closeAll(); clearTimeout(brain._r); brain.reset(); }
+  if(o && !brain.isOpen()){ closeAll(); clearTimeout(brain._r); brain.reset(); fitBrain(); }
   brainCard.classList.toggle('open',o); B.classList.toggle('brainOpen',o); $('ttl').setAttribute('aria-expanded',String(o));
   if(o) renderBrain();
   if(!o){ clearTimeout(brain._r); brain._r=setTimeout(function(){ if(!brain.isOpen()) brain.reset(); },320); }
@@ -711,6 +821,17 @@ var vl=$('voiceList');
 vl.innerHTML=VOICES.map(function(v){ return '<button class="r vrow" data-v="'+v[0]+'"><span class="rl">'+v[0]+'<small>'+v[1]+'</small></span>'+svg('check','ck')+'</button>'; }).join('');
 vl.addEventListener('click',function(e){ var b=e.target.closest('.vrow'); if(!b) return; S.voice=b.dataset.v; renderBrain(); });
 var sp=$('speed'); sp.addEventListener('input',function(){ S.speed=+sp.value; renderBrain(); });
+var pm=$('perm'); pm.addEventListener('input',function(){ S.perm=+pm.value; renderBrain(); });
+$('permL').addEventListener('click',function(e){ var t=e.target.closest('span'); if(!t) return; S.perm=+t.dataset.s; renderBrain(); });
+var ll=$('langList');
+ll.innerHTML=LANGS.map(function(v){ return '<button class="r vrow" data-v="'+v+'"><span class="rl">'+v+(v==='Auto'?'<small>Matches the language you write in</small>':'')+'</span>'+svg('check','ck')+'</button>'; }).join('');
+ll.addEventListener('click',function(e){ var b=e.target.closest('.vrow'); if(!b) return; S.lang=b.dataset.v; renderBrain(); });
+/* Instructions for this chat: the row opens a small field; filled, the row shows it in grey. */
+var instIn=$('instIn');
+function setInst(o){ $('instX').classList.toggle('on',o); $('instRow').classList.toggle('on',o); $('instRow').setAttribute('aria-expanded',String(o)); if(!o) instIn.blur(); syncInst(); }
+function syncInst(){ var v=S.inst.trim(), sm=$('instV'), open=$('instX').classList.contains('on'); sm.textContent=v; sm.hidden=!v||open; }
+$('instRow').addEventListener('click',function(){ setInst(!$('instX').classList.contains('on')); });
+instIn.addEventListener('input',function(){ S.inst=instIn.value; syncInst(); });
 brainCard.querySelectorAll('[data-sw]').forEach(function(r){ r.addEventListener('click',function(){ var k=r.dataset.sw; S[k]=!S[k]; renderBrain(); }); });
 function renderBrain(){
   brainCard.querySelectorAll('.seg[data-set]').forEach(function(sg){ segSet(sg,S[sg.dataset.set]); });
@@ -719,7 +840,13 @@ function renderBrain(){
   $('voiceV').textContent=S.voice;
   vl.querySelectorAll('.vrow').forEach(function(b){ b.classList.toggle('on',b.dataset.v===S.voice); });
   sp.value=S.speed; sp.style.setProperty('--p',(S.speed*50)+'%');
-  brainCard.querySelectorAll('.spdL span').forEach(function(s){ s.classList.toggle('on',+s.dataset.s===S.speed); });
+  $('speedL').querySelectorAll('span').forEach(function(s){ s.classList.toggle('on',+s.dataset.s===S.speed); });
+  $('lenD').textContent=DESC.len[S.len];
+  pm.value=S.perm; pm.style.setProperty('--p',(S.perm*50)+'%'); $('permD').textContent=DESC.perm[S.perm];
+  $('permL').querySelectorAll('span').forEach(function(s){ s.classList.toggle('on',+s.dataset.s===S.perm); });
+  $('langV').textContent=S.lang;
+  ll.querySelectorAll('.vrow').forEach(function(b){ b.classList.toggle('on',b.dataset.v===S.lang); });
+  syncInst();
   brainCard.querySelectorAll('[data-sw]').forEach(function(r){ r.querySelector('.sw').setAttribute('aria-checked',String(!!S[r.dataset.sw])); });
   syncTop();
 }
@@ -730,9 +857,12 @@ function syncTop(){
   if(S.model!=='Auto') bits.push(S.model);
   if(S.pers!=='Default') bits.push(S.pers==='Sparring'?'Sparring partner':S.pers);
   if(S.think!=='Auto') bits.push(S.think);
+  if(S.len!=='Normal') bits.push(S.len);
+  if(S.perm!==1) bits.push(PERM[S.perm]);
   var sub=$('ttlSub'); if(bits.length) sub.textContent=bits.join(' · '); sub.classList.toggle('on',bits.length>0);
   /* The card sits just under the title, sub-label or not. */
   document.documentElement.style.setProperty('--brainTop',(bits.length?72:58)+'px');
+  fitBrain();
 }
 
 /* ── Legend ────────────────────────────────────────── */
@@ -751,7 +881,7 @@ $('foot').addEventListener('click',function(e){ if(plus.isOpen() && !plusCard.co
 var vv=window.visualViewport, app=$('app');
 function fitVV(){ if(!vv) return; app.style.setProperty('--vv-h',vv.height+'px'); app.style.setProperty('--vv-top',vv.offsetTop+'px'); }
 if(vv){ vv.addEventListener('resize',fitVV); vv.addEventListener('scroll',fitVV); fitVV(); }
-window.addEventListener('resize',function(){ if(plus.isOpen()) fitPlus(); });
+window.addEventListener('resize',function(){ if(plus.isOpen()) fitPlus(); fitBrain(); });
 
 $('manageConn').addEventListener('click',function(){ toast('Opens Settings → Connected accounts'); });
 renderBrain(); syncSend();
