@@ -178,19 +178,13 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 .r .rl small{ display:block; font-size:13px; color:var(--x-muted); font-weight:400; line-height:1.3; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .r .rv{ font-size:15px; color:var(--x-muted); font-weight:500; white-space:nowrap; }
 .r .cv{ width:16px; height:16px; color:var(--x-muted); flex:none; stroke-width:2.2; }
-.r.link .cv{ transition:transform var(--sh-dur) var(--sh-ease); }
-.r.link.ex .cv{ transform:rotate(90deg); }
-.linkBox{ display:grid; grid-template-rows:0fr; transition:grid-template-rows var(--sh-dur) var(--sh-ease); }
-.linkBox.ex{ grid-template-rows:1fr; }
-.linkBox > div{ overflow:hidden; }
-.linkRow{ display:flex; gap:8px; padding:2px 10px 8px 44px; }
 .field{ flex:1; min-width:0; height:40px; border-radius:12px; border:0; background:var(--sh-field); color:var(--x-text); font-size:16px; padding:0 12px; }
 .field:focus{ outline:none; box-shadow:0 0 0 1.5px color-mix(in srgb, var(--x-accent) 60%, transparent); }
 .field::placeholder{ color:var(--x-muted); }
 .btnA{ height:40px; padding:0 14px; border-radius:12px; background:var(--x-accent); color:var(--x-on-accent); font-size:15px; font-weight:600; flex:none; }
 .btnA:active{ transform:scale(.96); }
 .btnA[disabled]{ opacity:.4; }
-.pill{ height:30px; padding:0 12px; border-radius:15px; background:var(--x-accent-soft); color:var(--x-accent); font-size:14px; font-weight:600; flex:none; }
+.pill{ display:inline-flex; align-items:center; height:30px; padding:0 12px; border-radius:15px; background:var(--x-accent-soft); color:var(--x-accent); font-size:14px; font-weight:600; flex:none; }
 .ok{ width:8px; height:8px; border-radius:50%; background:#34c759; flex:none; }
 
 /* Sub-page header: back chevron + title. */
@@ -215,6 +209,30 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 .srch{ position:relative; margin-bottom:6px; }
 .srch svg{ position:absolute; left:11px; top:11px; width:18px; height:18px; color:var(--x-muted); }
 .srch .field{ width:100%; padding-left:36px; }
+
+/* Library picker + connector mini panels. */
+.hint{ font-size:12.5px; color:var(--x-muted); line-height:1.35; margin:-2px 2px 8px; }
+.lbl{ font-size:12.5px; font-weight:600; color:var(--x-muted); padding:10px 10px 5px; }
+.lbl:first-child{ padding-top:4px; }
+.tabs{ display:flex; gap:6px; overflow-x:auto; touch-action:pan-x pan-y; padding:0 6px 6px; scrollbar-width:none; overscroll-behavior:contain; }
+.tabs::-webkit-scrollbar{ display:none; }
+.tabs button{ flex:none; height:32px; padding:0 13px; border-radius:16px; background:var(--sh-field); color:var(--x-muted); font-size:14px; font-weight:600; white-space:nowrap;
+  transition:background .2s ease, color .2s ease; }
+.tabs button[aria-pressed="true"]{ background:var(--x-accent-soft); color:var(--x-accent); }
+.tabs[hidden]{ display:none; }
+.r .tag{ font-size:12px; color:var(--x-muted); font-weight:500; white-space:nowrap; }
+.r .ri.app{ color:var(--x-text); }
+.apph{ display:inline-flex; align-items:center; gap:9px; }
+.appIc{ width:30px; height:30px; border-radius:9px; background:var(--x-surface-2); border:1px solid var(--x-border-2); display:inline-flex; align-items:center; justify-content:center; color:var(--x-text); flex:none; }
+.appIc svg{ width:17px; height:17px; }
+.acts{ display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:2px 6px 10px; }
+.act{ min-height:66px; border-radius:18px; background:var(--x-accent-soft); color:var(--x-accent); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
+  font-size:14px; font-weight:600; padding:8px 6px; text-align:center; line-height:1.2; transition:transform .16s ease, background .16s ease; }
+.act svg{ width:21px; height:21px; }
+.act:active{ transform:scale(.96); background:color-mix(in srgb, var(--x-accent) 24%, transparent); }
+.list .srch{ margin:0 4px 2px; }
+.r[hidden], .lbl[hidden]{ display:none; }
+.fnote{ font-size:12px; color:var(--x-muted); text-align:center; padding:12px 10px 2px; line-height:1.35; }
 
 /* Brain card. */
 .bs{ padding:12px 16px 4px; }
@@ -310,40 +328,42 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
         </div>
         <div class="div"></div>
         <div class="rows">
-          <button class="r" data-go="stuff"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/></svg><span class="rl">Your stuff</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-          <button class="r" data-go="accts"><svg class="i ri" viewBox="0 0 24 24"><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 0 1-10 0zM12 16v4"/></svg><span class="rl">Connectors</span><span class="rv">2 connected</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-          <button class="r link" id="linkRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="rl">Link</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-          <div class="linkBox" id="linkBox"><div><div class="linkRow"><input class="field" id="linkIn" type="url" inputmode="url" placeholder="Paste a link" autocomplete="off"><button class="btnA" id="linkAdd" disabled>Add</button></div></div></div>
+          <button class="r" data-go="lib"><svg class="i ri" viewBox="0 0 24 24"><path d="M5 4.5h3.5v15H5zM10.5 4.5H14v15h-3.5z"/><path d="M15.6 5.6l3.3-.9 3.1 14.2-3.3.8z"/></svg><span class="rl">Library</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <button class="r" data-go="skills"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 3.5l2.2 5 5.3.5-4 3.6 1.2 5.2L12 15.1l-4.7 2.7 1.2-5.2-4-3.6 5.3-.5z"/></svg><span class="rl">Skills</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
       </div>
 
-      <div class="pg" data-pg="stuff" hidden>
-        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Your stuff</h3></div>
+      <div class="pg" data-pg="lib" hidden>
+        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Library</h3></div>
         <div class="pk">
-          <div class="seg sm" id="stuffTabs"><span class="knob"></span><button data-v="Tasks">Tasks</button><button data-v="Notes">Notes</button><button data-v="Goals">Goals</button><button data-v="Projects">Projects</button><button data-v="Events">Events</button></div>
-          <div class="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input class="field" id="stuffQ" placeholder="Search" autocomplete="off"></div>
+          <div class="hint">Attach the exact thing so Eumae doesn't have to guess.</div>
+          <div class="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input class="field" id="libQ" placeholder="Search your library" autocomplete="off"></div>
         </div>
-        <div class="list" id="stuffList"></div>
-      </div>
-
-      <div class="pg" data-pg="accts" hidden>
-        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Connectors</h3></div>
-        <div class="list">
-          <button class="r" data-go="gmail"><svg class="i ri" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg><span class="rl">Gmail<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-          <button class="r" id="driveRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M8.5 4h7l5 8.5-3.5 6h-10L3.5 12.5z"/><path d="M8.5 4l5 8.5M15.5 4l-5 8.5M3.5 12.5h10"/></svg><span class="rl">Google Drive<small>Not connected</small></span><span class="pill">Connect</span></button>
-          <button class="r" data-go="cal"><svg class="i ri" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span class="rl">Calendar<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-          <button class="r" id="manageConn"><span class="rl">Manage connectors</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <div class="list" id="libList">
+          <div class="lbl">In Eumae</div>
+          <div class="tabs" id="libTabs"></div>
+          <div id="libItems"></div>
+          <div class="lbl" id="connLbl">Connected</div>
+          <div id="connRows">
+            <button class="r" data-go="gmail"><svg class="i ri app" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg><span class="rl">Gmail<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button class="r" data-go="cal"><svg class="i ri app" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span class="rl">Calendar<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button class="r" id="driveRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M8.5 4h7l5 8.5-3.5 6h-10L3.5 12.5z"/><path d="M8.5 4l5 8.5M15.5 4l-5 8.5M3.5 12.5h10"/></svg><span class="rl">Google Drive<small>Not connected</small></span><span class="pill">Connect</span></button>
+            <button class="r" id="manageConn"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/></svg><span class="rl">Manage connectors</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          </div>
         </div>
       </div>
 
       <div class="pg" data-pg="gmail" hidden>
-        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Gmail</h3></div>
-        <div class="list" id="gmailList"></div>
+        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3 class="apph"><span class="appIc"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg></span>Gmail</h3></div>
+        <div class="list" id="gmailBody"></div>
       </div>
       <div class="pg" data-pg="cal" hidden>
-        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Calendar</h3></div>
-        <div class="list" id="calList"></div>
+        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3 class="apph"><span class="appIc"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span>Calendar</h3></div>
+        <div class="list" id="calBody"></div>
+      </div>
+      <div class="pg" data-pg="drive" hidden>
+        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3 class="apph"><span class="appIc"><svg class="i" viewBox="0 0 24 24"><path d="M8.5 4h7l5 8.5-3.5 6h-10L3.5 12.5z"/><path d="M8.5 4l5 8.5M15.5 4l-5 8.5M3.5 12.5h10"/></svg></span>Google Drive</h3></div>
+        <div class="list" id="driveBody"></div>
       </div>
       <div class="pg" data-pg="skills" hidden>
         <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Skills</h3></div>
@@ -389,7 +409,7 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 </section>
 
 <section class="fcard" id="legend" aria-label="What these menus are">
-  <p><b>+</b> is for what goes <b>into this message</b>: a photo, a file, something of yours from Eumae (a task, note, goal, project or event), something from Gmail or Calendar, a link, or a skill. Each one shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, its personality and voice, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
+  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs, plus your connected accounts. Tap Gmail or Calendar there for a mini panel: its buttons start a task, its items attach. <b>Skills</b> adds a skill. Each thing you attach shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, its personality and voice, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
 </section>
 <div class="toast" id="toast"></div>
 
@@ -407,6 +427,16 @@ var IC={
   Projects:'<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/>',
   Events:'<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   mail:'<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/>',
+  Studio:'<path d="M12 4a8 8 0 1 0 0 16c1 0 1.6-.7 1.6-1.5 0-.5-.2-.8-.5-1.1-.3-.3-.5-.7-.5-1.1 0-.9.7-1.5 1.6-1.5h1.9A3.9 3.9 0 0 0 20 11c0-3.9-3.6-7-8-7z"/><circle cx="7.8" cy="11.5" r="1"/><circle cx="10.5" cy="7.8" r="1"/><circle cx="15" cy="8.2" r="1"/>',
+  Docs:'<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/>',
+  person:'<circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/>',
+  drive:'<path d="M8.5 4h7l5 8.5-3.5 6h-10L3.5 12.5z"/><path d="M8.5 4l5 8.5M15.5 4l-5 8.5M3.5 12.5h10"/>',
+  pen:'<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  inbox:'<path d="M4 13.5l2.2-7A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.5l2.2 7V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13.5h4.5l1.2 2h4.6l1.2-2H20"/>',
+  calAdd:'<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M12 12.5v5M9.5 15h5"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  docAdd:'<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5M12 11v6M9 14h6"/>',
+  sum:'<path d="M5 6h14M5 10h14M5 14h9M5 18h6"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   skill:'<path d="M12 3.5l2.2 5 5.3.5-4 3.6 1.2 5.2L12 15.1l-4.7 2.7 1.2-5.2-4-3.6 5.3-.5z"/>',
   check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -488,7 +518,7 @@ function bindSwipe(card){
   el.addEventListener('pointerdown',function(e){
     if(!card.isOpen()) return;
     if(e.target.closest('input[type=range]')) return;
-    s={x:e.clientX,y:e.clientY,t:Date.now(),axis:null,id:e.pointerId,dx:0,dy:0,list:e.target.closest('.list,.pers,.pg[data-pg=main]')};
+    s={x:e.clientX,y:e.clientY,t:Date.now(),axis:null,id:e.pointerId,dx:0,dy:0,list:e.target.closest('.tabs,.list,.pers,.pg[data-pg=main]'),vl:e.target.closest('.list,.pg[data-pg=main]')};
   });
   el.addEventListener('pointermove',function(e){
     if(!s||e.pointerId!==s.id) return;
@@ -496,10 +526,10 @@ function bindSwipe(card){
     if(!s.axis){
       if(Math.abs(dx)<8 && Math.abs(dy)<8) return;
       s.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
-      if(s.axis==='x' && (card.stack.length<2 || dx<0 || (s.list&&s.list.classList.contains('pers')))){ s=null; return; }
+      if(s.axis==='x' && (card.stack.length<2 || dx<0 || (s.list&&(s.list.classList.contains('pers')||s.list.classList.contains('tabs'))))){ s=null; return; }
       if(s.axis==='y'){
         var want=card.opts.dismiss; /* 'down' or 'up' */
-        if(s.list && s.list.classList.contains('scrolls')){ s=null; return; }
+        if(s.vl && s.vl.classList.contains('scrolls')){ s=null; return; }
         if((want==='down'&&dy<0)||(want==='up'&&dy>0)){ s=null; return; }
       }
       try{ el.setPointerCapture(e.pointerId); }catch(_){}
@@ -537,11 +567,11 @@ function availH(){ /* room between the top bar and the input bar */
   return Math.max(260, footTop-70-16);
 }
 function fitPlus(){ document.documentElement.style.setProperty('--plusMax',availH()+'px'); if(plus.cur()!=='main'){ var c=plus.cur(), pg=plus.page(c); var h=pickH(c,pg); pg.style.height=h+'px'; plusCard.style.height=h+'px'; sizeList(c); } }
-function pickH(n,pg){ var cap=Math.min(420, availH()); if(n && n!=='stuff' && pg){ var L=pg.querySelector('.list'); if(L) L.style.maxHeight=''; pg.style.height=''; return Math.min(pg.offsetHeight, cap); } return cap; }
+function pickH(n,pg){ var cap=Math.min(500, availH()); if(n && n!=='lib' && pg){ var L=pg.querySelector('.list'); if(L) L.style.maxHeight=''; pg.style.height=''; return Math.min(pg.offsetHeight, cap); } return cap; }
 var plus=new Card(plusCard,{dismiss:'down',fixH:pickH,
   close:function(){ setPlus(false); },
-  onPage:function(n){ if(n==='stuff'){ renderStuff(); } },
-  onReset:function(){ $('linkBox').classList.remove('ex'); $('linkRow').classList.remove('ex'); $('linkIn').value=''; $('linkAdd').disabled=true; $('stuffQ').value=''; }
+  onPage:function(n){ if(n==='lib'){ renderLib(); } else if(PANELS[n]){ renderPanel(n); } },
+  onReset:function(){ $('libQ').value=''; ['gmail','cal','drive'].forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
 });
 function setPlus(o){
   if(o && !plus.isOpen()){ closeAll(); clearTimeout(plus._r); plus.reset(); fitPlus(); }
@@ -551,43 +581,97 @@ function setPlus(o){
 $('plusBtn').addEventListener('click',function(e){ e.stopPropagation(); setPlus(!plus.isOpen()); });
 function pick(icon,title){ addChip(icon,title); setPlus(false); }
 plusCard.querySelectorAll('[data-chip]').forEach(function(b){ b.addEventListener('click',function(){ var p=b.dataset.chip.split('|'); pick(p[0],p[1]); }); });
-$('linkRow').addEventListener('click',function(){
-  var ex=!$('linkBox').classList.contains('ex'); $('linkBox').classList.toggle('ex',ex); $('linkRow').classList.toggle('ex',ex);
-  if(ex) setTimeout(function(){ var m=plus.page('main'); m.scrollTo({top:m.scrollHeight,behavior:'smooth'}); $('linkIn').focus({preventScroll:true}); },320);
-});
-$('linkIn').addEventListener('input',function(){ $('linkAdd').disabled=!$('linkIn').value.trim(); });
-function addLink(){ var v=$('linkIn').value.trim(); if(!v) return; var d=v.replace(/^https?:\/\//,'').replace(/^www\./,'').split(/[\/?#]/)[0]||v; pick('link',d); }
-$('linkAdd').addEventListener('click',addLink);
-$('linkIn').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); addLink(); } });
-$('driveRow').addEventListener('click',function(){ toast('Opens Settings → Connected accounts'); });
+$('driveRow').addEventListener('click',function(){ if(DRIVE_CONNECTED) plus.go('drive'); else toast('Opens Settings → Connected accounts'); });
 
 var STUFF={
   Tasks:[['Stretch 10 min','Today · 9:00 pm'],['Call the landlord','Tomorrow'],['Send invoice to Rosa','Fri'],['Clean the closet','This weekend'],['Book a kung fu private','No date']],
   Notes:[['Week plan ideas','Edited today'],['Client call notes','Dec 26'],['Pitch outline','Dec 22'],['Books to read','Dec 18']],
   Goals:[['Train 4× a week','12 of 16 this month'],['Save $5k by spring','$2,150 so far'],['Learn a kip-up','Started Dec 10']],
   Projects:[['Eumae redesign','8 open tasks'],['Web design clients','3 open tasks'],['Apartment refresh','5 open tasks']],
-  Events:[['Kung fu class','Mon 7:00 pm'],['Shift at the diner','Tue 11:00 am'],['Climbing with Joshua','Sat 2:00 pm']]
+  Events:[['Kung fu class','Mon 7:00 pm'],['Shift at the diner','Tue 11:00 am'],['Climbing with Joshua','Sat 2:00 pm']],
+  Studio:[['Logo concepts for Rosa','4 images · Dec 27'],['Kung fu promo reel','Video draft · Dec 24'],['Headshot touch-ups','6 images · Dec 21']],
+  Docs:[['Resume 2026','PDF · Dec 20'],['Lease agreement','PDF · Nov 30'],['Web design contract','Doc · Dec 12'],['Training log','Sheet · Dec 28']]
 };
+var TABS=['Tasks','Notes','Goals','Projects','Events','Studio','Docs'];
 var tab='Tasks';
-var tabs=$('stuffTabs'); segBind(tabs,function(v){ tab=v; renderStuff(); });
-$('stuffQ').addEventListener('input',renderStuff);
+var libTabs=$('libTabs');
+libTabs.innerHTML=TABS.map(function(t){ return '<button data-v="'+t+'" aria-pressed="false">'+t+'</button>'; }).join('');
+libTabs.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; tab=b.dataset.v; renderLib();
+  b.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'}); });
+$('libQ').addEventListener('input',renderLib);
 function rowsHTML(items,icon){
-  return items.map(function(it,i){ return '<button class="r" data-i="'+i+'">'+svg(icon,'ri')+'<span class="rl">'+esc(it[0])+'<small>'+esc(it[1])+'</small></span></button>'; }).join('');
+  return items.map(function(it,i){ return '<button class="r" data-i="'+i+'">'+svg(it[2]||icon,'ri')+'<span class="rl">'+esc(it[0])+'<small>'+esc(it[1])+'</small></span></button>'; }).join('');
 }
-function renderStuff(){
-  segSet(tabs,tab);
-  var q=$('stuffQ').value.trim().toLowerCase();
-  var items=STUFF[tab].filter(function(it){ return !q||it[0].toLowerCase().indexOf(q)>=0; });
-  var L=$('stuffList'); L.innerHTML=items.length?rowsHTML(items,tab):'<div class="empt">Nothing matches “'+esc(q)+'”</div>';
-  L.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ pick(tab,items[+b.dataset.i][0]); }); });
-  sizeList('stuff');
+function renderLib(){
+  libTabs.querySelectorAll('button').forEach(function(b){ b.setAttribute('aria-pressed',String(b.dataset.v===tab)); });
+  var q=$('libQ').value.trim().toLowerCase(), items;
+  /* Searching looks across every kind of thing, not just the open tab. */
+  if(q){ items=[]; TABS.forEach(function(t){ STUFF[t].forEach(function(it){ if(it[0].toLowerCase().indexOf(q)>=0) items.push([it[0],t.replace(/s$/,'')+' · '+it[1],t]); }); }); }
+  else items=STUFF[tab].map(function(it){ return [it[0],it[1],tab]; });
+  libTabs.hidden=!!q;
+  var conn=$('connRows'), shown=0;
+  conn.querySelectorAll('.r').forEach(function(r){ var t=r.querySelector('.rl').firstChild.textContent.toLowerCase(); var on=!q||t.indexOf(q)>=0; r.hidden=!on; if(on) shown++; });
+  $('connLbl').hidden=!shown;
+  var L=$('libItems'); L.innerHTML=items.length?rowsHTML(items):'<div class="empt">Nothing in Eumae matches “'+esc(q)+'”</div>';
+  L.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ var it=items[+b.dataset.i]; pick(it[2],it[0]); }); });
+}
+
+/* Connector mini panels: two buttons on top start a task, items below attach. */
+var DRIVE_CONNECTED=false;
+var PANELS={
+  gmail:{icon:'mail',acts:[['pen','Draft email','Draft an email to '],['inbox','Catch me up','Catch me up on my inbox']],
+    q:'Search Gmail',
+    recent:[['Ana','Saturday plans','2h'],['Maria at Johnson Diner','Shift swap for Tuesday','5h'],['Stripe','Invoice #104 paid','Yesterday'],['Joshua','Climbing on Saturday?','Dec 26']],
+    contacts:[['Ana','Sister'],['Joshua','Friend'],['Rosa Méndez','Client · web design']]},
+  cal:{icon:'Events',acts:[['calAdd','Add event','Add an event: '],['clock','Find free time','Find me free time this week']],
+    q:'Search Calendar',
+    recent:[['Kung fu','Mon','7pm'],['Shift at the diner','Tue','11am'],['Client call: Rosa','Wed','3pm'],['Climbing with Joshua','Sat','2pm']]},
+  drive:{icon:'drive',acts:[['docAdd','New doc','Make a new doc: '],['sum','Summarize a file','Summarize this file: ']],
+    q:'Search Drive',
+    recent:[['Client proposal','Edited today','Doc'],['Training plan','Dec 26','Sheet'],['Invoices 2026','Dec 22','Folder'],['Portfolio shots','Dec 18','Folder']]}
+};
+function renderPanel(k){
+  var P=PANELS[k], body=$(k+'Body');
+  if(!body.dataset.built){
+    body.dataset.built='1';
+    body.innerHTML='<div class="acts">'+P.acts.map(function(a,i){ return '<button class="act" data-a="'+i+'">'+svg(a[0])+esc(a[1])+'</button>'; }).join('')+'</div>'
+      +'<div class="srch">'+'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input class="field" id="'+k+'Q" placeholder="'+P.q+'" autocomplete="off"></div>'
+      +'<div class="lbl">Recent</div><div data-sec="recent"></div>'
+      +(P.contacts?'<div class="lbl">Contacts</div><div data-sec="contacts"></div>':'')
+      +'<div class="fnote">Buttons start a task. Items attach to the chat.</div>';
+    body.querySelectorAll('.act').forEach(function(b){ b.addEventListener('click',function(){ prefill(P.acts[+b.dataset.a][2]); }); });
+    $(k+'Q').addEventListener('input',function(){ fillPanel(k); });
+  }
+  fillPanel(k);
+}
+function fillPanel(k){
+  var P=PANELS[k], body=$(k+'Body'), q=($(k+'Q').value||'').trim().toLowerCase();
+  function m(){ for(var i=0;i<arguments.length;i++) if(String(arguments[i]).toLowerCase().indexOf(q)>=0) return true; return !q; }
+  var rec=P.recent.filter(function(r){ return m(r[0],r[1]); }), R=body.querySelector('[data-sec=recent]');
+  R.innerHTML=rec.length?rec.map(function(r,i){
+    var main=k==='gmail'?r[0]:r[0], sub=k==='gmail'?r[1]:(k==='cal'?r[1]+' · '+r[2]:r[1]), tag=k==='cal'?'':r[2];
+    return '<button class="r" data-i="'+i+'">'+svg(P.icon,'ri')+'<span class="rl">'+esc(main)+'<small>'+esc(sub)+'</small></span>'+(tag?'<span class="tag">'+esc(tag)+'</span>':'')+'</button>'; }).join('')
+    :'<div class="empt">Nothing matches “'+esc(q)+'”</div>';
+  R.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ var r=rec[+b.dataset.i];
+    pick(P.icon, k==='gmail'? r[0].split(' ')[0]+': '+r[1] : k==='cal'? r[0]+' · '+r[1]+' '+r[2] : r[0]); }); });
+  var C=body.querySelector('[data-sec=contacts]');
+  if(C){ var con=P.contacts.filter(function(c){ return m(c[0],c[1]); });
+    C.previousElementSibling.hidden=!con.length;
+    C.innerHTML=con.map(function(c,i){ return '<button class="r" data-i="'+i+'">'+svg('person','ri')+'<span class="rl">'+esc(c[0])+'<small>'+esc(c[1])+'</small></span></button>'; }).join('');
+    C.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ pick('person',con[+b.dataset.i][0]); }); }); }
+}
+/* An action closes the menu and leaves a starter request in the input, cursor at the end. */
+function prefill(t){
+  setPlus(false);
+  input.value=t; syncSend();
+  input.focus({preventScroll:true});
+  try{ input.setSelectionRange(t.length,t.length); }catch(_){}
+  input.scrollLeft=input.scrollWidth;
 }
 function fillList(id,items,icon,prefix){
   var L=$(id); L.innerHTML=rowsHTML(items,icon);
   L.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ pick(icon,(prefix||'')+items[+b.dataset.i][0]); }); });
 }
-fillList('gmailList',[['Your shift swap for Tuesday','Maria at Johnson Diner · 2h'],['Invoice #104 paid','Stripe · Yesterday'],['Climbing on Saturday?','Joshua · Dec 26'],['Your lease renewal','Building office · Dec 23']],'mail');
-fillList('calList',[['Kung fu class','Mon, Dec 28 · 7:00 pm'],['Shift at the diner','Tue, Dec 29 · 11:00 am'],['Client call: Rosa','Wed, Dec 30 · 3:00 pm'],['Climbing with Joshua','Sat, Jan 2 · 2:00 pm']],'Events');
 fillList('skillList',[['Workout plan','Builds a week of training around your schedule'],['Weekly review','Looks back at your week and sets the next'],['Meal prep','Plans meals and a shopping list']],'skill','Skill: ');
 /* List pages: header fixed, list fills the rest of the card's fixed height. */
 function sizeList(n){ var p=plus.page(n); if(!p) return; var L=p.querySelector('.list'); var h=(parseFloat(p.style.height)||pickH()); var used=0; Array.prototype.forEach.call(p.children,function(c){ if(c!==L) used+=c.offsetHeight; }); L.style.maxHeight=Math.max(120,h-used)+'px'; }
@@ -669,7 +753,7 @@ if(vv){ vv.addEventListener('resize',fitVV); vv.addEventListener('scroll',fitVV)
 window.addEventListener('resize',function(){ if(plus.isOpen()) fitPlus(); });
 
 $('manageConn').addEventListener('click',function(){ toast('Opens Settings → Connected accounts'); });
-renderBrain(); segSet(tabs,tab); syncSend();
+renderBrain(); syncSend();
 })();
 </script>
 </body>
