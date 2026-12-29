@@ -6,6 +6,7 @@ import { getRoles } from '../../../roles';
 import { VOICES, SPEED_MAX, SPEED_MIN, cleanSpeed, storedSpeed, storedVoice } from '../../../voices';
 import { VOICE_LANGS, storedVoiceLang } from '../../../voiceLang';
 import { Card } from './card';
+import { tintStatus } from './statusTint';
 import { reducedMotion } from '../drag';
 import { Spring, SPRING_CARD_CLOSE, SPRING_CARD_OPEN, project } from '../spring';
 import { BACK, CHEV_D, CHEV_R, P, Svg } from './icons';
@@ -38,7 +39,7 @@ import { BACK, CHEV_D, CHEV_R, P, Svg } from './icons';
 
 type Think = 'Auto' | 'Quick' | 'Deep';
 const thinkOf = (t: Thinking): Think => (t === 'Quick' ? 'Quick' : t === 'Deep' ? 'Deep' : 'Auto');
-/** How far past its bottom edge the card's shadow reaches (0 18px 50px): the
+/** How far past its bottom edge the card's shadow reaches (0 36px 36px -30px, menus.css): the
  *  slide's hidden position clears it, so nothing shows under the bar. */
 const SHADOW_REACH = 72;
 const thinkTo = (t: Think): Thinking => (t === 'Auto' ? 'Balanced' : t);
@@ -216,11 +217,14 @@ export default function BrainMenu() {
       sc.style.transition = '';
       sc.style.opacity = '';
       dimTop(null);
+      tintStatus(null);
     } else if (sc) {
       const o = h ? (1 - q / h).toFixed(3) : '1';
       sc.style.transition = 'none';
       sc.style.opacity = o;
       dimTop(o);
+      /* The status-bar strip above the web view, same shade (statusTint.ts). */
+      tintStatus(+o);
     }
   };
   const clearSlide = () => {
@@ -241,6 +245,9 @@ export default function BrainMenu() {
     }
     dimTop(null);
     document.documentElement.classList.remove('mnBrainClosing');
+    /* At rest: full dim on the status strip while open, back as it was shut. */
+    const r = document.documentElement.classList;
+    tintStatus(r.contains('mnBrainOpen') && !r.contains('mnPlusOpen') ? 1 : null);
   };
   /** Spring the card open (to 0) or shut (to travel()) from `from` at `v` px/s (+ toward shut). */
   const runSlide = (toOpen: boolean, from: number, v: number) => {
@@ -299,7 +306,10 @@ export default function BrainMenu() {
       },
     });
     brain.current = c;
-    return () => c.destroy();
+    return () => {
+      c.destroy();
+      tintStatus(null);
+    };
   }, []);
 
   const closeDD = useCallback(() => setDd(null), []);
