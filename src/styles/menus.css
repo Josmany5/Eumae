@@ -279,41 +279,49 @@ html.mnAddOpen .mnAddScrim{ opacity:1; pointer-events:auto; }
 :is(.mnCard,.mnDd) .r.addc .ri{ color:var(--x-accent); }
 
 /* ── + card grows from the + button (his ask, Dec 28) ───────────────────
-   No scale: the box's own edges travel. .mnPlusBg (the card's surface,
-   border and shadow) moves its four insets from the + button's rect (--bt
-   --br --bb --bl, written by PlusMenu.tsx at each open and close) to the
-   card's edges, its corner from the button's 22px to the card's 26px.
-   .mnPlusIn (the content, at full size the whole time) is uncovered by a
-   clip-path following the same edges (--ct --cr --cb --cl: the part of the
-   button's rect inside the card), and fades in after 60ms over 200ms.
-   One curve, no overshoot: 340ms cubic-bezier(.22,1,.36,1). Close is the
-   exact reverse: content out over 120ms, then the box shrinks back into the
-   button on the mirrored curve. All CSS transitions, so a tap mid-way
-   reverses from wherever it is. */
-#mnPlus{ background:none; border-color:transparent; box-shadow:none; overflow:visible; opacity:1; transform:none;
-  --bt:0px; --br:0px; --bb:0px; --bl:0px; --ct:0px; --cr:0px; --cb:0px; --cl:0px;
-  transition:transform var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s linear .46s; }
-#mnPlus.open{ opacity:1; transform:none; transition:transform var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s; }
-.mnPlusBg{ position:absolute; z-index:0; top:var(--bt); right:var(--br); bottom:var(--bb); left:var(--bl); border-radius:22px;
+   OPEN — no scale: the box's own edges travel. .mnPlusBg (the card's
+   surface, border and shadow) moves its four insets from the + button's
+   rect (--bt --br --bb --bl, written by PlusMenu.tsx at each open) to the
+   card's edges, its corner (--brr) from the button's 22px to the card's
+   26px. .mnPlusIn (the content, at full size the whole time) is uncovered by
+   a clip-path following the same edges (--ct --cr --cb --cl: the part of the
+   button's rect inside the card), and fades in after 60ms over 200ms. One
+   curve, no overshoot: 340ms cubic-bezier(.22,1,.36,1).
+   CLOSE (his fix, Dec 28: "weird lag" — the content went first and an empty
+   box shrank into the +) — box and content go together, never an empty box:
+   the whole card fades out over 180ms ease-out while it shrinks only a little
+   toward the + (scale .88, from the + corner), and the dim/blur fades on the
+   same 180ms. The box and clip are frozen where they are (PlusMenu.tsx writes
+   their current values), the content holds full opacity under the card's own
+   fade, and visibility drops at 180ms, the frame the fade reaches 0, so
+   nothing lingers. All CSS transitions, so a tap mid-way reopens from
+   wherever it is. */
+#mnPlus{ background:none; border-color:transparent; box-shadow:none; overflow:visible; opacity:0; scale:.88; transform:none;
+  --bt:0px; --br:0px; --bb:0px; --bl:0px; --ct:0px; --cr:0px; --cb:0px; --cl:0px; --brr:22px; --crr:22px;
+  transition:opacity .18s cubic-bezier(0,0,.58,1), scale .18s cubic-bezier(0,0,.58,1), transform var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s linear .18s; }
+#mnPlus.open{ opacity:1; scale:1; transform:none;
+  transition:opacity .18s cubic-bezier(0,0,.58,1), scale .34s cubic-bezier(.22,1,.36,1), transform var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s; }
+/* Opening from rest: the card itself is there at once; only its box grows. */
+#mnPlus.open.mnFresh{ transition:opacity 0s, scale 0s, transform var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s; }
+.mnPlusBg{ position:absolute; z-index:0; top:var(--bt); right:var(--br); bottom:var(--bb); left:var(--bl); border-radius:var(--brr);
   background:var(--mn-sheet); border:1px solid var(--x-border-2); box-shadow:0 18px 50px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.3);
-  transition:top .34s cubic-bezier(.64,0,.78,0) .12s, right .34s cubic-bezier(.64,0,.78,0) .12s, bottom .34s cubic-bezier(.64,0,.78,0) .12s,
-    left .34s cubic-bezier(.64,0,.78,0) .12s, border-radius .34s cubic-bezier(.64,0,.78,0) .12s; }
+  transition:none; }
 #mnPlus.open .mnPlusBg{ top:-1px; right:-1px; bottom:-1px; left:-1px; border-radius:26px;
   transition:top .34s cubic-bezier(.22,1,.36,1), right .34s cubic-bezier(.22,1,.36,1), bottom .34s cubic-bezier(.22,1,.36,1),
     left .34s cubic-bezier(.22,1,.36,1), border-radius .34s cubic-bezier(.22,1,.36,1); }
 .mnPlusIn{ position:relative; z-index:1; height:100%; border-radius:25px; overflow:hidden; opacity:0;
-  -webkit-clip-path:inset(var(--ct) var(--cr) var(--cb) var(--cl) round 22px); clip-path:inset(var(--ct) var(--cr) var(--cb) var(--cl) round 22px);
-  transition:opacity .12s ease, clip-path .34s cubic-bezier(.64,0,.78,0) .12s, -webkit-clip-path .34s cubic-bezier(.64,0,.78,0) .12s; }
+  -webkit-clip-path:inset(var(--ct) var(--cr) var(--cb) var(--cl) round var(--crr)); clip-path:inset(var(--ct) var(--cr) var(--cb) var(--cl) round var(--crr));
+  transition:opacity 0s linear .18s; }
 #mnPlus.open .mnPlusIn{ opacity:1; -webkit-clip-path:inset(0px 0px 0px 0px round 25px); clip-path:inset(0px 0px 0px 0px round 25px);
   transition:opacity .2s ease .06s, clip-path .34s cubic-bezier(.22,1,.36,1), -webkit-clip-path .34s cubic-bezier(.22,1,.36,1); }
 /* Placing the start on the button from rest: no transition toward it. */
 #mnPlus.mnSnap, #mnPlus.mnSnap .mnPlusBg, #mnPlus.mnSnap .mnPlusIn{ transition:none !important; }
-/* The dim and blur ease in with the box, and out after the content (a layer
+/* The dim and blur ease in with the box, and out with the card (a layer
    already blurred, crossfaded by opacity: smooth on iOS Safari, where
    animating the blur radius stutters). */
 html.mnPlusOpen .mnScrim{ transition:opacity .34s cubic-bezier(.22,1,.36,1); }
-html.mnPlusClosing .mnScrim{ transition:opacity .34s cubic-bezier(.64,0,.78,0) .12s; }
-@media (prefers-reduced-motion: reduce){ #mnPlus .mnPlusBg, #mnPlus .mnPlusIn{ transition-duration:.01ms !important; transition-delay:0s !important; } }
+html.mnPlusClosing .mnScrim{ transition:opacity .18s cubic-bezier(0,0,.58,1); }
+@media (prefers-reduced-motion: reduce){ #mnPlus, #mnPlus .mnPlusBg, #mnPlus .mnPlusIn{ transition-duration:.01ms !important; transition-delay:0s !important; } }
 
 /* Attached things that aren't photos (a task, a note, a file) as the mock's
    chips above the input: icon in the accent, the name, a small round remove.

@@ -17,8 +17,10 @@ import { LIB_TABS, TAB_ICON, libRows, type LibRow, type LibTab } from './library
  * Motion: the card grows out of the + button (his ask, Dec 28). The box's own
  * edges travel from the button's rect to the card's — a background layer's
  * inset and the content's clip-path, never a scale — so the text is full size
- * and crisp the whole way and is uncovered as the box grows. Close is the same
- * in reverse. CSS transitions carry it, so a tap mid-way reverses from where it
+ * and crisp the whole way and is uncovered as the box grows. Close (his fix,
+ * Dec 28) is not the reverse: box and content fade out together over 180ms
+ * while the card shrinks only a little toward the +, so there is never an
+ * empty box. CSS transitions carry it, so a tap mid-way reopens from where it
  * is. menus.css "+ card grows from the + button". */
 
 /** Every app Eumae can connect, as the mock lists them. No connector backend
@@ -42,7 +44,7 @@ interface Picked {
   ref: Ref;
 }
 
-const CLOSE_MS = 470; // content fade 120 + shrink 340, plus a frame
+const CLOSE_MS = 200; // the 180ms fade, plus a frame
 
 export default function PlusMenu() {
   const { attach, pickFile, notify, openSettings } = useNav();
@@ -51,6 +53,7 @@ export default function PlusMenu() {
   const cardRef = useRef<HTMLElement>(null);
   const addRef = useRef<HTMLElement>(null);
   const plus = useRef<Card | null>(null);
+  const swipeDy = useRef<number | null>(null);
   const addCard = useRef<Card | null>(null);
   const [sel, setSel] = useState<Picked[]>([]);
   const [tab, setTab] = useState<LibTab>('Tasks');
@@ -115,7 +118,16 @@ export default function PlusMenu() {
     const c = new Card(el, {
       dismiss: 'down',
       fixH: (n, pg) => pickH(n, pg),
-      close: () => openMenu(null),
+      close: (swiped, dy) => {
+        /* A swipe ends where the finger left it: keep that spot and fade from
+           there (card.ts has just cleared them; nothing has painted since). */
+        if (swiped) {
+          swipeDy.current = dy;
+          el.style.transform = 'translateY(' + dy + 'px)';
+          el.style.opacity = String(Math.max(0.35, 1 - Math.abs(dy) / 320));
+        }
+        openMenu(null);
+      },
       onReset: () => {
         setSel([]);
         setQ('');
@@ -180,6 +192,39 @@ export default function PlusMenu() {
     s.setProperty('--cb', Math.min(Math.max(bb, 0), H).toFixed(1) + 'px');
   }, []);
 
+  /* Closing: hold the box and the content's clip exactly where they are now
+     (full size, or wherever a mid-way open had them), so only the card's own
+     fade and slight shrink move. */
+  const freeze = useCallback(() => {
+    const el = cardRef.current;
+    const bg = el?.querySelector<HTMLElement>('.mnPlusBg');
+    const inn = el?.querySelector<HTMLElement>('.mnPlusIn');
+    if (!el || !bg || !inn) return;
+    const s = el.style;
+    const b = getComputedStyle(bg);
+    s.setProperty('--bt', b.top);
+    s.setProperty('--br', b.right);
+    s.setProperty('--bb', b.bottom);
+    s.setProperty('--bl', b.left);
+    s.setProperty('--brr', b.borderTopLeftRadius);
+    const cp = getComputedStyle(inn).clipPath || '';
+    const m = /inset\(([^)]*)\)/.exec(cp);
+    let v = [0, 0, 0, 0];
+    let r = 25;
+    if (m) {
+      const [box, rad] = m[1].split('round');
+      const n = (box.match(/-?[\d.]+/g) || []).map(Number);
+      if (n.length) v = [n[0], n[1] ?? n[0], n[2] ?? n[0], n[3] ?? n[1] ?? n[0]];
+      const rn = rad && rad.match(/-?[\d.]+/);
+      if (rn) r = Number(rn[0]);
+    }
+    s.setProperty('--ct', v[0] + 'px');
+    s.setProperty('--cr', v[1] + 'px');
+    s.setProperty('--cb', v[2] + 'px');
+    s.setProperty('--cl', v[3] + 'px');
+    s.setProperty('--crr', r + 'px');
+  }, []);
+
   /* At rest the box waits on the + button, so nothing is ever mid-way. */
   useLayoutEffect(() => {
     const el = cardRef.current;
@@ -206,30 +251,49 @@ export default function PlusMenu() {
       closing.current = 0;
       window.clearTimeout(c._r);
       root.remove('mnPlusClosing');
+      swipeDy.current = null;
       if (!mid) {
         /* From rest: start exactly on the button, with nothing animating
-           toward it first. */
+           toward it first; the card itself is there at once (mnFresh). */
         c.reset();
         fitPlus();
         el.classList.add('mnSnap');
+        el.style.transform = '';
+        el.style.opacity = '';
         setGrow();
         void el.offsetWidth;
         el.classList.remove('mnSnap');
+        el.classList.add('mnFresh');
+      } else {
+        /* Mid-close: back up from wherever it is (a swipe's leftover spot
+           eases home on the card's own transform transition). */
+        el.style.transform = '';
+        el.style.opacity = '';
       }
       setVer((v) => v + 1);
       el.classList.add('open');
     } else {
       setAddOpen(false);
-      setGrow();
-      el.classList.remove('open');
+      freeze();
+      el.classList.remove('open', 'mnFresh');
+      if (swipeDy.current !== null) el.style.opacity = '0';
       root.add('mnPlusClosing');
       closing.current = window.setTimeout(() => {
         closing.current = 0;
         root.remove('mnPlusClosing');
-        if (!c.isOpen()) c.reset();
+        if (!c.isOpen()) {
+          /* Hidden now: drop a swipe's leftovers without animating. */
+          swipeDy.current = null;
+          el.classList.add('mnSnap');
+          el.style.transform = '';
+          el.style.opacity = '';
+          void el.offsetWidth;
+          el.classList.remove('mnSnap');
+          c.reset();
+        }
       }, CLOSE_MS);
     }
-  }, [open, fitPlus, setGrow]);
+  }, [open, fitPlus, setGrow, freeze]);
 
   /* While open: follow the keyboard and the window; only a part that really
      overflows takes vertical touch (mock: markScroll); a tap on the composer

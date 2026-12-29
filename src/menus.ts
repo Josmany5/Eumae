@@ -29,6 +29,11 @@ export function openMenu(m: MenuId): void {
   if (open === m) return;
   open = m;
   const root = document.documentElement.classList;
+  /* The + card's close curve must already be in place on the frame the scrim
+     starts fading (PlusMenu.tsx adds and clears the same class around its own
+     close; adding it here too means the scrim never starts on the slow one). */
+  if (m === 'plus') root.remove('mnPlusClosing');
+  else if (root.contains('mnPlusOpen')) root.add('mnPlusClosing');
   root.toggle('mnPlusOpen', m === 'plus');
   root.toggle('mnBrainOpen', m === 'brain');
   emit();
