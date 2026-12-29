@@ -655,7 +655,8 @@ function Shell() {
       if (e !== cardEdge.current || !c.style.borderRadius) {
         cardEdge.current = e;
         const r = (e * CARD_R).toFixed(1);
-        c.style.borderRadius = openRail() && railDocks() ? `${r}px 0 0 ${r}px` : `${r}px`;
+        /* Top corners stay square as it slides, bottom ones round (his call, Dec 28). */
+        c.style.borderRadius = openRail() && railDocks() ? `0 0 0 ${r}px` : `0 0 ${r}px ${r}px`;
         c.style.boxShadow = e > 0 ? 'var(--sh-card-shadow)' : 'none';
         c.style.visibility = 'visible';
       }

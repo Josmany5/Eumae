@@ -102,7 +102,7 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
    (App draws everything between, inline, and hands back to these in the
    frame it lands, at the same spot). */
 .shChat{ position:relative; overflow:hidden; overflow:clip; transition:transform var(--sh-dur) var(--sh-ease); }
-#app.menuOpen .shChat{ transform:translate3d(calc(100vw + 40px),0,0); border-radius:var(--sh-card-r); box-shadow:var(--sh-card-shadow); visibility:hidden; }
+#app.menuOpen .shChat{ transform:translate3d(calc(100vw + 40px),0,0); border-radius:0 0 var(--sh-card-r) var(--sh-card-r); box-shadow:var(--sh-card-shadow); visibility:hidden; }
 .shChat #mn, .shChat .chatScroll, .shChat .chatFoot{ touch-action:pan-y pinch-zoom; }
 .shTop{ flex:none; display:flex; justify-content:space-between; align-items:center; gap:8px;
   padding:calc(4px + env(safe-area-inset-top)) 10px 2px; position:relative; z-index:3; }
