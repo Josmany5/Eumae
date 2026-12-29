@@ -484,6 +484,11 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
 <!-- MENU 2: the brain -->
 <section class="fcard" id="brainCard" aria-label="How Eumae thinks">
   <div class="pg cur" data-pg="main">
+    <div class="brows">
+      <button class="r" id="instRow" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span class="rl">Instructions for this chat<small id="instV" hidden></small></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="instX" id="instX"><div><textarea class="field" id="instIn" rows="2" placeholder="e.g. keep it short, Spanish only" autocomplete="off"></textarea></div></div>
+    </div>
+    <div class="div"></div>
     <div class="ddRows">
       <button class="r dd" data-dd="model" aria-haspopup="listbox" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></svg><span class="rl">Model<small id="modelD"></small></span><span class="rv" id="modelV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       <button class="r dd" data-dd="think" aria-haspopup="listbox" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="rl">Thinking<small id="thinkD"></small></span><span class="rv" id="thinkV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -499,8 +504,6 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
     <div class="div" style="margin-top:6px"></div>
     <div class="brows">
       <button class="r" data-go="perm"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.3c0 4.3-2.9 7.6-7 8.9-4.1-1.3-7-4.6-7-8.9V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><span class="rl">Permissions</span><span class="rv" id="permV">Ask</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="r" id="instRow" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span class="rl">Instructions for this chat<small id="instV" hidden></small></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <div class="instX" id="instX"><div><textarea class="field" id="instIn" rows="2" placeholder="e.g. keep it short, Spanish only" autocomplete="off"></textarea></div></div>
       <button class="r" data-go="voice"><svg class="i ri" viewBox="0 0 24 24"><path d="M6 10v4M10 7v10M14 4.5v15M18 9v6"/></svg><span class="rl">Voice</span><span class="rv" id="voiceV">Andrew</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="r" data-go="lang"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 6h9M8.5 4v2M6 6c.6 3 2.6 5.5 5.5 7M11 6c-.7 3.3-3 6-6.5 7.5"/><path d="M13 20l3.5-8 3.5 8M14.3 17h4.4"/></svg><span class="rl">Language</span><span class="rv" id="langV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="r" data-sw="web"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span class="rl">Web search<small>Looks things up online when it helps</small></span><button class="sw" role="switch" aria-checked="true" aria-label="Web search"></button></div>
