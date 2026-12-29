@@ -124,11 +124,9 @@ export interface Nav {
   openPanel: (view?: PanelView) => void;
   closePanel: () => void;
 
-  /** The composer's `+` window — the mockup's `plusSh()`, "Add to this chat".
-   *  This is the chat's one setup door: Mode, Role, Skill, Thinking, Model, and
-   *  nothing else since Phase 5 (§4.13). What is already attached is read back in
-   *  the panel's Context view, not here — the paperclip is what brings a file
-   *  in. */
+  /** Opens the "Eumae ▾" menu (how Eumae thinks in this chat). The name is
+   *  the old "Add to this chat" window's, kept for its callers; that window
+   *  (AddSheet) was retired Dec 28 when its settings moved into Eumae ▾. */
   openAdd: () => void;
 
   /** What is attached to this chat. Written by App — the one file input and the
@@ -153,7 +151,7 @@ export interface Nav {
    *  the paperclip and the rail's "Attach an item" row (§4.4). Two pickers would
    *  be two readers, and the last time a control grew a second door to the same
    *  room was the bug. */
-  pickFile: () => void;
+  pickFile: (kind?: 'camera' | 'photos' | 'files') => void;
 
   /** Chat threads — owned by App so the drawer ("New chat", "Recent chats")
    *  and the chat screen read the same state. */
@@ -186,7 +184,7 @@ export const NavContext = createContext<Nav>({
   clearRefs: () => {},
   turn: DEFAULT_TURN,
   setTurn: () => {},
-  pickFile: () => {},
+  pickFile: (_kind?: 'camera' | 'photos' | 'files') => {},
   threads: [],
   currentThreadId: null,
   newChat: () => {},

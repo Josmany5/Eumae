@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/shell.css';
+import './styles/menus.css';
 import App from './App';
 import ErrorBoundary from './components/shell/ErrorBoundary';
 import { StoreProvider } from './store/store';

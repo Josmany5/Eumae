@@ -3,7 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from 'react-dom';
 import type { TabId } from './components/shell/tabs';
 import MenuPage from './components/shell/MenuPage';
-import AddSheet from './components/shell/AddSheet';
+import BrainMenu, { BrainTitle } from './components/shell/menus/BrainMenu';
+import { openMenu, menuOpen as mnOpen, resetChat } from './menus';
 import Toast from './components/shell/Toast';
 import Settings from './components/settings/Settings';
 import SignIn from './components/SignIn';
@@ -241,7 +242,6 @@ function Shell() {
   const [panelView, setPanelView] = useState<PanelView>(() => snap.panelView);
   /** What Eumae is holding on this conversation. Local until the files work. */
   const [refs, setRefs] = useState<Ref[]>([]);
-  const [addOpen, setAddOpen] = useState(false);
   /** How Eumae answers on this chat — the `+` menu writes it, the chip above
    *  the input reads it back. */
   const [turn, setTurnState] = useState<Turn>(DEFAULT_TURN);
@@ -254,7 +254,9 @@ function Shell() {
     setPanelOpen(true);
   }, []);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
-  const openAdd = useCallback(() => setAddOpen(true), []);
+  /* `openAdd` used to open the old "Add to this chat" window (AddSheet, retired
+     Dec 28). Its settings now live in the "Eumae ▾" menu, so "/" opens that. */
+  const openAdd = useCallback(() => openMenu('brain'), []);
   const setTurn = useCallback(
     (patch: Partial<Turn>) => setTurnState((t) => ({ ...t, ...patch })),
     [],
@@ -265,7 +267,39 @@ function Shell() {
    *  today (§4.4). Two inputs would be two readers, and the last time a control
    *  grew a second door to one room that was the bug. */
   const fileRef = useRef<HTMLInputElement>(null);
-  const pickFile = useCallback(() => fileRef.current?.click(), []);
+  /* The + menu's three tiles open the same input with the picker each one
+     means (Dec 28): Camera straight to the camera, Photos the photo and
+     video library, Files everything. Set just before the click, so every
+     door still opens one node. After a pick from the + menu the composer
+     takes focus back, so the keyboard returns. */
+  const refocus = useRef(false);
+  const pickFile = useCallback((kind?: 'camera' | 'photos' | 'files') => {
+    const el = fileRef.current;
+    if (!el) return;
+    if (kind === 'camera') {
+      el.accept = 'image/*';
+      el.setAttribute('capture', 'environment');
+    } else if (kind === 'photos') {
+      el.accept = 'image/*,video/*';
+      el.removeAttribute('capture');
+    } else {
+      el.removeAttribute('accept');
+      el.removeAttribute('capture');
+    }
+    refocus.current = !!kind;
+    el.click();
+  }, []);
+  const backToInput = useCallback(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    document.getElementById('composer-input')?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    const el = fileRef.current;
+    if (!el) return;
+    el.addEventListener('cancel', backToInput);
+    return () => el.removeEventListener('cancel', backToInput);
+  }, [backToInput]);
 
   /* Attaching opens nothing but the panel's own list — it never opens the panel.
      That was the bug when the add door and the context door both landed in the
@@ -273,7 +307,6 @@ function Shell() {
      not also a way to open it. */
   const attach = useCallback(
     (r: Ref) => {
-      setAddOpen(false);
       if (refs.some((x) => x.label === r.label)) {
         notify(`Already attached: ${r.label}`);
         return;
@@ -304,6 +337,7 @@ function Shell() {
       const file = e.target.files?.[0];
       // Cleared first: picking the same file twice otherwise fires nothing.
       e.target.value = '';
+      backToInput();
       if (!file) return;
       try {
         const upload = await saveUpload(file);
@@ -316,7 +350,7 @@ function Shell() {
         notify('Could not read that file.');
       }
     },
-    [attach, notify],
+    [attach, notify, backToInput],
   );
 
   /* ── Rooms (sheets) ── */
@@ -399,11 +433,6 @@ function Shell() {
     setSettingsOpen(true);
   }, []);
 
-  /* The `+` window's one page door: building a role, as a full page. */
-  const onCreateRole = useCallback((name?: string) => {
-    setStack([name ? { page: 'role', arg: name } : { page: 'role' }]);
-  }, []);
-
   /* Chat threads — App owns them so the drawer ("New chat", "Recent chats")
      and ChatScreen read the same state. */
   const [threads, setThreads] = useState<Thread[]>(() => snap.threads);
@@ -431,6 +460,7 @@ function Shell() {
   }, []);
 
   const newChat = useCallback(() => {
+    resetChat();
     const fresh = createThread();
     setCurrentThreadId(fresh.id);
     setCurrentId(fresh.id);
@@ -439,11 +469,12 @@ function Shell() {
   }, [goTab]);
 
   const switchThread = useCallback((id: string) => {
+    if (id !== currentThreadId) resetChat();
     setCurrentThreadId(id);
     setCurrentId(id);
     setMenuOpen(false);
     goTab('chat');
-  }, [goTab]);
+  }, [goTab, currentThreadId]);
 
   /* Delete never asks: the chat goes, the toast offers Undo, and Undo puts
      it back and reopens it if it was the one on screen. */
@@ -583,7 +614,7 @@ function Shell() {
   /* The rail is not a modal over the chat: no dim, and the chat around it
      keeps its gestures (a swipe right there closes the rail). The menu is not
      over it either but under it, uncovered by the card moving away. */
-  const anyOver = !!room || stack.length > 0 || settingsOpen || addOpen;
+  const anyOver = !!room || stack.length > 0 || settingsOpen;
 
   /* ── Springs (Dec 27) ──
      The chat card (menu) and the rail move on springs (spring.ts), not on a CSS
@@ -932,6 +963,9 @@ function Shell() {
 
   const chatGesture = (e: TouchEvent): TouchGesture | null => {
     if (anyOver) return null;
+    /* A menu open over the chat (+ or Eumae ▾) owns its own swipes. */
+    if (mnOpen()) return null;
+    if ((e.target as Element | null)?.closest?.('.mnCard')) return null;
     /* The card on its way (opening or closing): the finger catches it where it
        is and carries it either way. A touch that lets go without dragging —
        a tap on the bit still showing — brings it home. */
@@ -1135,7 +1169,8 @@ function Shell() {
   /* Escape closes the top-most thing, one at a time. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || settingsOpen || addOpen || panelOpen) return;
+      if (e.key !== 'Escape' || settingsOpen || panelOpen) return;
+      if (mnOpen()) return openMenu(null);
       if (room) return sheetStack.length ? sheetBack() : closeRoom();
       if (stack.length) return back();
       if (menuOpen) return setMenuOpen(false);
@@ -1144,7 +1179,7 @@ function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, addOpen, panelOpen, room, sheetStack.length, stack.length, menuOpen, railOpen, barOpen, sheetBack, closeRoom, back]);
+  }, [settingsOpen, panelOpen, room, sheetStack.length, stack.length, menuOpen, railOpen, barOpen, sheetBack, closeRoom, back]);
 
   /* Every open or close of a shell surface slides for MOVE_MS: mark the shell
      as moving for that long (drag.ts), from a tap as much as from a drag. Runs
@@ -1187,17 +1222,21 @@ function Shell() {
         />
         <div className="col shChat" ref={chatCol} aria-hidden={menuOpen || undefined}>
           <header className="shTop">
-            <button className="shIconBtn" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen}>
+            <button className="shIconBtn" onClick={() => { openMenu(null); setMenuOpen(true); }} aria-label="Open menu" aria-expanded={menuOpen}>
               {SH_ICONS.menu}
             </button>
-            <div className="shTopT" />
-            <button className="shIconBtn" onClick={() => setRailOpen((o) => !o)} aria-label="Open the Console rail" aria-expanded={railOpen}>
+            <div className="shTopT">
+              <BrainTitle />
+            </div>
+            <button className="shIconBtn" onClick={() => { openMenu(null); setRailOpen((o) => !o); }} aria-label="Open the Console rail" aria-expanded={railOpen}>
               {SH_ICONS.tool}
             </button>
           </header>
           <main id="mn" className="tab-chat">
             <ChatScreen />
           </main>
+          {/* The chat blurs a little under an open menu; a tap on it closes the menu. */}
+          <div className="mnScrim" onClick={() => openMenu(null)} />
           <ShortcutBar
             ctl={barCtl}
             open={barOpen}
@@ -1230,7 +1269,7 @@ function Shell() {
         />
 
         <Settings open={settingsOpen} view={settingsView} onView={setSettingsView} onClose={() => setSettingsOpen(false)} notify={notify} />
-        <AddSheet open={addOpen} onClose={() => setAddOpen(false)} onCreateRole={onCreateRole} />
+        <BrainMenu />
 
         {/* `accept` is what puts Photo library / Take photo / Choose file on
             screen: that list is the OS picker, not a menu we draw. No accept

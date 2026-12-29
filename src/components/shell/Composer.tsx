@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useNav } from '../../nav';
 import { armVisibility, stopListening, toggleMic, type VoiceTyping } from '../../voice';
+import { openMenu, useMenu } from '../../menus';
+import PlusMenu from './menus/PlusMenu';
 
 interface ComposerProps {
   /** `byVoice` is true when the mic sent this rather than the keyboard — the
@@ -35,7 +37,8 @@ interface ComposerProps {
  *  time round: `+` sets the chat up and never attaches anything, and the
  *  paperclip brings a photo or PDF into this message. */
 export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', generating = false, onStop }: ComposerProps) {
-  const { pickFile, notify, refs, detach } = useNav();
+  const { notify, refs, detach, openAdd } = useNav();
+  const menu = useMenu();
   const [text, setTextState] = useState('');
   const [micOn, setMicOn] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -268,10 +271,21 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
       )}
 
       <div className={'cmp' + (text.trim() || refs.length ? ' ready' : '') + (micOn ? ' listening' : '')} ref={barRef}>
-        {/* + adds files now: photos, camera, PDFs (his call, Dec 28). The old
-            context/mode menu behind + is parked until we design it again. No
-            circle; a bigger glyph. It keeps the keyboard up (his report, Dec 28). */}
-        <button className="cmpIcon cmpPlus" data-press="keep" onMouseDown={keepFocus} onClick={pickFile} aria-label="Add a photo or file" title="Add a photo or file">
+        {/* + opens the + menu (Dec 28, his approved mock): Camera, Photos,
+            Files, then Library, Connectors and Skills. No circle; a bigger
+            glyph. It keeps the keyboard up (his report, Dec 28). */}
+        <button
+          className="cmpIcon cmpPlus"
+          data-press="keep"
+          onMouseDown={keepFocus}
+          onClick={(e) => {
+            e.stopPropagation();
+            openMenu(menu === 'plus' ? null : 'plus');
+          }}
+          aria-label="Add to this message"
+          aria-expanded={menu === 'plus'}
+          title="Add to this message"
+        >
           <Icon name="pls" />
         </button>
 
@@ -292,6 +306,12 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
           onBlur={release}
           onChange={(e) => {
             const value = e.target.value;
+            /* "/" in an empty box opens the Eumae ▾ menu. */
+            if (value === '/' && !field.current) {
+              setText('');
+              openAdd();
+              return;
+            }
             setText(value);
             const el = e.currentTarget;
             el.style.height = 'auto';
@@ -334,6 +354,7 @@ export default function Composer({ onSend, busy, placeholder = 'Ask Eumae', gene
         </button>
       </div>
 
+      <PlusMenu />
       {/* The month's AI usage, one slim line under the box. Percentage only. */}
     </div>
   );
