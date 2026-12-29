@@ -260,62 +260,118 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 #plusCard.hasSel .pg[data-pg=main]{ padding-bottom:67px; }
 .fnote{ font-size:12px; color:var(--x-muted); text-align:center; padding:12px 10px 2px; line-height:1.35; }
 
-/* Brain card: one compact row per setting, in small groups (like Settings). */
-.bs{ padding:8px 16px 2px; }
-.bs + .bs{ padding-top:8px; }
-.bh{ font-size:12.5px; font-weight:600; color:var(--x-muted); margin:0 0 6px 2px; }
-.bd{ font-size:13px; color:var(--x-muted); margin:6px 2px 0; min-height:18px; line-height:1.35; transition:opacity .15s ease; }
-.bgrp{ padding:0 6px; }
-.bgh{ font-size:12px; font-weight:600; color:var(--x-muted); padding:8px 12px 2px; line-height:16px; }
-.bgrp:first-child .bgh{ padding-top:11px; }
-.br{ position:relative; min-height:43px; padding:4px 10px; gap:11px; font-size:15.5px; border-radius:11px; }
-.br + .br::before, .vrow + .vrow::before{ content:""; position:absolute; left:42px; right:10px; top:0; height:1px; background:var(--x-border); pointer-events:none; }
-.vrow + .vrow::before{ left:12px; }
-.br .ri{ width:20px; height:20px; }
-.br .rl{ line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.br .rl small{ font-size:12px; margin-top:0; line-height:1.3; }
-.br .rv{ font-size:14.5px; max-width:44%; overflow:hidden; text-overflow:ellipsis; }
-.br .cv{ width:14px; height:14px; margin-left:-5px; }
-.sw{ position:relative; width:44px; height:27px; border-radius:14px; background:var(--card3); flex:none; transition:background .25s ease; }
-.sw::after{ content:""; position:absolute; left:2px; top:2px; width:23px; height:23px; border-radius:50%; background:#fff; box-shadow:0 2px 4px rgba(0,0,0,.3);
+/* Brain card. */
+.bs{ padding:12px 16px 4px; }
+.bs + .bs{ padding-top:10px; }
+.bh{ font-size:13px; font-weight:600; color:var(--x-muted); margin:0 0 7px 2px; }
+.bd{ font-size:13.5px; color:var(--x-muted); margin:7px 2px 0; min-height:19px; transition:opacity .15s ease; }
+.pers{ display:flex; gap:4px; overflow-x:auto; touch-action:pan-x; padding:2px 12px 4px; scrollbar-width:none; overscroll-behavior:contain; }
+.pers::-webkit-scrollbar{ display:none; }
+.pt{ flex:none; width:64px; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12.5px; font-weight:600; color:var(--x-muted); text-align:center; line-height:1.2; padding-bottom:2px; }
+.pt .pc{ position:relative; width:54px; height:54px; border-radius:50%; background:var(--x-surface-2); border:1.5px solid var(--x-border); display:flex; align-items:center; justify-content:center; color:var(--x-text);
+  transition:border-color .2s ease, background .2s ease, transform .16s ease; }
+.pt .pc svg{ width:23px; height:23px; }
+.pt:active .pc{ transform:scale(.94); }
+.pt.on{ color:var(--x-text); }
+.pt.on .pc{ border-color:var(--x-accent); background:var(--x-accent-soft); color:var(--x-accent); }
+.pt .badge{ position:absolute; right:-3px; bottom:-3px; width:20px; height:20px; border-radius:50%; background:var(--x-accent); color:var(--x-on-accent);
+  border:2px solid var(--x-sheet); display:flex; align-items:center; justify-content:center; opacity:0; transform:scale(.6); transition:opacity .18s ease, transform .25s var(--sh-ease); }
+.pt .badge svg{ width:11px; height:11px; stroke-width:3.2; }
+.pt.on .badge{ opacity:1; transform:none; }
+.pt.new .pc{ border-style:dashed; border-color:var(--x-border-2); background:none; color:var(--x-muted); }
+.brows{ padding:6px 6px 8px; }
+.brows .r{ min-height:48px; }
+.sw{ position:relative; width:51px; height:31px; border-radius:16px; background:var(--card3); flex:none; transition:background .25s ease; }
+.sw::after{ content:""; position:absolute; left:2px; top:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 2px 4px rgba(0,0,0,.3);
   transition:transform .3s var(--sh-ease); }
 .sw[aria-checked="true"]{ background:var(--x-accent); }
-.sw[aria-checked="true"]::after{ transform:translateX(17px); }
-/* Checked lists on the sub-pages: one line name, one grey line, a check on the current one. */
-.ckl{ padding:0 6px 8px; }
-.vrow{ position:relative; min-height:48px; padding:5px 12px; font-size:15.5px; }
-.vrow .rl small{ font-size:12.5px; }
-.vrow .ck{ width:18px; height:18px; color:var(--x-accent); stroke-width:2.6; flex:none; opacity:0; transition:opacity .18s ease; }
+.sw[aria-checked="true"]::after{ transform:translateX(20px); }
+.vrow .ck{ width:20px; height:20px; color:var(--x-accent); stroke-width:2.6; flex:none; opacity:0; transition:opacity .18s ease; }
 .vrow.on .ck{ opacity:1; }
-.vrow.newp{ color:var(--x-accent); }
-.vrow.newp .ri{ width:20px; height:20px; color:var(--x-accent); margin-right:-2px; }
-.spd{ padding:4px 16px 14px; }
+.spd{ padding:6px 16px 16px; }
 .rng{ width:100%; margin:4px 0 0; -webkit-appearance:none; appearance:none; height:28px; background:none; touch-action:none; }
 .rng::-webkit-slider-runnable-track{ height:4px; border-radius:2px; background:linear-gradient(to right, var(--x-accent) var(--p,50%), var(--card3) var(--p,50%)); }
-.rng::-webkit-slider-thumb{ -webkit-appearance:none; width:24px; height:24px; border-radius:50%; background:#fff; margin-top:-10px; box-shadow:0 2px 6px rgba(0,0,0,.4); }
+.rng::-webkit-slider-thumb{ -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:#fff; margin-top:-11px; box-shadow:0 2px 6px rgba(0,0,0,.4); }
 .rng::-moz-range-track{ height:4px; border-radius:2px; background:var(--card3); }
 .rng::-moz-range-progress{ height:4px; border-radius:2px; background:var(--x-accent); }
-.rng::-moz-range-thumb{ width:24px; height:24px; border-radius:50%; background:#fff; border:0; }
+.rng::-moz-range-thumb{ width:26px; height:26px; border-radius:50%; background:#fff; border:0; }
 .spdL{ display:flex; justify-content:space-between; font-size:13px; color:var(--x-muted); font-weight:500; }
 .spdL span.on{ color:var(--x-text); font-weight:600; }
+.iniL{ display:grid; grid-template-columns:1fr 1fr 1fr; }
+.iniL button{ font-size:13px; color:var(--x-muted); font-weight:500; padding:2px 0 0; white-space:nowrap; transition:color .2s ease; }
+.iniL button:nth-child(1){ text-align:left; } .iniL button:nth-child(2){ text-align:center; } .iniL button:nth-child(3){ text-align:right; }
+.iniL button.on{ color:var(--x-text); font-weight:600; }
+.iniGo{ min-height:40px !important; margin:2px -10px 0; width:calc(100% + 20px) !important; padding:6px 10px !important; font-size:15px !important; font-weight:600 !important; color:var(--x-accent); }
+.iniGo .cv{ color:var(--x-accent) !important; }
 /* Initiative sub-page: the six behaviors the current stop sets. */
-.iniLbl{ padding:8px 18px 2px !important; }
-.iniList{ padding:0 6px; }
-.iniB{ padding:7px 12px; border-top:1px solid var(--x-border); }
+.iniList{ padding:4px 6px 0; }
+.iniB{ padding:9px 12px; border-top:1px solid var(--x-border); }
 .iniB:first-child{ border-top:0; }
-.iniK{ font-size:12px; font-weight:600; color:var(--x-muted); line-height:1.3; }
-.iniV{ font-size:14.5px; font-weight:500; color:var(--x-text); line-height:1.35; margin-top:1px; transition:opacity .15s ease; }
+.iniK{ font-size:12.5px; font-weight:600; color:var(--x-muted); line-height:1.3; }
+.iniV{ font-size:15px; font-weight:500; color:var(--x-text); line-height:1.35; margin-top:2px; transition:opacity .15s ease; }
 .bsm{ font-size:11.5px; text-wrap:balance; color:var(--x-muted); opacity:.8; margin:3px 2px 0; line-height:1.35; }
 /* Permissions sub-page. */
-.psub{ font-size:12.5px; color:var(--x-muted); opacity:.85; margin:-4px 2px 7px; line-height:1.3; }
-.pfn{ padding:10px 18px 14px; margin:0; }
-/* Instructions sub-page. */
-.instP textarea.field{ display:block; width:calc(100% - 24px); height:96px; margin:2px 12px 4px; padding:10px 12px; resize:none; line-height:1.4; font-size:15px; }
-/* Every brain page scrolls inside when taller than the room above the input bar. */
-#brainCard .pg{ max-height:var(--brainMax,640px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+.psub{ font-size:12.5px; color:var(--x-muted); opacity:.85; margin:-4px 2px 8px; line-height:1.3; }
+.pfn{ padding:12px 18px 16px; margin:0; }
+/* Instructions row: tap to open a small field under it. */
+#instRow .cv{ transform:rotate(90deg); transition:transform var(--sh-dur) var(--sh-ease); }
+#instRow.on .cv{ transform:rotate(-90deg); }
+.instX{ display:grid; grid-template-rows:0fr; transition:grid-template-rows var(--sh-dur) var(--sh-ease); }
+.instX.on{ grid-template-rows:1fr; }
+.instX > div{ overflow:hidden; min-height:0; }
+.instX textarea.field{ display:block; width:calc(100% - 24px); height:62px; margin:3px 12px 8px; padding:9px 12px; resize:none; line-height:1.35; font-size:15px; }
+/* Brain card scrolls inside when taller than the room above the input bar. */
+#brainCard .pg[data-pg=main]{ max-height:var(--brainMax,640px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
   transition:transform var(--sh-dur) var(--sh-ease), opacity .22s ease, max-height var(--sh-dur) var(--sh-ease); }
-#brainCard .pg::-webkit-scrollbar{ display:none; }
-#brainCard .pg[data-pg=main]{ padding-bottom:6px; }
+#brainCard .pg[data-pg=main]::-webkit-scrollbar{ display:none; }
+#brainCard .pg[data-pg=main] > :last-child{ padding-bottom:10px; }
+/* Brain card keeps its own roomier rows (the + card's rows are compact). */
+#brainCard .r{ min-height:50px; padding:8px 10px; }
+#brainCard .brows .r{ min-height:48px; }
+#brainCard .list .r{ min-height:50px; padding:8px 10px; font-size:16px; }
+#brainCard .list .r .rl small{ font-size:13px; }
+/* Model / Thinking / Answer length: one row each, tap for a small dropdown. */
+.ddRows{ padding:8px 6px 0; }
+.r.dd{ gap:11px; }
+.r.dd .rl small{ font-size:12.5px; letter-spacing:-.005em; transition:opacity .15s ease; }
+.r.dd .cv{ width:14px; height:14px; transition:transform var(--sh-dur) var(--sh-ease); }
+.r.dd.ddOpen{ background:var(--sh-field); }
+.r.dd.ddOpen .cv{ transform:rotate(180deg); }
+.ddCatch{ position:fixed; inset:0; z-index:44; display:none; }
+.ddCatch.on{ display:block; }
+.ddMenu{ position:fixed; z-index:45; width:min(322px, calc(100vw - 32px)); padding:5px; border-radius:18px; background:var(--x-surface-2); border:1px solid var(--x-border-2);
+  box-shadow:0 14px 40px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.3); color:var(--x-text);
+  opacity:0; visibility:hidden; pointer-events:none; transform:translateY(-4px) scale(.96); transform-origin:calc(100% - 20px) 0;
+  transition:opacity .16s ease, transform var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
+.ddMenu.up{ transform-origin:calc(100% - 20px) 100%; transform:translateY(4px) scale(.96); }
+.ddMenu.on{ opacity:1; visibility:visible; pointer-events:auto; transform:none; transition:opacity .14s ease, transform var(--sh-dur) var(--sh-ease), visibility 0s; }
+.ddO{ display:flex; align-items:center; gap:10px; width:100%; padding:8px 10px 8px 12px; border-radius:13px; text-align:left; }
+.ddO:active{ background:rgba(255,255,255,.07); }
+.ddO .rl{ flex:1; min-width:0; font-size:15.5px; font-weight:600; line-height:1.3; }
+.ddO .rl small{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; font-weight:400; color:var(--x-muted); line-height:1.3; margin-top:1px; }
+.ddO .ck{ width:18px; height:18px; stroke-width:2.6; color:var(--x-text); flex:none; opacity:0; }
+.ddO.on .ck{ opacity:1; }
+
+/* Add connectors: its own sheet, up from the bottom over the + card. */
+.shScrim{ position:fixed; inset:0 0 var(--kbdH,0px) 0; z-index:35; background:rgba(0,0,0,.38); opacity:0; pointer-events:none; transition:opacity var(--sh-dur) var(--sh-ease); }
+body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
+#addSheet{ position:fixed; z-index:36; left:0; right:0; top:auto; bottom:var(--kbdH,0px); max-width:620px; margin:0 auto;
+  height:min(700px, calc(100dvh - 72px - var(--kbdH,0px))); border-radius:26px 26px 0 0; border-bottom:0; touch-action:none;
+  opacity:1; transform:translateY(calc(100% + 40px));
+  transition:transform var(--sh-dur) var(--sh-ease), bottom var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s linear var(--sh-dur); }
+#addSheet.open{ transform:none; transition:transform var(--sh-dur) var(--sh-ease), bottom var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s; }
+#addSheet .pg[data-pg=main]{ height:100%; display:flex; flex-direction:column; padding-bottom:env(safe-area-inset-bottom); }
+.grab{ width:38px; height:5px; border-radius:3px; background:rgba(255,255,255,.22); margin:8px auto 0; flex:none; }
+.shHd{ flex:none; margin:0; padding:10px 16px 12px; text-align:center; font-size:17px; font-weight:600; letter-spacing:-.01em; }
+#addSheet .pk{ flex:none; padding:0 14px 4px; }
+#addSheet .list{ flex:1; min-height:0; padding:2px 8px 16px; }
+#addSheet .r.ad{ min-height:58px; padding:7px 8px; gap:12px; }
+#addSheet .r.ad .appIc{ width:36px; height:36px; border-radius:10px; }
+#addSheet .r.ad .appIc svg{ width:19px; height:19px; }
+#addSheet .r.ad .rl{ font-size:16px; }
+#addSheet .r.ad .rl small{ font-size:13px; }
+.r.addc{ color:var(--x-accent); font-weight:600; }
+.r.addc .ri{ color:var(--x-accent); }
 
 /* Legend + toast. */
 #legend{ position:fixed; z-index:30; right:12px; top:calc(env(safe-area-inset-top) + 94px); width:min(330px, calc(100vw - 24px)); border-radius:22px;
@@ -394,9 +450,6 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 
       <div class="pg" data-pg="conns" hidden>
         <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Connectors</h3></div>
-        <div class="pk">
-          <div class="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input class="field" id="connQ" placeholder="Search apps" autocomplete="off"></div>
-        </div>
         <div class="list" id="connList"></div>
       </div>
 
@@ -431,87 +484,85 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 <!-- MENU 2: the brain -->
 <section class="fcard" id="brainCard" aria-label="How Eumae thinks">
   <div class="pg cur" data-pg="main">
-    <div class="bgrp"><div class="bgh">Answers</div>
-      <button class="r br" data-go="model"><svg class="i ri" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></svg><span class="rl">Model</span><span class="rv" id="modelV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="r br" data-go="think"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="rl">Thinking</span><span class="rv" id="thinkV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="r br" data-go="len"><svg class="i ri" viewBox="0 0 24 24"><path d="M5 6h14M5 10h14M5 14h9M5 18h6"/></svg><span class="rl">Answer length</span><span class="rv" id="lenV">Normal</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <div class="ddRows">
+      <button class="r dd" data-dd="model" aria-haspopup="listbox" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></svg><span class="rl">Model<small id="modelD"></small></span><span class="rv" id="modelV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="r dd" data-dd="think" aria-haspopup="listbox" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="rl">Thinking<small id="thinkD"></small></span><span class="rv" id="thinkV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="r dd" data-dd="len" aria-haspopup="listbox" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><path d="M5 6h14M5 10h14M5 14h9M5 18h6"/></svg><span class="rl">Answer length<small id="lenD"></small></span><span class="rv" id="lenV">Normal</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     </div>
-    <div class="bgrp"><div class="bgh">Style</div>
-      <button class="r br" data-go="pers"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.8 14.2c1.6 1.7 4.8 1.7 6.4 0M9.3 9.8h.01M14.7 9.8h.01"/></svg><span class="rl">Personality</span><span class="rv" id="persV">Default</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="r br" data-go="ini"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 17l5.5-5.5 3.5 3.5L20 8"/><path d="M15 8h5v5"/></svg><span class="rl">Initiative</span><span class="rv" id="iniVal">Team up</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="r br" data-go="inst"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span class="rl">Instructions for this chat</span><span class="rv" id="instV">None</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <div class="bs" style="padding-left:0;padding-right:0"><div class="bh" style="margin-left:18px">Personality</div>
+      <div class="pers" id="pers"></div></div>
+    <div class="bs"><div class="bh">Initiative</div>
+      <input type="range" class="rng iniR" min="0" max="2" step="1" value="1" aria-label="Initiative">
+      <div class="iniL"><button data-s="0">Guide me</button><button data-s="1">Team up</button><button data-s="2">Take the lead</button></div>
+      <div class="bd" id="iniD"></div>
+      <button class="r iniGo" data-go="ini"><span class="rl">What changes</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="div" style="margin-top:6px"></div>
+    <div class="brows">
+      <button class="r" data-go="perm"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.3c0 4.3-2.9 7.6-7 8.9-4.1-1.3-7-4.6-7-8.9V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><span class="rl">Permissions</span><span class="rv" id="permV">Ask</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="r" id="instRow" aria-expanded="false"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span class="rl">Instructions for this chat<small id="instV" hidden></small></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="instX" id="instX"><div><textarea class="field" id="instIn" rows="2" placeholder="e.g. keep it short, Spanish only" autocomplete="off"></textarea></div></div>
+      <button class="r" data-go="voice"><svg class="i ri" viewBox="0 0 24 24"><path d="M6 10v4M10 7v10M14 4.5v15M18 9v6"/></svg><span class="rl">Voice</span><span class="rv" id="voiceV">Andrew</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="r" data-go="lang"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 6h9M8.5 4v2M6 6c.6 3 2.6 5.5 5.5 7M11 6c-.7 3.3-3 6-6.5 7.5"/><path d="M13 20l3.5-8 3.5 8M14.3 17h4.4"/></svg><span class="rl">Language</span><span class="rv" id="langV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="r" data-sw="web"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span class="rl">Web search<small>Looks things up online when it helps</small></span><button class="sw" role="switch" aria-checked="true" aria-label="Web search"></button></div>
+      <div class="r" data-sw="mem"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 4.5a5 5 0 0 0-5 5c0 1.8.9 2.9 1.8 3.9.7.8 1.2 1.5 1.2 2.6h4c0-1.1.5-1.8 1.2-2.6.9-1 1.8-2.1 1.8-3.9a5 5 0 0 0-5-5zM10 19.5h4"/></svg><span class="rl">Use memory in this chat</span><button class="sw" role="switch" aria-checked="true" aria-label="Use memory in this chat"></button></div>
+      <div class="r" data-sw="temp"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 2.6"/></svg><span class="rl">Temporary chat<small>Won't be saved or remembered</small></span><button class="sw" role="switch" aria-checked="false" aria-label="Temporary chat"></button></div>
     </div>
-    <div class="bgrp"><div class="bgh">Rules</div>
-      <button class="r br" data-go="perm"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.3c0 4.3-2.9 7.6-7 8.9-4.1-1.3-7-4.6-7-8.9V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><span class="rl">Permissions</span><span class="rv" id="permV">Ask</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <div class="r br" data-sw="web"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span class="rl">Web search<small>Looks things up online when it helps</small></span><button class="sw" role="switch" aria-checked="true" aria-label="Web search"></button></div>
-      <div class="r br" data-sw="mem"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 4.5a5 5 0 0 0-5 5c0 1.8.9 2.9 1.8 3.9.7.8 1.2 1.5 1.2 2.6h4c0-1.1.5-1.8 1.2-2.6.9-1 1.8-2.1 1.8-3.9a5 5 0 0 0-5-5zM10 19.5h4"/></svg><span class="rl">Use memory in this chat</span><button class="sw" role="switch" aria-checked="true" aria-label="Use memory in this chat"></button></div>
-      <div class="r br" data-sw="temp"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 2.6"/></svg><span class="rl">Temporary chat<small>Won't be saved or remembered</small></span><button class="sw" role="switch" aria-checked="false" aria-label="Temporary chat"></button></div>
-    </div>
-    <div class="bgrp"><div class="bgh">Voice</div>
-      <button class="r br" data-go="voice"><svg class="i ri" viewBox="0 0 24 24"><path d="M6 10v4M10 7v10M14 4.5v15M18 9v6"/></svg><span class="rl">Voice</span><span class="rv" id="voiceV">Andrew</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="r br" data-go="lang"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 6h9M8.5 4v2M6 6c.6 3 2.6 5.5 5.5 7M11 6c-.7 3.3-3 6-6.5 7.5"/><path d="M13 20l3.5-8 3.5 8M14.3 17h4.4"/></svg><span class="rl">Language</span><span class="rv" id="langV">Auto</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-    </div>
-  </div>
-  <div class="pg" data-pg="model" hidden>
-    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Model</h3></div>
-    <div class="ckl" data-ch="model"></div>
-  </div>
-  <div class="pg" data-pg="think" hidden>
-    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Thinking</h3></div>
-    <div class="ckl" data-ch="think"></div>
-  </div>
-  <div class="pg" data-pg="len" hidden>
-    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Answer length</h3></div>
-    <div class="ckl" data-ch="len"></div>
-  </div>
-  <div class="pg" data-pg="pers" hidden>
-    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Personality</h3></div>
-    <div class="ckl" data-ch="pers"></div>
-  </div>
-  <div class="pg" data-pg="ini" hidden>
-    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Initiative</h3></div>
-    <div class="ckl" data-ch="ini"></div>
-    <div class="lbl iniLbl" id="iniLbl">What changes</div>
-    <div class="iniList" id="iniList"></div>
-    <div class="bsm pfn">Permissions still sets the limits. Take the lead only does what Permissions allows without asking.</div>
-  </div>
-  <div class="pg instP" data-pg="inst" hidden>
-    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Instructions for this chat</h3></div>
-    <textarea class="field" id="instIn" rows="3" placeholder="e.g. keep it short, Spanish only" autocomplete="off"></textarea>
-    <div class="bsm pfn" style="padding-top:4px">Only for this chat. Leave it empty for none.</div>
-  </div>
-  <div class="pg" data-pg="perm" hidden>
-    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Permissions</h3></div>
-    <div class="bs" style="padding-top:4px"><div class="bh">Inside Eumae</div>
-      <div class="psub">Tasks, notes, goals, calendar in Eumae, edits and deletes</div>
-      <div class="seg slim" data-set="pIn"><span class="knob"></span><button data-v="Ask">Ask</button><button data-v="Always">Always</button><button data-v="Never">Never</button></div>
-      <div class="bd" id="pInD"></div></div>
-    <div class="bs"><div class="bh">Outside Eumae</div>
-      <div class="psub">Email and messages, Google Calendar, sharing, spending</div>
-      <div class="seg slim" data-set="pOut"><span class="knob"></span><button data-v="Ask">Ask</button><button data-v="Never">Never</button></div>
-      <div class="bd" id="pOutD"></div></div>
-    <div class="bs"><div class="bh">How Eumae asks</div>
-      <div class="seg slim" data-set="pHow"><span class="knob"></span><button data-v="Card">Card</button><button data-v="Text">Text</button></div>
-      <div class="bd" id="pHowD"></div></div>
-    <div class="bsm pfn">Emptying Trash, deleting forever and deleting your account always ask. These apply everywhere, same as Settings → Permissions.</div>
   </div>
   <div class="pg" data-pg="voice" hidden>
     <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Voice</h3></div>
-    <div class="ckl" id="voiceList"></div>
+    <div class="list" id="voiceList"></div>
     <div class="div"></div>
     <div class="spd"><div class="bh" style="margin:10px 0 0 0">Speed</div>
       <input type="range" class="rng" id="speed" min="0" max="2" step="1" value="1" aria-label="Speed">
       <div class="spdL" id="speedL"><span data-s="0">Slow</span><span data-s="1">Normal</span><span data-s="2">Fast</span></div></div>
   </div>
+  <div class="pg" data-pg="perm" hidden>
+    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Permissions</h3></div>
+    <div class="bs" style="padding-top:4px"><div class="bh">Inside Eumae</div>
+      <div class="psub">Tasks, notes, goals, calendar in Eumae, edits and deletes</div>
+      <div class="seg" data-set="pIn"><span class="knob"></span><button data-v="Ask">Ask</button><button data-v="Always">Always</button><button data-v="Never">Never</button></div>
+      <div class="bd" id="pInD"></div></div>
+    <div class="bs"><div class="bh">Outside Eumae</div>
+      <div class="psub">Email and messages, Google Calendar, sharing, spending</div>
+      <div class="seg" data-set="pOut"><span class="knob"></span><button data-v="Ask">Ask</button><button data-v="Never">Never</button></div>
+      <div class="bd" id="pOutD"></div></div>
+    <div class="bs"><div class="bh">How Eumae asks</div>
+      <div class="seg" data-set="pHow"><span class="knob"></span><button data-v="Card">Card</button><button data-v="Text">Text</button></div>
+      <div class="bd" id="pHowD"></div></div>
+    <div class="bsm pfn">Emptying Trash, deleting forever and deleting your account always ask. These apply everywhere, same as Settings → Permissions.</div>
+  </div>
+  <div class="pg" data-pg="ini" hidden>
+    <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Initiative</h3></div>
+    <div class="bs" style="padding-top:2px">
+      <input type="range" class="rng iniR" min="0" max="2" step="1" value="1" aria-label="Initiative">
+      <div class="iniL"><button data-s="0">Guide me</button><button data-s="1">Team up</button><button data-s="2">Take the lead</button></div></div>
+    <div class="iniList" id="iniList"></div>
+    <div class="bsm pfn">Permissions still sets the limits. Take the lead only does what Permissions allows without asking.</div>
+  </div>
   <div class="pg" data-pg="lang" hidden>
     <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Language</h3></div>
-    <div class="ckl" id="langList"></div>
+    <div class="list" id="langList"></div>
+  </div>
+</section>
+
+<!-- Model / Thinking / Answer length dropdown -->
+<div class="ddCatch" id="ddCatch"></div>
+<div class="ddMenu" id="ddMenu" role="listbox"></div>
+
+<!-- Add connectors: its own sheet over the + card -->
+<div class="shScrim" id="addScrim"></div>
+<section class="fcard" id="addSheet" aria-label="Add connectors">
+  <div class="pg cur" data-pg="main">
+    <div class="grab"></div>
+    <h3 class="shHd">Add connectors</h3>
+    <div class="pk"><div class="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input class="field" id="addQ" placeholder="Search apps" autocomplete="off"></div></div>
+    <div class="list" id="addList"></div>
   </div>
 </section>
 
 <section class="fcard" id="legend" aria-label="What these menus are">
-  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs. <b>Connectors</b> shows your <b>Connected</b> apps (Gmail, Calendar) at the top: each opens as a mini panel whose buttons start a task and whose emails, contacts, events or files can be picked. Below, <b>Add connectors</b> lists apps you can add (Google Drive, Outlook Mail and Calendar, Notion, Slack, GitHub, Spotify, Apple Health, Finance); tap <b>Connect</b> and it moves up into Connected with its own mini panel. <b>Search apps</b> finds one fast, and <b>Manage in Settings</b> is at the bottom. <b>Skills</b> adds a skill. In Library, Connectors and Skills you can <b>pick several things</b>, even from different places: tap each one to tick its circle, then tap <b>Attach</b> at the bottom to add them all at once (or <b>Clear</b> to start over). Each thing you attach shows as a chip above the input bar.</p>
-  <p style="margin-top:10px"><b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat, one short row per setting with its current value on the right. <b>Answers</b>: which <b>Model</b>, how long it <b>thinks</b>, how long its <b>answers</b> are. <b>Style</b>: its <b>Personality</b>, its <b>Initiative</b> (how much Eumae takes the lead, from <b>Guide me</b>: asks first and goes step by step, to <b>Take the lead</b>: guesses, does it all and follows up, always within Permissions; its page shows the six things each stop changes) and your own <b>instructions for this chat</b>. <b>Rules</b>: <b>Permissions</b> (for things <b>inside Eumae</b> like tasks, notes, goals and edits: Ask first, Always do it and show a Done card, or Never; for things <b>outside Eumae</b> like email, Google Calendar, sharing and spending: Ask first or Never, it never just does those; and <b>how it asks</b>: an Approve card or just say yes in chat. Emptying Trash and deleting forever always ask), <b>web search</b>, <b>memory</b>, and <b>Temporary chat</b> (not saved). <b>Voice</b>: its voice and speed, and its language. Tap a row to open a short list, tap a choice and it slides back with the new value. Changes apply right away and show under the title. Close either menu by swiping it away or tapping outside.</p>
+  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs. <b>Connectors</b> shows your <b>Connected</b> apps (Gmail, Calendar): each opens as a mini panel whose buttons start a task and whose emails, contacts, events or files can be picked. Below them, <b>Add connectors</b> opens its own sheet from the bottom with <b>Search apps</b> and every app you can add (Google Drive, Outlook Mail and Calendar, Notion, Slack, GitHub, Spotify, Apple Health, Finance), each with a <b>Connect</b> button; tap it and the app joins Connected with its own mini panel. Swipe the sheet down or tap outside it to go back. <b>Manage in Settings</b> is at the bottom of Connectors. <b>Skills</b> adds a skill. In Library, Connectors and Skills you can <b>pick several things</b>, even from different places: tap each one to tick its circle, then tap <b>Attach</b> at the bottom to add them all at once (or <b>Clear</b> to start over). Each thing you attach shows as a chip above the input bar.</p>
+  <p style="margin-top:10px"><b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat. <b>Model</b>, <b>Thinking</b> and <b>Answer length</b> are one row each with the current choice on the right: tap a row for a small list, each choice with a line on what it does, and tap one to pick it (tap outside to close the list). Then its personality, its <b>Initiative</b> (how much Eumae takes the lead, from <b>Guide me</b>: asks first and goes step by step, to <b>Take the lead</b>: guesses, does it all and follows up, always within Permissions; <b>What changes</b> shows the six things each stop sets), <b>Permissions</b> (for things <b>inside Eumae</b> like tasks, notes, goals and edits: Ask first, Always do it and show a Done card, or Never; for things <b>outside Eumae</b> like email, Google Calendar, sharing and spending: Ask first or Never, it never just does those; and <b>how it asks</b>: an Approve card or just say yes in chat. Emptying Trash and deleting forever always ask), your own instructions for this chat, its voice and language, whether it searches the web, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either menu by swiping it away or tapping outside.</p>
 </section>
 <div class="toast" id="toast"></div>
 
@@ -706,7 +757,7 @@ function availH(){ /* room between the top bar and the input bar */
   return Math.max(260, footTop-70-16);
 }
 function fitPlus(){ document.documentElement.style.setProperty('--plusMax',availH()+'px'); if(plus.cur()!=='main'){ var c=plus.cur(), pg=plus.page(c); var h=pickH(c,pg); pg.style.height=h+'px'; plusCard.style.height=h+'px'; sizeList(c); } }
-function pickH(n,pg){ var cap=Math.min(500, availH()); if(n && n!=='lib' && n!=='conns' && pg){ var L=pg.querySelector('.list'); if(L) L.style.maxHeight=''; pg.style.height=''; return Math.min(pg.offsetHeight, cap); } return cap; }
+function pickH(n,pg){ var cap=Math.min(500, availH()); if(n && n!=='lib' && pg){ var L=pg.querySelector('.list'); if(L) L.style.maxHeight=''; pg.style.height=''; return Math.min(pg.offsetHeight, cap); } return cap; }
 /* Every app Eumae can connect. Connected ones open a mini panel page. */
 var APPS=[
   {k:'gmail',n:'Gmail',ic:'mail',d:'Read, search and draft email'},
@@ -730,10 +781,11 @@ APPS.forEach(function(a){ if(plusCard.querySelector('.pg[data-pg="'+a.k+'"]')) r
 var plus=new Card(plusCard,{dismiss:'down',fixH:pickH,
   close:function(){ setPlus(false); },
   onPage:function(n){ if(n==='lib'){ renderLib(); } else if(n==='conns'){ renderConns(); } else if(PANELS[n]){ renderPanel(n); } },
-  onReset:function(){ SEL=[]; syncSel(true); $('libQ').value=''; $('connQ').value=''; Object.keys(PANELS).forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
+  onReset:function(){ SEL=[]; syncSel(true); $('libQ').value=''; Object.keys(PANELS).forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
 });
 function setPlus(o){
   if(o && !plus.isOpen()){ closeAll(); clearTimeout(plus._r); plus.reset(); fitPlus(); }
+  if(!o) setAdd(false);
   plusCard.classList.toggle('open',o); B.classList.toggle('plusOpen',o); $('plusBtn').setAttribute('aria-expanded',String(o));
   if(!o){ clearTimeout(plus._r); plus._r=setTimeout(function(){ if(!plus.isOpen()) plus.reset(); },320); }
 }
@@ -834,32 +886,44 @@ var PANELS={
     q:'Search accounts',
     recent:[['Checking ··4821','$1,284.10','Today'],['Savings ··9033','$2,150.00','Today'],['Johnson Diner payroll','+$612.40 deposit','Dec 26']]}
 };
-/* Connectors page: connected apps on top, then apps you can add, each with a Connect pill. */
+/* Connectors page: connected apps, then one Add connectors row that opens its own sheet. */
 var CONN_BUSY={};
 function renderConns(fresh){
-  var q=$('connQ').value.trim().toLowerCase(), L=$('connList');
-  function m(a){ return !q || (a.n+' '+a.d).toLowerCase().indexOf(q)>=0; }
-  var con=CONNECTED.map(appBy).filter(m), av=APPS.filter(function(a){ return CONNECTED.indexOf(a.k)<0 && m(a); }), h='';
-  if(con.length) h+='<div class="lbl">Connected</div>'+con.map(function(a){ return '<button class="r cn'+(a.k===fresh?' fresh':'')+'" data-k="'+a.k+'">'+svg(a.ic,'ri app')+'<span class="rl">'+esc(a.n)+'<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>'; }).join('');
-  if(av.length) h+='<div class="lbl">Add connectors</div>'+av.map(function(a){ return '<div class="r ad" role="button" data-k="'+a.k+'">'+svg(a.ic,'ri app')+'<span class="rl">'+esc(a.n)+'<small>'+esc(a.d)+'</small></span><span class="pill">Connect</span></div>'; }).join('');
-  if(!con.length && !av.length) h+='<div class="empt">No apps match “'+esc(q)+'”</div>';
-  if(!q) h+='<button class="r" id="manageConn">'+svg('gear','ri')+'<span class="rl">Manage in Settings</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>';
+  var L=$('connList'), h='<div class="lbl">Connected</div>'+CONNECTED.map(appBy).map(function(a){ return '<button class="r cn'+(a.k===fresh?' fresh':'')+'" data-k="'+a.k+'">'+svg(a.ic,'ri app')+'<span class="rl">'+esc(a.n)+'<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>'; }).join('');
+  h+='<button class="r addc" id="addConnBtn">'+svg('New','ri')+'<span class="rl">Add connectors</span></button>';
+  h+='<button class="r" id="manageConn">'+svg('gear','ri')+'<span class="rl">Manage in Settings</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>';
   L.innerHTML=h;
   L.querySelectorAll('.cn').forEach(function(b){ b.addEventListener('click',function(){ plus.go(b.dataset.k); }); });
-  L.querySelectorAll('.ad').forEach(function(b){ b.addEventListener('click',function(){ connectApp(b.dataset.k,b); }); });
-  var mg=$('manageConn'); if(mg) mg.addEventListener('click',function(){ toast('Opens Settings → Connected accounts'); });
+  $('addConnBtn').addEventListener('click',function(){ setAdd(true); });
+  $('manageConn').addEventListener('click',function(){ toast('Opens Settings → Connected accounts'); });
   $('connV').textContent=CONNECTED.length+' connected';
 }
+/* The Add connectors sheet: search, then every app not yet connected, each with Connect. */
+var addSheet=$('addSheet');
+var addCard=new Card(addSheet,{dismiss:'down',close:function(){ setAdd(false); }});
+function setAdd(o){
+  if(o===addCard.isOpen()) return;
+  if(o){ Object.keys(CONN_BUSY).forEach(function(k){ if(CONN_BUSY[k]==='done') delete CONN_BUSY[k]; }); $('addQ').value=''; renderAdd(); $('addList').scrollTop=0; }
+  addSheet.classList.toggle('open',o); B.classList.toggle('addOpen',o);
+  if(!o){ $('addQ').blur(); }
+}
+function renderAdd(){
+  var q=$('addQ').value.trim().toLowerCase(), L=$('addList');
+  var av=APPS.filter(function(a){ return (CONNECTED.indexOf(a.k)<0 || CONN_BUSY[a.k]==='done') && (!q || (a.n+' '+a.d).toLowerCase().indexOf(q)>=0); });
+  L.innerHTML=av.length?av.map(function(a){ var done=CONNECTED.indexOf(a.k)>=0;
+    return '<div class="r ad" role="button" data-k="'+a.k+'"><span class="appIc">'+svg(a.ic)+'</span><span class="rl">'+esc(a.n)+'<small>'+esc(a.d)+'</small></span><button class="pill'+(done?' done':'')+'">'+(done?svg('check')+'Connected':'Connect')+'</button></div>'; }).join('')
+    :'<div class="empt">'+(q?'No apps match “'+esc(q)+'”':'Every app is connected')+'</div>';
+  L.querySelectorAll('.ad').forEach(function(b){ b.addEventListener('click',function(){ connectApp(b.dataset.k,b); }); });
+}
 function connectApp(k,row){
-  if(CONN_BUSY[k]) return; CONN_BUSY[k]=1;
+  if(CONN_BUSY[k] || CONNECTED.indexOf(k)>=0) return; CONN_BUSY[k]=1;
   var p=row.querySelector('.pill'); p.innerHTML='<span class="spin"></span>';
   setTimeout(function(){ p.classList.add('done'); p.innerHTML=svg('check')+'Connected';
-    setTimeout(function(){ CONN_BUSY[k]=0; CONNECTED.push(k); renderConns(k);
-      var L=$('connList'); if(L.scrollTop>0) L.scrollTo({top:0,behavior:'smooth'});
-      toast(appBy(k).n+' connected'); },650);
+    CONN_BUSY[k]='done'; CONNECTED.push(k); renderConns(k); if(plus.cur()==='conns') fitPlus();
   },900);
 }
-$('connQ').addEventListener('input',function(){ renderConns(); });
+$('addQ').addEventListener('input',renderAdd);
+$('addScrim').addEventListener('click',function(e){ e.stopPropagation(); setAdd(false); });
 function renderPanel(k){
   var P=PANELS[k], body=$(k+'Body');
   if(!body.dataset.built){
@@ -908,6 +972,7 @@ fillList('skillList',[['Workout plan','Builds a week of training around your sch
 function sizeList(n){ var p=plus.page(n); if(!p) return; var L=p.querySelector('.list'); var h=(parseFloat(p.style.height)||pickH()); var used=0; Array.prototype.forEach.call(p.children,function(c){ if(c!==L) used+=c.offsetHeight; }); L.style.maxHeight=Math.max(120,h-used)+'px'; }
 var _go=plus.go.bind(plus); plus.go=function(n){ _go(n); var p=plus.page(n); if(p&&p.querySelector('.list')) sizeList(n); };
 
+
 /* ── Segmented controls ────────────────────────────── */
 function segSet(seg,v){
   var bs=seg.querySelectorAll('button'), k=seg.querySelector('.knob'), on=null;
@@ -937,19 +1002,18 @@ var INI_B=[
   ['Push','Gentle, no pressure','Honest reminders','Holds you to it']
 ];
 var LANGS=['Auto','English','Español','Français','Português'];
-var PERS=[['Default','Default'],['Coach','Coach'],['Teacher','Teacher'],['Sparring','Sparring partner']];
-var PERS_D={Default:'Balanced, friendly and clear',Coach:'Upbeat, keeps you moving',Teacher:'Patient, explains the why',Sparring:'Pushes back and tests your ideas'};
-var CH={model:['Auto','Best'],think:['Auto','Quick','Deep'],len:['Short','Normal','Detailed']};
+var PERS=[['Default','Default'],['Coach','Coach'],['Teacher','Teacher'],['Sparring','Sparring partner'],['New','New']];
 var VOICES=[['Andrew','Warm and steady'],['Ava','Bright and clear'],['Brian','Calm and low'],['Emma','Friendly and upbeat']];
 var brainCard=$('brainCard');
-var brain=new Card(brainCard,{dismiss:'up',scroller:'.pg',close:function(){ setBrain(false); },
-  onPage:function(n){ renderBrain(); if(n!=='inst') instIn.blur(); },
-  onReset:function(){ instIn.blur(); brainCard.querySelectorAll('.pg').forEach(function(p){ p.scrollTop=0; }); }});
+var brain=new Card(brainCard,{dismiss:'up',scroller:'.pg[data-pg=main]',close:function(){ setBrain(false); },
+  onPage:function(n){ if(n==='perm') renderBrain(); },
+  onReset:function(){ setInst(false); brain.page('main').scrollTop=0; }});
 /* Room from under the title down to the input bar (and keyboard), so the bar always shows. */
 function fitBrain(){ var top=parseFloat(getComputedStyle(brainCard).top)||60;
   var footTop=window.innerHeight-(kbdOn?KBD:0)-$('foot').offsetHeight;
   document.documentElement.style.setProperty('--brainMax',Math.max(200,footTop-top-12)+'px'); }
 function setBrain(o){
+  if(!o) closeDD();
   if(o && !brain.isOpen()){ closeAll(); clearTimeout(brain._r); brain.reset(); fitBrain(); }
   brainCard.classList.toggle('open',o); B.classList.toggle('brainOpen',o); $('ttl').setAttribute('aria-expanded',String(o));
   if(o) renderBrain();
@@ -957,25 +1021,33 @@ function setBrain(o){
 }
 $('ttl').addEventListener('click',function(e){ e.stopPropagation(); setBrain(!brain.isOpen()); });
 brainCard.querySelectorAll('.seg[data-set]').forEach(function(sg){ segBind(sg,function(v){ S[sg.dataset.set]=v; renderBrain(); }); });
-/* Choice sub-pages: a checked list; tapping picks and slides back (Initiative stays to show what changes). */
-function ckRow(v,name,desc){ return '<button class="r vrow" data-v="'+esc(v)+'"><span class="rl">'+esc(name)+(desc?'<small>'+esc(desc)+'</small>':'')+'</span>'+svg('check','ck')+'</button>'; }
-brainCard.querySelectorAll('.ckl[data-ch]').forEach(function(L){
-  var k=L.dataset.ch, h;
-  if(k==='pers') h=PERS.map(function(p){ return ckRow(p[0],p[1],PERS_D[p[0]]); }).join('')+'<button class="r vrow newp" data-new="1">'+svg('New','ri')+'<span class="rl">New<small>Make your own in Settings</small></span></button>';
-  else if(k==='ini') h=INI.map(function(n,i){ return ckRow(String(i),n,INI_D[i]); }).join('');
-  else h=CH[k].map(function(v){ return ckRow(v,v,DESC[k][v]); }).join('');
-  L.innerHTML=h;
-  L.addEventListener('click',function(e){ var b=e.target.closest('.vrow'); if(!b) return;
-    if(b.dataset.new){ toast('Opens Personalization in Settings'); return; }
-    if(k==='ini'){ setIni(+b.dataset.v); return; }
-    S[k]=b.dataset.v; renderBrain();
-    clearTimeout(brain._pb); brain._pb=setTimeout(function(){ if(brain.cur()===k) brain.back(); },220);
-  });
-});
+/* Model, Thinking, Answer length: tap the row for a small dropdown anchored to it. */
+var DD_OPTS={model:['Auto','Best'],think:['Auto','Quick','Deep'],len:['Short','Normal','Detailed']};
+var ddMenu=$('ddMenu'), ddCatch=$('ddCatch'), ddRow=null;
+function openDD(row){
+  var k=row.dataset.dd; ddRow=row;
+  ddMenu.innerHTML=DD_OPTS[k].map(function(v){ return '<button class="ddO'+(S[k]===v?' on':'')+'" role="option" aria-selected="'+(S[k]===v)+'" data-v="'+v+'"><span class="rl">'+v+'<small>'+esc(DESC[k][v])+'</small></span>'+svg('check','ck')+'</button>'; }).join('');
+  ddMenu.dataset.k=k;
+  var r=row.getBoundingClientRect(), w=ddMenu.offsetWidth, mh=ddMenu.offsetHeight;
+  var left=Math.max(12,Math.min(window.innerWidth-w-12, r.right-w-6));
+  var room=window.innerHeight-(kbdOn?KBD:0)-8, top=r.bottom+4, up=false;
+  if(top+mh>room && r.top-mh-4>8){ top=r.top-mh-4; up=true; }
+  ddMenu.style.left=left+'px'; ddMenu.style.top=top+'px'; ddMenu.classList.toggle('up',up);
+  void ddMenu.offsetWidth;
+  ddMenu.classList.add('on'); ddCatch.classList.add('on'); row.classList.add('ddOpen'); row.setAttribute('aria-expanded','true');
+}
+function closeDD(){ if(!ddRow) return; ddMenu.classList.remove('on'); ddCatch.classList.remove('on'); ddRow.classList.remove('ddOpen'); ddRow.setAttribute('aria-expanded','false'); ddRow=null; }
+brainCard.querySelectorAll('.r.dd').forEach(function(row){ row.addEventListener('click',function(e){ e.stopPropagation(); if(ddRow===row) closeDD(); else { closeDD(); openDD(row); } }); });
+ddMenu.addEventListener('click',function(e){ var b=e.target.closest('.ddO'); if(!b) return; S[ddMenu.dataset.k]=b.dataset.v; renderBrain(); closeDD(); });
+ddCatch.addEventListener('pointerdown',function(e){ e.preventDefault(); });
+ddCatch.addEventListener('click',function(e){ e.stopPropagation(); closeDD(); });
+var pers=$('pers');
+pers.innerHTML=PERS.map(function(p){ return '<button class="pt'+(p[0]==='New'?' new':'')+'" data-p="'+p[0]+'"><span class="pc">'+svg(p[0])+(p[0]==='New'?'':'<span class="badge">'+svg('check')+'</span>')+'</span>'+(p[0]==='New'?'New':esc(p[1]))+'</button>'; }).join('');
+pers.addEventListener('click',function(e){ var b=e.target.closest('.pt'); if(!b) return; if(b.dataset.p==='New'){ toast('Opens Personalization in Settings'); return; } S.pers=b.dataset.p; renderBrain(); });
 var vl=$('voiceList');
-vl.innerHTML=VOICES.map(function(v){ return ckRow(v[0],v[0],v[1]); }).join('');
+vl.innerHTML=VOICES.map(function(v){ return '<button class="r vrow" data-v="'+v[0]+'"><span class="rl">'+v[0]+'<small>'+v[1]+'</small></span>'+svg('check','ck')+'</button>'; }).join('');
 vl.addEventListener('click',function(e){ var b=e.target.closest('.vrow'); if(!b) return; S.voice=b.dataset.v; renderBrain(); });
-/* Initiative: the six behaviors follow the picked stop. */
+/* Initiative: one value, two dials (card + sub-page) kept in step. */
 var iniList=$('iniList');
 iniList.innerHTML=INI_B.map(function(b){ return '<div class="iniB"><div class="iniK">'+esc(b[0])+'</div><div class="iniV"></div></div>'; }).join('');
 function setIni(v){
@@ -987,31 +1059,38 @@ function setIni(v){
     var h1=pg.offsetHeight+(brainCard.offsetHeight-brainCard.clientHeight); void brainCard.offsetWidth; brainCard.style.height=h1+'px';
     clearTimeout(brain._ih); brain._ih=setTimeout(function(){ if(brain.cur()==='ini') brainCard.style.height=''; },320); }
 }
+brainCard.querySelectorAll('.iniR').forEach(function(r){ r.addEventListener('input',function(){ setIni(+r.value); }); });
+brainCard.querySelectorAll('.iniL').forEach(function(l){ l.addEventListener('click',function(e){ var b=e.target.closest('button'); if(b) setIni(+b.dataset.s); }); });
 var sp=$('speed'); sp.addEventListener('input',function(){ S.speed=+sp.value; renderBrain(); });
 var ll=$('langList');
-ll.innerHTML=LANGS.map(function(v){ return ckRow(v,v,v==='Auto'?'Matches the language you write in':''); }).join('');
+ll.innerHTML=LANGS.map(function(v){ return '<button class="r vrow" data-v="'+v+'"><span class="rl">'+v+(v==='Auto'?'<small>Matches the language you write in</small>':'')+'</span>'+svg('check','ck')+'</button>'; }).join('');
 ll.addEventListener('click',function(e){ var b=e.target.closest('.vrow'); if(!b) return; S.lang=b.dataset.v; renderBrain(); });
-/* Instructions for this chat: its own small page; the row shows the text in grey, or None. */
+/* Instructions for this chat: the row opens a small field; filled, the row shows it in grey. */
 var instIn=$('instIn');
-instIn.addEventListener('input',function(){ S.inst=instIn.value; $('instV').textContent=S.inst.trim()||'None'; });
+function setInst(o){ $('instX').classList.toggle('on',o); $('instRow').classList.toggle('on',o); $('instRow').setAttribute('aria-expanded',String(o)); if(!o) instIn.blur(); syncInst(); }
+function syncInst(){ var v=S.inst.trim(), sm=$('instV'), open=$('instX').classList.contains('on'); sm.textContent=v; sm.hidden=!v||open; }
+$('instRow').addEventListener('click',function(){ setInst(!$('instX').classList.contains('on')); });
+instIn.addEventListener('input',function(){ S.inst=instIn.value; syncInst(); });
 brainCard.querySelectorAll('[data-sw]').forEach(function(r){ r.addEventListener('click',function(){ var k=r.dataset.sw; S[k]=!S[k]; renderBrain(); }); });
 function renderBrain(){
   brainCard.querySelectorAll('.seg[data-set]').forEach(function(sg){ segSet(sg,S[sg.dataset.set]); });
+  $('modelD').textContent=DESC.model[S.model]; $('thinkD').textContent=DESC.think[S.think];
   $('modelV').textContent=S.model; $('thinkV').textContent=S.think; $('lenV').textContent=S.len;
-  $('persV').textContent=S.pers==='Sparring'?'Sparring partner':S.pers; $('iniVal').textContent=INI[S.ini];
-  brainCard.querySelectorAll('.ckl[data-ch]').forEach(function(L){ var k=L.dataset.ch, cur=k==='ini'?String(S.ini):S[k];
-    L.querySelectorAll('.vrow[data-v]').forEach(function(b){ var on=b.dataset.v===cur; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }); });
+  pers.querySelectorAll('.pt').forEach(function(b){ b.classList.toggle('on',b.dataset.p===S.pers); });
   $('voiceV').textContent=S.voice;
   vl.querySelectorAll('.vrow').forEach(function(b){ b.classList.toggle('on',b.dataset.v===S.voice); });
   sp.value=S.speed; sp.style.setProperty('--p',(S.speed*50)+'%');
   $('speedL').querySelectorAll('span').forEach(function(s){ s.classList.toggle('on',+s.dataset.s===S.speed); });
-  $('iniLbl').textContent='What changes with '+INI[S.ini];
+  $('lenD').textContent=DESC.len[S.len];
+  brainCard.querySelectorAll('.iniR').forEach(function(r){ r.value=S.ini; r.style.setProperty('--p',(S.ini*50)+'%'); r.setAttribute('aria-valuetext',INI[S.ini]); });
+  brainCard.querySelectorAll('.iniL button').forEach(function(b){ b.classList.toggle('on',+b.dataset.s===S.ini); });
+  $('iniD').textContent=INI_D[S.ini];
   iniList.querySelectorAll('.iniV').forEach(function(e,i){ e.textContent=INI_B[i][S.ini+1]; });
   $('pInD').textContent=DESC.pIn[S.pIn]; $('pOutD').textContent=DESC.pOut[S.pOut]; $('pHowD').textContent=DESC.pHow[S.pHow];
   $('permV').textContent=(S.pIn==='Ask'&&S.pOut==='Ask')?'Ask':'Custom';
   $('langV').textContent=S.lang;
   ll.querySelectorAll('.vrow').forEach(function(b){ b.classList.toggle('on',b.dataset.v===S.lang); });
-  $('instV').textContent=S.inst.trim()||'None'; if(instIn.value!==S.inst) instIn.value=S.inst;
+  syncInst();
   brainCard.querySelectorAll('[data-sw]').forEach(function(r){ r.querySelector('.sw').setAttribute('aria-checked',String(!!S[r.dataset.sw])); });
   syncTop();
 }
@@ -1036,7 +1115,7 @@ function setHelp(o){ if(o) closeAll(); legend.classList.toggle('open',o); B.clas
 $('helpBtn').addEventListener('click',function(e){ e.stopPropagation(); setHelp(!legend.classList.contains('open')); });
 
 /* ── Tap outside closes ────────────────────────────── */
-function closeAll(){ if(plus.isOpen()) setPlus(false); if(brain.isOpen()) setBrain(false); if(legend.classList.contains('open')) setHelp(false); }
+function closeAll(){ closeDD(); setAdd(false); if(plus.isOpen()) setPlus(false); if(brain.isOpen()) setBrain(false); if(legend.classList.contains('open')) setHelp(false); }
 $('scrim').addEventListener('click',closeAll);
 ['menuBtn','wrenchBtn','kbdBtn'].forEach(function(id){ $(id).addEventListener('click',function(){ if(id!=='kbdBtn'){ closeAll(); } }); });
 /* Taps on the composer area outside the + card close it too (chips stay usable). */
@@ -1046,7 +1125,7 @@ $('foot').addEventListener('click',function(e){ if(plus.isOpen() && !plusCard.co
 var vv=window.visualViewport, app=$('app');
 function fitVV(){ if(!vv) return; app.style.setProperty('--vv-h',vv.height+'px'); app.style.setProperty('--vv-top',vv.offsetTop+'px'); }
 if(vv){ vv.addEventListener('resize',fitVV); vv.addEventListener('scroll',fitVV); fitVV(); }
-window.addEventListener('resize',function(){ if(plus.isOpen()) fitPlus(); fitBrain(); });
+window.addEventListener('resize',function(){ closeDD(); if(plus.isOpen()) fitPlus(); fitBrain(); });
 
 renderConns();
 renderBrain(); syncSend();
