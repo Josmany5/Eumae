@@ -329,6 +329,7 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
         <div class="div"></div>
         <div class="rows">
           <button class="r" data-go="lib"><svg class="i ri" viewBox="0 0 24 24"><path d="M5 4.5h3.5v15H5zM10.5 4.5H14v15h-3.5z"/><path d="M15.6 5.6l3.3-.9 3.1 14.2-3.3.8z"/></svg><span class="rl">Library</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="r" data-go="conns"><svg class="i ri" viewBox="0 0 24 24"><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 0 1-10 0zM12 16v4"/></svg><span class="rl">Connectors</span><span class="rv">2 connected</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <button class="r" data-go="skills"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 3.5l2.2 5 5.3.5-4 3.6 1.2 5.2L12 15.1l-4.7 2.7 1.2-5.2-4-3.6 5.3-.5z"/></svg><span class="rl">Skills</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
       </div>
@@ -343,13 +344,16 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
           <div class="lbl">In Eumae</div>
           <div class="tabs" id="libTabs"></div>
           <div id="libItems"></div>
-          <div class="lbl" id="connLbl">Connected</div>
-          <div id="connRows">
-            <button class="r" data-go="gmail"><svg class="i ri app" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg><span class="rl">Gmail<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-            <button class="r" data-go="cal"><svg class="i ri app" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span class="rl">Calendar<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-            <button class="r" id="driveRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M8.5 4h7l5 8.5-3.5 6h-10L3.5 12.5z"/><path d="M8.5 4l5 8.5M15.5 4l-5 8.5M3.5 12.5h10"/></svg><span class="rl">Google Drive<small>Not connected</small></span><span class="pill">Connect</span></button>
-            <button class="r" id="manageConn"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/></svg><span class="rl">Manage connectors</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-          </div>
+        </div>
+      </div>
+
+      <div class="pg" data-pg="conns" hidden>
+        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Connectors</h3></div>
+        <div class="list">
+          <button class="r" data-go="gmail"><svg class="i ri app" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg><span class="rl">Gmail<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="r" data-go="cal"><svg class="i ri app" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span class="rl">Calendar<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="r" id="driveRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M8.5 4h7l5 8.5-3.5 6h-10L3.5 12.5z"/><path d="M8.5 4l5 8.5M15.5 4l-5 8.5M3.5 12.5h10"/></svg><span class="rl">Google Drive<small>Not connected</small></span><span class="pill">Connect</span></button>
+          <button class="r" id="manageConn"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/></svg><span class="rl">Manage connectors</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
       </div>
 
@@ -409,7 +413,7 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 </section>
 
 <section class="fcard" id="legend" aria-label="What these menus are">
-  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs, plus your connected accounts. Tap Gmail or Calendar there for a mini panel: its buttons start a task, its items attach. <b>Skills</b> adds a skill. Each thing you attach shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, its personality and voice, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
+  <p><b>+</b> is for what goes <b>into this message</b>. The top row adds a photo from the <b>Camera</b> or <b>Photos</b>, or a <b>File</b>. <b>Library</b> holds everything of yours: tasks, notes, goals, projects, events, Studio and docs. <b>Connectors</b> opens Gmail or Calendar as a mini panel: its buttons start a task, its items attach. <b>Skills</b> adds a skill. Each thing you attach shows as a chip above the input bar. <b>Eumae ▾</b> at the top is for <b>how Eumae thinks</b> in this chat: which model, how long it thinks, its personality and voice, whether it uses memory, and whether the chat is saved. Changes apply right away. Close either one by swiping it away or tapping outside.</p>
 </section>
 <div class="toast" id="toast"></div>
 
@@ -609,9 +613,6 @@ function renderLib(){
   if(q){ items=[]; TABS.forEach(function(t){ STUFF[t].forEach(function(it){ if(it[0].toLowerCase().indexOf(q)>=0) items.push([it[0],t.replace(/s$/,'')+' · '+it[1],t]); }); }); }
   else items=STUFF[tab].map(function(it){ return [it[0],it[1],tab]; });
   libTabs.hidden=!!q;
-  var conn=$('connRows'), shown=0;
-  conn.querySelectorAll('.r').forEach(function(r){ var t=r.querySelector('.rl').firstChild.textContent.toLowerCase(); var on=!q||t.indexOf(q)>=0; r.hidden=!on; if(on) shown++; });
-  $('connLbl').hidden=!shown;
   var L=$('libItems'); L.innerHTML=items.length?rowsHTML(items):'<div class="empt">Nothing in Eumae matches “'+esc(q)+'”</div>';
   L.querySelectorAll('.r').forEach(function(b){ b.addEventListener('click',function(){ var it=items[+b.dataset.i]; pick(it[2],it[0]); }); });
 }
