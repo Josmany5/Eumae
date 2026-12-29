@@ -1046,7 +1046,9 @@ brainCard.querySelectorAll('.r.dd').forEach(function(row){ row.addEventListener(
 /* Highlight goes on at touch and stays on while the list is open (no off-on flicker between press and open). */
 brainCard.querySelectorAll('.r.dd').forEach(function(row){
   row.addEventListener('pointerdown',function(){ if(ddRow!==row) row.classList.add('ddOpen'); });
-  ['pointercancel','pointerleave'].forEach(function(ev){ row.addEventListener(ev,function(){ if(ddRow!==row) row.classList.remove('ddOpen'); }); });
+  row.addEventListener('pointercancel',function(){ if(ddRow!==row) row.classList.remove('ddOpen'); });
+  /* iOS fires pointerleave right after a tap, so only drop it if no list opened shortly after release. */
+  row.addEventListener('pointerup',function(){ setTimeout(function(){ if(ddRow!==row) row.classList.remove('ddOpen'); },350); });
 });
 ddMenu.addEventListener('click',function(e){ var b=e.target.closest('.ddO'); if(!b) return; S[ddMenu.dataset.k]=b.dataset.v; renderBrain(); closeDD(); });
 ddCatch.addEventListener('pointerdown',function(e){ e.preventDefault(); });
