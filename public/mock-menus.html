@@ -383,63 +383,6 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
   font-size:14px; font-weight:500; color:var(--x-text); opacity:0; transition:opacity .2s ease, transform .3s var(--sh-ease); pointer-events:none; white-space:nowrap; max-width:calc(100vw - 24px); }
 .toast.on{ opacity:1; transform:translate(-50%,0); }
 @media (prefers-reduced-motion: reduce){ *{ transition-duration:.01ms !important; animation-duration:.01ms !important; } }
-
-/* ── Motion polish (Dec 28): ease-out only, nothing goes past its target ── */
-:root{ --m-ease:cubic-bezier(.16,.84,.3,1); }
-/* 1 + 6. Cards grow out of what opened them: the + button (a circle) or the title pill.
-   JS sets --mFrom (a scale), the transform-origin and --mR0 (the start corners) before each open/close. */
-#plusCard{ transform:var(--mFrom, translateY(10px) scale(.92)); border-radius:var(--mR0, 26px); }
-#brainCard{ transform:var(--mFrom, translateY(-10px) scale(.96)); border-radius:var(--mR0, 26px); }
-#plusCard, #brainCard{
-  transition:opacity 120ms linear 150ms, transform 280ms var(--m-ease), border-radius 280ms var(--m-ease), height var(--sh-dur) var(--sh-ease), top var(--sh-dur) var(--sh-ease), visibility 0s linear 290ms; }
-#plusCard.open, #brainCard.open{ transform:none; border-radius:26px;
-  transition:opacity 110ms linear, transform 280ms var(--m-ease), border-radius 280ms var(--m-ease), height var(--sh-dur) var(--sh-ease), top var(--sh-dur) var(--sh-ease), visibility 0s; }
-/* Dropdowns unfold out of their own row. */
-.ddMenu, .ddMenu.up{ transform:var(--ddFrom, scale(.92,.3));
-  transition:opacity 120ms linear 40ms, transform 160ms var(--m-ease), visibility 0s linear 170ms; }
-.ddMenu.on, .ddMenu.up.on{ transform:none; transition:opacity 110ms linear, transform 200ms var(--m-ease), visibility 0s; }
-/* 3. Press feel: a slight shrink (JS) and a faint light layer. */
-.r, .act, .btnA, .selClr, .pill, .ddO, .back, .tabs button, .iniL button, .pt, .tile .tb{ position:relative; }
-.r::after, .act::after, .btnA::after, .selClr::after, .pill::after, .ddO::after, .back::after, .tabs button::after, .seg button::after, .helper::after, .tile .tb::after, .pt .pc::after{
-  content:""; position:absolute; inset:0; border-radius:inherit; background:#fff; opacity:0; pointer-events:none; transition:opacity 120ms ease-out; }
-.prs::after, .tile.prs .tb::after, .pt.prs .pc::after{ opacity:.06; }
-.tile:active .tb, .pt:active .pc, .act:active, .btnA:active{ transform:none; }
-/* 4. Check fill: the circle fills from its center, the check draws in. */
-.r .sel::before{ content:""; position:absolute; inset:-1.5px; border-radius:50%; background:var(--x-accent); transform:scale(0); transition:transform 140ms var(--m-ease); }
-.r.picked .sel{ background:transparent; }
-.r.picked .sel::before{ transform:scale(1); transition:transform 160ms var(--m-ease); }
-.r .sel svg, .r.picked .sel svg{ position:relative; z-index:1; opacity:1; transform:none; transition:none; }
-.r .sel svg path{ stroke-dasharray:21; stroke-dashoffset:21; transition:stroke-dashoffset 100ms ease-out; }
-.r.picked .sel svg path{ stroke-dashoffset:0; transition:stroke-dashoffset 160ms var(--m-ease) 40ms; }
-.selBar{ transition:transform 200ms var(--m-ease), opacity 160ms ease-out; }
-.nroll{ display:inline-grid; overflow:hidden; vertical-align:top; }
-.nroll > span{ grid-area:1/1; }
-/* 5. Ghost chips flying from a row into the chip row. */
-.chip.flyT{ animation:none; opacity:0; }
-.chipGhost{ position:fixed; z-index:60; margin:0; pointer-events:none; animation:none; transform-origin:0 50%; box-shadow:0 6px 18px rgba(0,0,0,.35); }
-/* 7. The picked personality glows; the glow fades from one to the next. */
-.pers{ padding-top:12px; margin-top:-10px; }
-.pt .pc{ box-shadow:0 0 0 0 transparent, 0 0 0 0 transparent; transition:border-color .2s ease, background .2s ease, transform .16s ease, box-shadow .3s ease; }
-.pt.on .pc{ box-shadow:0 0 0 3px color-mix(in srgb, var(--x-accent) 16%, transparent), 0 0 14px 1px color-mix(in srgb, var(--x-accent) 32%, transparent); }
-/* 8. Live text: the old line slides up and out as the new one comes in. */
-#modelD, #thinkD, #lenD, #iniD, .iniV{ position:relative; }
-.ltN, .ltOld{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:inherit; }
-.ltOld{ position:absolute; left:0; right:0; top:0; pointer-events:none; }
-/* 9. Glass (off by default): translucent cards with the chat blurred behind. */
-#glassBtn{ left:160px; }
-#glassBtn[aria-pressed="true"]{ color:var(--x-accent); background:var(--x-accent-soft); border-color:color-mix(in srgb, var(--x-accent) 35%, transparent); }
-body.glass #plusCard, body.glass #brainCard, body.glass #addSheet{ background:rgba(22,24,29,.62);
-  -webkit-backdrop-filter:blur(24px) saturate(1.4); backdrop-filter:blur(24px) saturate(1.4);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 18px 50px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.3); }
-body.glass .ddMenu{ background:rgba(30,32,39,.62); -webkit-backdrop-filter:blur(24px) saturate(1.4); backdrop-filter:blur(24px) saturate(1.4);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 14px 40px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.3); }
-body.glass .selBar{ background:rgba(22,24,29,.62); -webkit-backdrop-filter:blur(24px) saturate(1.4); backdrop-filter:blur(24px) saturate(1.4); }
-@media (prefers-reduced-motion: reduce){
-  #plusCard, #brainCard{ --mFrom:none; transition:opacity 160ms linear, visibility 0s linear 160ms !important; }
-  #plusCard.open, #brainCard.open{ transition:opacity 160ms linear, visibility 0s !important; }
-  .ddMenu, .ddMenu.up{ --ddFrom:none; transition:opacity 140ms linear, visibility 0s linear 140ms !important; }
-  .ddMenu.on, .ddMenu.up.on{ transition:opacity 140ms linear, visibility 0s !important; }
-}
 </style>
 </head>
 <body>
@@ -453,7 +396,6 @@ body.glass .selBar{ background:rgba(22,24,29,.62); -webkit-backdrop-filter:blur(
     <button class="shIconBtn" id="wrenchBtn" aria-label="Tools"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg></button>
   </header>
   <button class="helper" id="kbdBtn"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg><span id="kbdLbl">Show keyboard</span></button>
-  <button class="helper" id="glassBtn" aria-pressed="false" aria-label="Glass cards"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8 9.5l2.5-2.5M8 13l5-5"/></svg>Glass</button>
   <button class="helper" id="helpBtn" aria-label="What are these menus?">?</button>
 
   <main class="chatScroll"><div class="thread">
@@ -693,7 +635,6 @@ function addChip(icon,title){
   c.innerHTML=svg(icon,'ci')+'<span>'+esc(title)+'</span><button class="rm" aria-label="Remove '+esc(title)+'"><i></i></button>';
   c.querySelector('.rm').addEventListener('click',function(e){ e.stopPropagation(); c.classList.add('out'); setTimeout(function(){ c.remove(); },200); });
   chips.appendChild(c); chips.scrollLeft=chips.scrollWidth;
-  return c;
 }
 
 /* ── Fake keyboard ─────────────────────────────────── */
@@ -843,24 +784,18 @@ APPS.forEach(function(a){ if(plusCard.querySelector('.pg[data-pg="'+a.k+'"]')) r
 var plus=new Card(plusCard,{dismiss:'down',fixH:pickH,
   close:function(){ setPlus(false); },
   onPage:function(n){ if(n==='lib'){ renderLib(); } else if(n==='conns'){ renderConns(); } else if(PANELS[n]){ renderPanel(n); } },
-  onReset:function(){ plusCard.style.bottom=''; SEL=[]; syncSel(true); $('libQ').value=''; Object.keys(PANELS).forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
+  onReset:function(){ SEL=[]; syncSel(true); $('libQ').value=''; Object.keys(PANELS).forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
 });
 function setPlus(o){
   if(o && !plus.isOpen()){ closeAll(); clearTimeout(plus._r); plus.reset(); fitPlus(); }
   if(!o) setAdd(false);
-  cardMotion(plusCard, o, $('plusBtn'), null, plus);
   plusCard.classList.toggle('open',o); B.classList.toggle('plusOpen',o); $('plusBtn').setAttribute('aria-expanded',String(o));
   if(!o){ clearTimeout(plus._r); plus._r=setTimeout(function(){ if(!plus.isOpen()) plus.reset(); },320); }
 }
 $('plusBtn').addEventListener('click',function(e){ e.stopPropagation(); setPlus(!plus.isOpen()); });
 /* Tiles and connector buttons still act at once; anything already picked goes along, so nothing is lost. */
-function flushSel(extra){ var l=SEL.slice(); SEL=[];
-  if(extra) l.push(extra);
-  var starts=l.map(chipStart), f0=$('foot').offsetHeight; /* where each chip flies from, measured before the chip row appears */
-  var made=l.map(function(x){ return addChip(x.icon,x.title); });
-  var dH=$('foot').offsetHeight-f0; if(dH && plus.isOpen()) plusCard.style.bottom='calc(100% + '+(8-dH)+'px)'; /* the closing card stays put */
-  flyChips(made,starts); }
-function pick(icon,title,from){ flushSel({icon:icon,title:title,from:from}); setPlus(false); }
+function flushSel(){ var l=SEL.slice(); SEL=[]; l.forEach(function(x){ addChip(x.icon,x.title); }); }
+function pick(icon,title){ flushSel(); addChip(icon,title); setPlus(false); }
 
 /* ── Multi-select: one shared set across Library, Connectors and Skills ── */
 var SEL=[];
@@ -872,7 +807,7 @@ function selRow(b,icon,title){
 }
 function syncSel(noFit){
   plusCard.querySelectorAll('.pickable').forEach(function(b){ var on=selIdx(b.dataset.k)>=0; b.classList.toggle('picked',on); b.setAttribute('aria-pressed',String(on)); });
-  var n=SEL.length; if(n) setAttachN(n, plusCard.classList.contains('hasSel'));
+  var n=SEL.length; if(n) $('selGo').textContent='Attach '+n;
   var had=plusCard.classList.contains('hasSel');
   if(had===(n>0)) return;
   if(noFit){ plusCard.classList.toggle('hasSel',n>0); return; }
@@ -885,7 +820,7 @@ function syncSel(noFit){
 }
 $('selGo').addEventListener('click',function(){ flushSel(); setPlus(false); });
 $('selClr').addEventListener('click',function(){ SEL=[]; syncSel(); });
-plusCard.querySelectorAll('[data-chip]').forEach(function(b){ b.addEventListener('click',function(){ var p=b.dataset.chip.split('|'); pick(p[0],p[1],b.querySelector('.tb')); }); });
+plusCard.querySelectorAll('[data-chip]').forEach(function(b){ b.addEventListener('click',function(){ var p=b.dataset.chip.split('|'); pick(p[0],p[1]); }); });
 
 var STUFF={
   Tasks:[['Stretch 10 min','Today · 9:00 pm'],['Call the landlord','Tomorrow'],['Send invoice to Rosa','Fri'],['Clean the closet','This weekend'],['Book a kung fu private','No date']],
@@ -1083,10 +1018,8 @@ function fitBrain(){ var top=parseFloat(getComputedStyle(brainCard).top)||60;
 function setBrain(o){
   if(!o) closeDD();
   if(o && !brain.isOpen()){ closeAll(); clearTimeout(brain._r); brain.reset(); fitBrain(); }
-  cardMotion(brainCard, o, $('ttl'), 14, brain);
   brainCard.classList.toggle('open',o); B.classList.toggle('brainOpen',o); $('ttl').setAttribute('aria-expanded',String(o));
   if(o) renderBrain();
-
   if(!o){ clearTimeout(brain._r); brain._r=setTimeout(function(){ if(!brain.isOpen()) brain.reset(); },320); }
 }
 $('ttl').addEventListener('click',function(e){ e.stopPropagation(); setBrain(!brain.isOpen()); });
@@ -1098,13 +1031,12 @@ function openDD(row){
   var k=row.dataset.dd; ddRow=row;
   ddMenu.innerHTML=DD_OPTS[k].map(function(v){ return '<button class="ddO'+(S[k]===v?' on':'')+'" role="option" aria-selected="'+(S[k]===v)+'" data-v="'+v+'"><span class="rl">'+v+'<small>'+esc(DESC[k][v])+'</small></span>'+svg('check','ck')+'</button>'; }).join('');
   ddMenu.dataset.k=k;
-  var r=layoutBox(row), w=ddMenu.offsetWidth, mh=ddMenu.offsetHeight;
+  var r=row.getBoundingClientRect(), w=ddMenu.offsetWidth, mh=ddMenu.offsetHeight;
   var left=Math.max(12,Math.min(window.innerWidth-w-12, r.right-w-6));
   var room=window.innerHeight-(kbdOn?KBD:0)-8, top=r.bottom+4, up=false;
   if(top+mh>room && r.top-mh-4>8){ top=r.top-mh-4; up=true; }
   ddMenu.style.left=left+'px'; ddMenu.style.top=top+'px'; ddMenu.classList.toggle('up',up);
-  ddMenu.style.transition='none'; ddFrom(r,left,top,w,mh,up);
-  void ddMenu.offsetWidth; getComputedStyle(ddMenu).transform; ddMenu.style.transition='';
+  void ddMenu.offsetWidth;
   ddMenu.classList.add('on'); ddCatch.classList.add('on'); row.classList.add('ddOpen'); row.setAttribute('aria-expanded','true');
 }
 function closeDD(){ if(!ddRow) return; ddMenu.classList.remove('on'); ddCatch.classList.remove('on'); ddRow.classList.remove('ddOpen'); ddRow.setAttribute('aria-expanded','false'); ddRow=null; }
@@ -1131,7 +1063,7 @@ function setIni(v){
     clearTimeout(brain._ih); brain._ih=setTimeout(function(){ if(brain.cur()==='ini') brainCard.style.height=''; },320); }
 }
 brainCard.querySelectorAll('.iniR').forEach(function(r){ r.addEventListener('input',function(){ setIni(+r.value); }); });
-brainCard.querySelectorAll('.iniL').forEach(function(l){ l.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; var o=S.ini; setIni(+b.dataset.s); glideIni(o,S.ini); }); });
+brainCard.querySelectorAll('.iniL').forEach(function(l){ l.addEventListener('click',function(e){ var b=e.target.closest('button'); if(b) setIni(+b.dataset.s); }); });
 var sp=$('speed'); sp.addEventListener('input',function(){ S.speed=+sp.value; renderBrain(); });
 var ll=$('langList');
 ll.innerHTML=LANGS.map(function(v){ return '<button class="r vrow" data-v="'+v+'"><span class="rl">'+v+(v==='Auto'?'<small>Matches the language you write in</small>':'')+'</span>'+svg('check','ck')+'</button>'; }).join('');
@@ -1145,18 +1077,18 @@ instIn.addEventListener('input',function(){ S.inst=instIn.value; syncInst(); });
 brainCard.querySelectorAll('[data-sw]').forEach(function(r){ r.addEventListener('click',function(){ var k=r.dataset.sw; S[k]=!S[k]; renderBrain(); }); });
 function renderBrain(){
   brainCard.querySelectorAll('.seg[data-set]').forEach(function(sg){ segSet(sg,S[sg.dataset.set]); });
-  setLive($('modelD'),DESC.model[S.model]); setLive($('thinkD'),DESC.think[S.think]);
+  $('modelD').textContent=DESC.model[S.model]; $('thinkD').textContent=DESC.think[S.think];
   $('modelV').textContent=S.model; $('thinkV').textContent=S.think; $('lenV').textContent=S.len;
   pers.querySelectorAll('.pt').forEach(function(b){ b.classList.toggle('on',b.dataset.p===S.pers); });
   $('voiceV').textContent=S.voice;
   vl.querySelectorAll('.vrow').forEach(function(b){ b.classList.toggle('on',b.dataset.v===S.voice); });
   sp.value=S.speed; sp.style.setProperty('--p',(S.speed*50)+'%');
   $('speedL').querySelectorAll('span').forEach(function(s){ s.classList.toggle('on',+s.dataset.s===S.speed); });
-  setLive($('lenD'),DESC.len[S.len]);
+  $('lenD').textContent=DESC.len[S.len];
   brainCard.querySelectorAll('.iniR').forEach(function(r){ r.value=S.ini; r.style.setProperty('--p',(S.ini*50)+'%'); r.setAttribute('aria-valuetext',INI[S.ini]); });
   brainCard.querySelectorAll('.iniL button').forEach(function(b){ b.classList.toggle('on',+b.dataset.s===S.ini); });
-  setLive($('iniD'),INI_D[S.ini]);
-  iniList.querySelectorAll('.iniV').forEach(function(e,i){ setLive(e,INI_B[i][S.ini+1]); });
+  $('iniD').textContent=INI_D[S.ini];
+  iniList.querySelectorAll('.iniV').forEach(function(e,i){ e.textContent=INI_B[i][S.ini+1]; });
   $('pInD').textContent=DESC.pIn[S.pIn]; $('pOutD').textContent=DESC.pOut[S.pOut]; $('pHowD').textContent=DESC.pHow[S.pHow];
   $('permV').textContent=(S.pIn==='Ask'&&S.pOut==='Ask')?'Ask':'Custom';
   $('langV').textContent=S.lang;
@@ -1197,154 +1129,6 @@ var vv=window.visualViewport, app=$('app');
 function fitVV(){ if(!vv) return; app.style.setProperty('--vv-h',vv.height+'px'); app.style.setProperty('--vv-top',vv.offsetTop+'px'); }
 if(vv){ vv.addEventListener('resize',fitVV); vv.addEventListener('scroll',fitVV); fitVV(); }
 window.addEventListener('resize',function(){ closeDD(); if(plus.isOpen()) fitPlus(); fitBrain(); });
-
-/* ── Motion polish (Dec 28) ─────────────────────────
-   Every curve here eases out and stops at its target: nothing overshoots. */
-var RM=window.matchMedia?matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
-var EASE='cubic-bezier(.16,.84,.3,1)';
-/* An element's box as laid out, ignoring transforms on itself and its parents. */
-function layoutRect(el){ var x=0,y=0,e=el; while(e){ x+=e.offsetLeft+(e!==el?e.clientLeft:0); y+=e.offsetTop+(e!==el?e.clientTop:0); e=e.offsetParent; } return {x:x,y:y,w:el.offsetWidth,h:el.offsetHeight}; }
-/* An element's on-screen box without a press shrink on it. */
-function layoutBox(el){ var r=el.getBoundingClientRect(), t=getComputedStyle(el).transform, s=1;
-  if(t&&t!=='none'){ try{ s=new DOMMatrix(t).a; }catch(_){ s=1; } }
-  if(Math.abs(s-1)<1e-3) return r;
-  var cx=r.left+r.width/2, cy=r.top+r.height/2, w=el.offsetWidth, h=el.offsetHeight;
-  return {left:cx-w/2, top:cy-h/2, right:cx+w/2, bottom:cy+h/2, width:w, height:h}; }
-/* Set a card's closed state to exactly cover `from` (a circle, or a pill with radius r). */
-function morphPrep(el,from,r){
-  var L=layoutRect(el); if(!L.w||!L.h) return;
-  var cl=function(v){ return Math.max(.02,Math.min(.98,v)); };
-  var sx=cl(from.width/L.w), sy=cl(from.height/L.h);
-  var ox=(from.left-L.x)/(1-sx), oy=(from.top-L.y)/(1-sy);
-  el.style.transformOrigin=ox.toFixed(2)+'px '+oy.toFixed(2)+'px';
-  el.style.setProperty('--mFrom','scale('+sx.toFixed(4)+','+sy.toFixed(4)+')');
-  el.style.setProperty('--mR0', r==null?'50%':(r/sx).toFixed(1)+'px / '+(r/sy).toFixed(1)+'px');
-}
-function cardMotion(el,o,fromEl,r,card){
-  var was=el.classList.contains('open');
-  if(o===was) return;
-  (el._fade||[]).forEach(function(a){ a.cancel(); }); el._fade=null;
-  if(RM.matches) return;
-  if(o){ /* jump the hidden card to its start shape without a transition, then let it grow */
-    el.style.transition='none'; morphPrep(el,layoutBox(fromEl),r); void el.offsetWidth; getComputedStyle(el).transform; el.style.transition='';
-    arrive(card.page(card.cur()),30); }
-  else { morphPrep(el,layoutBox(fromEl),r); /* contents fade first, so the shrinking card never shows squeezed text */
-    var parts=[card.page(card.cur())]; var sb=el.querySelector('.selBar'); if(sb) parts.push(sb);
-    el._fade=parts.map(function(p){ return p.animate([{opacity:1},{opacity:0}],{duration:110,easing:'linear',fill:'forwards'}); });
-  }
-}
-/* 2. Contents arrive in order: each piece fades in and rises 6px. */
-var ARR='.tile,.r,.ph,.pk,.lbl,.act,.bh,.pers,.rng,.iniL,.bd,.iniB,.seg,.psub,.bsm,.fnote,.empt,.srch,.tabs,.spdL,.grab,.shHd';
-function arrive(pg,base){
-  if(!pg||RM.matches) return;
-  var all=pg.querySelectorAll(ARR), list=[];
-  all.forEach(function(e){ if(e.parentElement.closest(ARR) && pg.contains(e.parentElement.closest(ARR))) return; if(!e.offsetParent && e.offsetWidth===0) return; list.push(e); });
-  list.forEach(function(e,i){
-    e.animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:130,delay:(base||0)+Math.min(i*28,90),easing:EASE,fill:'backwards'});
-  });
-}
-var _swap=Card.prototype.swap;
-Card.prototype.swap=function(f,t,d){ _swap.call(this,f,t,d); arrive(this.page(t),20); };
-
-/* 3. Press feel. */
-var PRESS='.tile,.r,.act,.btnA,.selClr,.pill,.ddO,.back,.pt,.tabs button,.seg button,.iniL button,.helper';
-var pr=null;
-function unpress(){ if(!pr) return; var p=pr; pr=null; p.el.classList.remove('prs');
-  if(p.a){ var cur=getComputedStyle(p.el).transform; p.a.cancel();
-    if(cur&&cur!=='none') p.el.animate([{transform:cur},{transform:'none'}],{duration:120,easing:EASE}); } }
-document.addEventListener('pointerdown',function(e){
-  var el=e.target.closest&&e.target.closest(PRESS); unpress(); if(!el||el.disabled) return;
-  pr={el:el,x:e.clientX,y:e.clientY,id:e.pointerId}; el.classList.add('prs');
-  if(!RM.matches) pr.a=el.animate([{transform:'scale(.97)'}],{duration:120,easing:EASE,fill:'forwards'});
-},true);
-document.addEventListener('pointermove',function(e){ if(pr&&e.pointerId===pr.id&&(Math.abs(e.clientX-pr.x)>6||Math.abs(e.clientY-pr.y)>6)) unpress(); },true);
-['pointerup','pointercancel'].forEach(function(t){ document.addEventListener(t,function(e){ if(pr&&e.pointerId===pr.id) unpress(); },true); });
-document.addEventListener('animationend',function(e){ if(e.target.classList&&e.target.classList.contains('fresh')) e.target.classList.remove('fresh'); });
-
-/* 4. Attach N: the number rolls when it changes. */
-function setAttachN(n,anim){
-  var g=$('selGo'), box=g.querySelector('.nroll');
-  if(!box){ g.innerHTML='Attach <span class="nroll"><span>'+n+'</span></span>'; g._n=n; return; }
-  if(g._n===n) return; var up=n>(g._n||0); g._n=n;
-  if(!anim||RM.matches){ box.innerHTML='<span>'+n+'</span>'; return; }
-  Array.prototype.slice.call(box.children).forEach(function(o){
-    o.animate([{transform:'none',opacity:1},{transform:'translateY('+(up?-100:100)+'%)',opacity:0}],{duration:180,easing:EASE,fill:'forwards'}).onfinish=function(){ o.remove(); }; });
-  var s=document.createElement('span'); s.textContent=n; box.appendChild(s);
-  s.animate([{transform:'translateY('+(up?100:-100)+'%)',opacity:0},{transform:'none',opacity:1}],{duration:200,easing:EASE});
-}
-
-/* 5. Chips fly from where they were picked into the chip row. */
-function visIn(r,box){ return r.width>0 && r.bottom>box.top+4 && r.top<box.bottom-4; }
-function chipStart(x){
-  if(x.from) return x.from.getBoundingClientRect();
-  var k=x.icon+'|'+x.title, cb=plusCard.getBoundingClientRect(), hit=null;
-  if(plus.isOpen()){ var pg=plus.page(plus.cur()); pg.querySelectorAll('.pickable').forEach(function(b){ if(!hit&&b.dataset.k===k) hit=b; });
-    if(hit){ var rl=hit.querySelector('.rl')||hit, r=layoutBox(rl); if(visIn(r,cb)) return r; }
-    if(plusCard.classList.contains('hasSel')) return $('selGo').getBoundingClientRect(); }
-  return $('plusBtn').getBoundingClientRect();
-}
-function flyChips(made,starts){
-  if(RM.matches||!made.length) return;
-  made.forEach(function(c){ c.classList.add('flyT'); });
-  var cr=chips.getBoundingClientRect();
-  made.forEach(function(c,i){
-    var e=c.getBoundingClientRect(), s=starts[i];
-    if(!s || e.right<cr.left || e.left>cr.right){ c.classList.remove('flyT'); return; }
-    var g=c.cloneNode(true); g.classList.remove('flyT'); g.classList.add('chipGhost'); g.setAttribute('aria-hidden','true');
-    g.style.left=e.left+'px'; g.style.top=e.top+'px'; g.style.width=e.width+'px'; g.style.height=e.height+'px';
-    document.body.appendChild(g);
-    var dx=s.left-e.left-14, dy=(s.top+s.height/2)-(e.top+e.height/2);
-    var a=g.animate([{transform:'translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px) scale(.82)',opacity:0,offset:0},
-                     {opacity:1,offset:.2},
-                     {transform:'none',opacity:1,offset:1}],{duration:320,delay:i*40,easing:EASE,fill:'backwards'});
-    a.onfinish=function(){ c.classList.remove('flyT'); g.remove(); };
-    a.oncancel=a.onfinish;
-  });
-}
-
-/* 6. Dropdown unfolds out of its row. */
-function ddFrom(r,left,top,w,mh,up){
-  if(RM.matches) return;
-  var sy=Math.max(.25,Math.min(.9,r.height/mh)), sx=.92;
-  var ox=Math.max(20,Math.min(w-20,(r.right-26)-left));
-  /* start box sits on the row: its top on the row's top (or, opening upward, its bottom on the row's bottom) */
-  var oy=up?((r.bottom-top)-mh*sy)/(1-sy):(r.top-top)/(1-sy);
-  ddMenu.style.transformOrigin=ox.toFixed(1)+'px '+oy.toFixed(1)+'px';
-  ddMenu.style.setProperty('--ddFrom','scale('+sx+','+sy.toFixed(3)+')');
-}
-
-/* 8. Live text: descriptions crossfade when a choice changes. */
-function setLive(el,t){
-  if(el._v===t) return; var old=el._v; el._v=t;
-  if(old===undefined||RM.matches||!brain.isOpen()||!el.offsetWidth){ el.textContent=t; return; }
-  el.textContent='';
-  var n=document.createElement('span'); n.className='ltN'; n.textContent=t;
-  var o=document.createElement('span'); o.className='ltOld'; o.textContent=old; o.setAttribute('aria-hidden','true');
-  el.appendChild(n); el.appendChild(o);
-  o.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-4px)'}],{duration:140,easing:'ease-out',fill:'forwards'}).onfinish=function(){ o.remove(); };
-  n.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:180,delay:40,easing:EASE,fill:'backwards'});
-}
-/* Initiative: the thumb glides to the tapped stop. */
-var iniRaf=0;
-function glideIni(from,to){
-  if(from===to||RM.matches) return;
-  var rs=brainCard.querySelectorAll('.iniR'), t0=performance.now(), D=180;
-  cancelAnimationFrame(iniRaf);
-  rs.forEach(function(r){ r.step='any'; r.value=from; r.style.setProperty('--p',(from*50)+'%'); });
-  var tick=function(now){ var t=Math.max(0,Math.min(1,(now-t0)/D)), e=1-Math.pow(1-t,3), v=from+(to-from)*e;
-    rs.forEach(function(r){ r.value=v; r.style.setProperty('--p',(v*50)+'%'); });
-    if(t<1) iniRaf=requestAnimationFrame(tick);
-    else rs.forEach(function(r){ r.step='1'; r.value=to; r.style.setProperty('--p',(to*50)+'%'); }); };
-  iniRaf=requestAnimationFrame(tick);
-}
-
-/* 9. Glass toggle, next to Show keyboard. */
-var glassBtn=$('glassBtn'), kbdB=$('kbdBtn');
-function placeGlass(){ glassBtn.style.left=(kbdB.offsetLeft+kbdB.offsetWidth+8)+'px'; }
-glassBtn.addEventListener('click',function(){ var on=!B.classList.contains('glass'); B.classList.toggle('glass',on); glassBtn.setAttribute('aria-pressed',String(on)); });
-if(window.ResizeObserver) new ResizeObserver(placeGlass).observe(kbdB);
-placeGlass(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(placeGlass);
-
 
 renderConns();
 renderBrain(); syncSend();
