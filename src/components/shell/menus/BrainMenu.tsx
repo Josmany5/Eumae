@@ -18,11 +18,11 @@ import { BACK, CHEV_D, CHEV_R, P, Svg } from './icons';
  * moves the way the chat card does when the ☰ menu opens and closes — on the
  * shell's spring (spring.ts), opening on SPRING_CARD_OPEN and closing on
  * SPRING_CARD_CLOSE, the same two springs App.tsx's runMenu uses — as a plain
- * vertical slide: from fully above its resting place, hidden under the top
- * bar (clipped at the line it rests on), down to rest; closing slides it back
- * up the same way. No scale, no fade: the card is opaque throughout. The dim
- * and blur behind follow the card's progress frame by frame, as the page
- * under the chat card does. A swipe up follows the finger 1:1 and on release
+ * vertical slide: from fully above its resting place, hidden behind the top
+ * bar (opaque and above the card while it is out, menus.css), down to rest;
+ * closing slides it back up the same way. No scale, no fade: the card is
+ * opaque throughout. The dim behind follows the card's progress frame by
+ * frame, on open and close alike. The ▾ flips vertically, never turns. A swipe up follows the finger 1:1 and on release
  * goes to whichever end it would coast to (position + speed × 0.2s past half
  * the travel), from where the finger left it and at its speed — the left
  * menu's panelDrag rule. Like the chat card it is clamped at both ends, so it
@@ -181,6 +181,7 @@ export default function BrainMenu() {
      shadow's reach, so not even the shadow shows under the bar). */
   const travel = () => (cardRef.current?.offsetHeight ?? 0) + SHADOW_REACH;
   const scrimEl = () => document.querySelector<HTMLElement>('.mnScrim');
+  const chevEl = () => document.querySelector<SVGElement>('#mnTtl .chev');
   const drawSlide = (d: number) => {
     const el = cardRef.current;
     if (!el) return;
@@ -188,8 +189,14 @@ export default function BrainMenu() {
     const q = Math.min(h, Math.max(0, d));
     el.style.visibility = 'visible';
     el.style.transform = q ? `translate3d(0,${(-q).toFixed(2)}px,0)` : 'none';
-    /* Nothing above the line it rests on: it comes out from under the bar. */
-    el.style.clipPath = q ? `inset(${q.toFixed(2)}px -80px -120px -80px)` : '';
+    /* No clip: the opaque top bar sits over it (menus.css), so it comes out
+       from behind the bar with no cut line. */
+    /* ▾ → ▴ with the card: a vertical flip at its progress, never a turn. */
+    const ch = chevEl();
+    if (ch) {
+      ch.style.transition = 'none';
+      ch.style.transform = `scaleY(${h ? (1 - 2 * (1 - q / h)).toFixed(3) : '-1'})`;
+    }
     const sc = scrimEl();
     /* The + card took the dim over (it opened as this one left): hands off. */
     if (sc && document.documentElement.classList.contains('mnPlusOpen')) {
@@ -205,12 +212,16 @@ export default function BrainMenu() {
     if (el) {
       el.style.visibility = '';
       el.style.transform = '';
-      el.style.clipPath = '';
     }
     const sc = scrimEl();
     if (sc) {
       sc.style.transition = '';
       sc.style.opacity = '';
+    }
+    const ch = chevEl();
+    if (ch) {
+      ch.style.transition = '';
+      ch.style.transform = '';
     }
     document.documentElement.classList.remove('mnBrainClosing');
   };

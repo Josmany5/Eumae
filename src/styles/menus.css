@@ -21,7 +21,9 @@ html[data-theme="light"]{ --mn-sheet:var(--x-sheet); }
 .ttl:active{ background:var(--sh-field); }
 .ttlMain{ display:flex; align-items:center; gap:5px; height:34px; font-size:17px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; }
 .ttlMain .chev{ width:15px; height:15px; color:var(--x-muted); stroke-width:2.2; transition:transform var(--sh-dur) var(--sh-ease); }
-html.mnBrainOpen .ttlMain .chev{ transform:rotate(180deg); }
+/* ▾ to ▴ by a vertical flip (scaleY 1 → −1 through a flat line), never a
+   turn: a rotate passes through ‹ on its way (Dec 29). */
+html.mnBrainOpen .ttlMain .chev{ transform:scaleY(-1); }
 .ttlMain .dash{ width:17px; height:17px; color:var(--x-muted); display:none; }
 .ttl.temp .ttlMain .dash{ display:block; }
 .ttlSub{ font-size:12.5px; font-weight:500; color:var(--x-muted); line-height:15px; margin-top:-4px; white-space:nowrap; max-width:calc(100vw - 130px); text-overflow:ellipsis;
@@ -65,13 +67,22 @@ html.mnPlusOpen .mnScrim, html.mnBrainOpen .mnScrim, html.mnHelpOpen .mnScrim{ o
    left menu). BrainMenu.tsx draws the slide on the chat card's springs; the
    card is opaque the whole way (no fade, no scale). At rest shut it waits
    above its place, hidden; .open rests it under the title. Only its height
-   (sub-pages) and top (the status line) ease in CSS. */
+   (sub-pages) and top (the status line) ease in CSS. It moves under the top
+   bar (z-index 31 below), which hides it above the line it rests on. */
 #mnBrain{ position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + var(--brainTop, 60px)); border-radius:26px; touch-action:none;
   max-width:560px; margin:0 auto; opacity:1; transform:translate3d(0,calc(-100% - 72px),0);
   transition:height var(--sh-dur) var(--sh-ease), top var(--sh-dur) var(--sh-ease), visibility 0s; }
 #mnBrain.open{ opacity:1; transition:height var(--sh-dur) var(--sh-ease), top var(--sh-dur) var(--sh-ease), visibility 0s; }
-/* The top bar stays over the dim while the card slides back up under it. */
-html.mnBrainClosing .shChat > .shTop{ z-index:20; }
+/* While the brain card is out or on its way back (Dec 29, his ask): the top
+   bar is opaque in the page's own colour, reaches down to the line the card
+   rests on, and sits above the card and the dim — so it never greys, and the
+   card slides out from behind it with no cut line. The dim under the card is
+   the shell's own tint (--sh-tint), no blur, drawn by BrainMenu.tsx at the
+   card's progress every frame. */
+html.mnBrainOpen .shChat > .shTop, html.mnBrainClosing .shChat > .shTop{ z-index:31; background:var(--bg);
+  min-height:calc(env(safe-area-inset-top) + var(--brainTop, 60px)); }
+html.mnBrainOpen:not(.mnPlusOpen) .mnScrim, html.mnBrainClosing:not(.mnPlusOpen) .mnScrim{ background:var(--sh-tint);
+  -webkit-backdrop-filter:none; backdrop-filter:none; }
 
 /* Shared pieces inside cards. */
 :is(.mnCard,.mnDd) .tiles{ display:flex; gap:8px; padding:14px 14px 12px; }
