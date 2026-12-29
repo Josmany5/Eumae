@@ -384,6 +384,35 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
   background:var(--x-surface-2); border:1px solid var(--x-border-2); box-shadow:var(--sh-btn-shadow); border-radius:14px; padding:9px 14px;
   font-size:14px; font-weight:500; color:var(--x-text); opacity:0; transition:opacity .2s ease, transform .3s var(--sh-ease); pointer-events:none; white-space:nowrap; max-width:calc(100vw - 24px); }
 .toast.on{ opacity:1; transform:translate(-50%,0); }
+/* + card grows from the + button (his ask, Dec 28). No scale: the box's own
+   edges travel. .plusBg (surface, border, shadow) moves its insets from the +
+   button's rect (--bt --br --bb --bl, set by setGrow) to the card's edges, its
+   corner from the button's 22px to the card's 26px; .plusIn (the content, full
+   size throughout) is uncovered by a clip-path on the same edges and fades in
+   after 60ms over 200ms. 340ms cubic-bezier(.22,1,.36,1), no overshoot. Close is
+   the exact reverse: content out in 120ms, then the box shrinks back into the +.
+   CSS transitions, so a tap mid-way reverses from where it is. */
+#plusCard{ background:none; border-color:transparent; box-shadow:none; overflow:visible; opacity:1; transform:none;
+  --bt:0px; --br:0px; --bb:0px; --bl:0px; --ct:0px; --cr:0px; --cb:0px; --cl:0px;
+  transition:transform var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s linear .46s; }
+#plusCard.open{ opacity:1; transform:none; transition:transform var(--sh-dur) var(--sh-ease), height var(--sh-dur) var(--sh-ease), visibility 0s; }
+.plusBg{ position:absolute; z-index:0; top:var(--bt); right:var(--br); bottom:var(--bb); left:var(--bl); border-radius:22px;
+  background:var(--x-sheet); border:1px solid var(--x-border-2); box-shadow:0 18px 50px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.3);
+  transition:top .34s cubic-bezier(.64,0,.78,0) .12s, right .34s cubic-bezier(.64,0,.78,0) .12s, bottom .34s cubic-bezier(.64,0,.78,0) .12s,
+    left .34s cubic-bezier(.64,0,.78,0) .12s, border-radius .34s cubic-bezier(.64,0,.78,0) .12s; }
+#plusCard.open .plusBg{ top:-1px; right:-1px; bottom:-1px; left:-1px; border-radius:26px;
+  transition:top .34s cubic-bezier(.22,1,.36,1), right .34s cubic-bezier(.22,1,.36,1), bottom .34s cubic-bezier(.22,1,.36,1),
+    left .34s cubic-bezier(.22,1,.36,1), border-radius .34s cubic-bezier(.22,1,.36,1); }
+.plusIn{ position:relative; z-index:1; height:100%; border-radius:25px; overflow:hidden; opacity:0;
+  -webkit-clip-path:inset(var(--ct) var(--cr) var(--cb) var(--cl) round 22px); clip-path:inset(var(--ct) var(--cr) var(--cb) var(--cl) round 22px);
+  transition:opacity .12s ease, clip-path .34s cubic-bezier(.64,0,.78,0) .12s, -webkit-clip-path .34s cubic-bezier(.64,0,.78,0) .12s; }
+#plusCard.open .plusIn{ opacity:1; -webkit-clip-path:inset(0px 0px 0px 0px round 25px); clip-path:inset(0px 0px 0px 0px round 25px);
+  transition:opacity .2s ease .06s, clip-path .34s cubic-bezier(.22,1,.36,1), -webkit-clip-path .34s cubic-bezier(.22,1,.36,1); }
+#plusCard.snap, #plusCard.snap .plusBg, #plusCard.snap .plusIn{ transition:none !important; }
+/* Dim and blur ease in with the box (an already-blurred layer crossfaded by opacity), and out after the content. */
+body.plusOpen .scrim{ transition:opacity .34s cubic-bezier(.22,1,.36,1); }
+body.plusClosing .scrim{ transition:opacity .34s cubic-bezier(.64,0,.78,0) .12s; }
+body.plusClosing .chatFoot{ z-index:15; }
 @media (prefers-reduced-motion: reduce){ *{ transition-duration:.01ms !important; animation-duration:.01ms !important; } }
 </style>
 </head>
@@ -423,6 +452,8 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
 
     <!-- MENU 1: the + card -->
     <section class="fcard" id="plusCard" aria-label="Add to this message">
+      <div class="plusBg" aria-hidden="true"></div>
+      <div class="plusIn">
       <div class="pg cur" data-pg="main">
         <div class="tiles">
           <button class="tile" data-chip="photo|photo.jpg"><span class="tb"><svg class="i" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.5-2h4.4l1.5 2h1.8A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.3"/></svg></span>Camera</button>
@@ -472,6 +503,7 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
         <div class="list" id="skillList"></div>
       </div>
       <div class="selBar" id="selBar"><button class="selClr" id="selClr">Clear</button><button class="btnA selGo" id="selGo">Attach 1</button></div>
+      </div>
     </section>
   </footer>
   <div class="kbd" id="kbd"><div class="kbdIn">
@@ -778,17 +810,29 @@ function appBy(k){ for(var i=0;i<APPS.length;i++) if(APPS[i].k===k) return APPS[
 APPS.forEach(function(a){ if(plusCard.querySelector('.pg[data-pg="'+a.k+'"]')) return;
   var d=document.createElement('div'); d.className='pg'; d.dataset.pg=a.k; d.hidden=true;
   d.innerHTML='<div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3 class="apph"><span class="appIc">'+svg(a.ic)+'</span>'+esc(a.n)+'</h3></div><div class="list" id="'+a.k+'Body"></div>';
-  plusCard.insertBefore(d,$('selBar')); });
+  $('selBar').parentNode.insertBefore(d,$('selBar')); });
 var plus=new Card(plusCard,{dismiss:'down',fixH:pickH,
   close:function(){ setPlus(false); },
   onPage:function(n){ if(n==='lib'){ renderLib(); } else if(n==='conns'){ renderConns(); } else if(PANELS[n]){ renderPanel(n); } },
   onReset:function(){ SEL=[]; syncSel(true); $('libQ').value=''; Object.keys(PANELS).forEach(function(k){ var q=$(k+'Q'); if(q) q.value=''; }); }
 });
+/* The growth's start and end: the + button's rect as insets of the card's own box (layout offsets for the card, so a swipe's leftover translate can't skew them). */
+function setGrow(){
+  var w=plusCard.offsetParent.getBoundingClientRect(), b=$('plusBtn').getBoundingClientRect();
+  var L=w.left+plusCard.offsetLeft+plusCard.clientLeft, T=w.top+plusCard.offsetTop+plusCard.clientTop, W=plusCard.clientWidth, H=plusCard.clientHeight;
+  var bt=b.top-T, bl=b.left-L, br=L+W-b.right, bb=T+H-b.bottom, st=plusCard.style;
+  function px(v){ return v.toFixed(1)+'px'; } function cl(v,m){ return Math.min(Math.max(v,0),m); }
+  st.setProperty('--bt',px(bt)); st.setProperty('--bl',px(bl)); st.setProperty('--br',px(br)); st.setProperty('--bb',px(bb));
+  st.setProperty('--ct',px(cl(bt,H))); st.setProperty('--cl',px(cl(bl,W))); st.setProperty('--cr',px(cl(br,W))); st.setProperty('--cb',px(cl(bb,H)));
+}
+function snapGrow(){ plusCard.classList.add('snap'); setGrow(); void plusCard.offsetWidth; plusCard.classList.remove('snap'); }
 function setPlus(o){
-  if(o && !plus.isOpen()){ closeAll(); clearTimeout(plus._r); plus.reset(); fitPlus(); }
-  if(!o) setAdd(false);
+  if(o && !plus.isOpen()){ var mid=!!plus._c; closeAll(); clearTimeout(plus._r); clearTimeout(plus._c); plus._c=0; B.classList.remove('plusClosing'); if(!mid){ plus.reset(); fitPlus(); snapGrow(); } }
+  if(!o){ setAdd(false); if(plus.isOpen()) setGrow(); }
+  var was=plus.isOpen();
   plusCard.classList.toggle('open',o); B.classList.toggle('plusOpen',o); $('plusBtn').setAttribute('aria-expanded',String(o));
-  if(!o){ clearTimeout(plus._r); plus._r=setTimeout(function(){ if(!plus.isOpen()) plus.reset(); },320); }
+  if(!o && was){ B.classList.add('plusClosing'); clearTimeout(plus._r); clearTimeout(plus._c);
+    plus._c=setTimeout(function(){ plus._c=0; B.classList.remove('plusClosing'); if(!plus.isOpen()) plus.reset(); },470); }
 }
 $('plusBtn').addEventListener('click',function(e){ e.stopPropagation(); setPlus(!plus.isOpen()); });
 /* Tiles and connector buttons still act at once; anything already picked goes along, so nothing is lost. */
@@ -1136,7 +1180,7 @@ if(vv){ vv.addEventListener('resize',fitVV); vv.addEventListener('scroll',fitVV)
 window.addEventListener('resize',function(){ closeDD(); if(plus.isOpen()) fitPlus(); fitBrain(); });
 
 renderConns();
-renderBrain(); syncSend();
+renderBrain(); syncSend(); snapGrow();
 })();
 </script>
 </body>
