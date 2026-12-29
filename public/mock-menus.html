@@ -311,7 +311,7 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
         <div class="div"></div>
         <div class="rows">
           <button class="r" data-go="stuff"><svg class="i ri" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/></svg><span class="rl">Your stuff</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-          <button class="r" data-go="accts"><svg class="i ri" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.5"/><path d="M3 19a6 6 0 0 1 12 0M16 6.5a3 3 0 0 1 0 5.5M18 19a5 5 0 0 0-2.5-4.3"/></svg><span class="rl">From your accounts</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="r" data-go="accts"><svg class="i ri" viewBox="0 0 24 24"><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 0 1-10 0zM12 16v4"/></svg><span class="rl">Connectors</span><span class="rv">2 connected</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <button class="r link" id="linkRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="rl">Link</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <div class="linkBox" id="linkBox"><div><div class="linkRow"><input class="field" id="linkIn" type="url" inputmode="url" placeholder="Paste a link" autocomplete="off"><button class="btnA" id="linkAdd" disabled>Add</button></div></div></div>
           <button class="r" data-go="skills"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 3.5l2.2 5 5.3.5-4 3.6 1.2 5.2L12 15.1l-4.7 2.7 1.2-5.2-4-3.6 5.3-.5z"/></svg><span class="rl">Skills</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -328,11 +328,12 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
       </div>
 
       <div class="pg" data-pg="accts" hidden>
-        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>From your accounts</h3></div>
+        <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Connectors</h3></div>
         <div class="list">
           <button class="r" data-go="gmail"><svg class="i ri" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg><span class="rl">Gmail<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <button class="r" id="driveRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M8.5 4h7l5 8.5-3.5 6h-10L3.5 12.5z"/><path d="M8.5 4l5 8.5M15.5 4l-5 8.5M3.5 12.5h10"/></svg><span class="rl">Google Drive<small>Not connected</small></span><span class="pill">Connect</span></button>
           <button class="r" data-go="cal"><svg class="i ri" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span class="rl">Calendar<small>Connected</small></span><span class="ok"></span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="r" id="manageConn"><span class="rl">Manage connectors</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
       </div>
 
@@ -375,7 +376,6 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
       <button class="r" data-go="voice"><svg class="i ri" viewBox="0 0 24 24"><path d="M6 10v4M10 7v10M14 4.5v15M18 9v6"/></svg><span class="rl">Voice</span><span class="rv" id="voiceV">Andrew</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="r" data-sw="mem"><svg class="i ri" viewBox="0 0 24 24"><path d="M12 4.5a5 5 0 0 0-5 5c0 1.8.9 2.9 1.8 3.9.7.8 1.2 1.5 1.2 2.6h4c0-1.1.5-1.8 1.2-2.6.9-1 1.8-2.1 1.8-3.9a5 5 0 0 0-5-5zM10 19.5h4"/></svg><span class="rl">Use memory in this chat</span><button class="sw" role="switch" aria-checked="true" aria-label="Use memory in this chat"></button></div>
       <div class="r" data-sw="temp"><svg class="i ri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 2.6"/></svg><span class="rl">Temporary chat<small>Won't be saved or remembered</small></span><button class="sw" role="switch" aria-checked="false" aria-label="Temporary chat"></button></div>
-      <button class="r" id="connRow"><svg class="i ri" viewBox="0 0 24 24"><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 0 1-10 0zM12 16v4"/></svg><span class="rl">Connectors</span><span class="rv">2 connected</span><svg class="i cv" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
   </div>
   <div class="pg" data-pg="voice" hidden>
@@ -627,7 +627,6 @@ vl.innerHTML=VOICES.map(function(v){ return '<button class="r vrow" data-v="'+v[
 vl.addEventListener('click',function(e){ var b=e.target.closest('.vrow'); if(!b) return; S.voice=b.dataset.v; renderBrain(); });
 var sp=$('speed'); sp.addEventListener('input',function(){ S.speed=+sp.value; renderBrain(); });
 brainCard.querySelectorAll('[data-sw]').forEach(function(r){ r.addEventListener('click',function(){ var k=r.dataset.sw; S[k]=!S[k]; renderBrain(); }); });
-$('connRow').addEventListener('click',function(){ toast('Opens Settings → Connected accounts'); });
 function renderBrain(){
   brainCard.querySelectorAll('.seg[data-set]').forEach(function(sg){ segSet(sg,S[sg.dataset.set]); });
   $('modelD').textContent=DESC.model[S.model]; $('thinkD').textContent=DESC.think[S.think];
@@ -669,6 +668,7 @@ function fitVV(){ if(!vv) return; app.style.setProperty('--vv-h',vv.height+'px')
 if(vv){ vv.addEventListener('resize',fitVV); vv.addEventListener('scroll',fitVV); fitVV(); }
 window.addEventListener('resize',function(){ if(plus.isOpen()) fitPlus(); });
 
+$('manageConn').addEventListener('click',function(){ toast('Opens Settings → Connected accounts'); });
 renderBrain(); segSet(tabs,tab); syncSend();
 })();
 </script>
