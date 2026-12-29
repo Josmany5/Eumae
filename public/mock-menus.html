@@ -336,6 +336,8 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
 .r.dd .rl small{ font-size:12.5px; letter-spacing:-.005em; transition:opacity .15s ease; }
 .r.dd .cv{ width:14px; height:14px; transition:transform var(--sh-dur) var(--sh-ease); }
 .r.dd.ddOpen{ background:var(--sh-field); }
+.r.dd:active{ background:var(--sh-field); transition:none; }
+.r.dd.ddOpen, .r.dd.ddOpen:active{ transition:none; }
 .r.dd.ddOpen .cv{ transform:rotate(180deg); }
 .ddCatch{ position:fixed; inset:0; z-index:44; display:none; }
 .ddCatch.on{ display:block; }
@@ -1041,6 +1043,11 @@ function openDD(row){
 }
 function closeDD(){ if(!ddRow) return; ddMenu.classList.remove('on'); ddCatch.classList.remove('on'); ddRow.classList.remove('ddOpen'); ddRow.setAttribute('aria-expanded','false'); ddRow=null; }
 brainCard.querySelectorAll('.r.dd').forEach(function(row){ row.addEventListener('click',function(e){ e.stopPropagation(); if(ddRow===row) closeDD(); else { closeDD(); openDD(row); } }); });
+/* Highlight goes on at touch and stays on while the list is open (no off-on flicker between press and open). */
+brainCard.querySelectorAll('.r.dd').forEach(function(row){
+  row.addEventListener('pointerdown',function(){ if(ddRow!==row) row.classList.add('ddOpen'); });
+  ['pointercancel','pointerleave'].forEach(function(ev){ row.addEventListener(ev,function(){ if(ddRow!==row) row.classList.remove('ddOpen'); }); });
+});
 ddMenu.addEventListener('click',function(e){ var b=e.target.closest('.ddO'); if(!b) return; S[ddMenu.dataset.k]=b.dataset.v; renderBrain(); closeDD(); });
 ddCatch.addEventListener('pointerdown',function(e){ e.preventDefault(); });
 ddCatch.addEventListener('click',function(e){ e.stopPropagation(); closeDD(); });
