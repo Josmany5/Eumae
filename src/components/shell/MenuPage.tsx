@@ -5,8 +5,9 @@
  * the menu slides that card off to the right (App draws the motion, and the
  * slight rise of this page as the card leaves). Eumae's own menu, unchanged in
  * what it holds: New chat, search, the pages, the office, Settings, recent
- * chats. Spacious rows with no boxes. The ✕ at the top right, where the chat
- * left, brings the card back; so does a swipe left anywhere here. */
+ * chats. Spacious rows with no boxes. No ✕ (his rule, Dec 28: "they slide,
+ * so that's how it should close"): a swipe left anywhere here brings the card
+ * back, as do Escape and picking a chat. */
 
 import { fmtListTime } from '../../stamp';
 import { useEffect, useRef, useState, type Ref } from 'react';
@@ -17,7 +18,8 @@ import { MENU_PAGES, SH_ICONS } from './rooms';
 
 interface MenuPageProps {
   open: boolean;
-  /** Back to the chat: the card comes in from the right. */
+  /** Back to the chat: the card comes in from the right. The page itself has
+   *  no button for it (the swipe and Escape are App's), so it goes unused here. */
   onClose: () => void;
   onNewChat: () => void;
   /** A full page from the menu (a key in PAGES): it slides in over the menu. */
@@ -121,7 +123,7 @@ function ThreadRow({
   );
 }
 
-export default function MenuPage({ open, onClose, onNewChat, onPage, onSettings, onOffice, currentThreadId, onThreadPick, onThreadDelete, panelRef }: MenuPageProps) {
+export default function MenuPage({ open, onNewChat, onPage, onSettings, onOffice, currentThreadId, onThreadPick, onThreadDelete, panelRef }: MenuPageProps) {
   /* Threads read fresh whenever the menu opens or closes — App's cached copy
      goes stale when a title updates mid-chat (the 2026-10-10 stale list).
      Read on mount too: the page is already uncovered while a finger drags
@@ -147,9 +149,6 @@ export default function MenuPage({ open, onClose, onNewChat, onPage, onSettings,
             <button className="shMrow shMrowNew" onClick={onNewChat} tabIndex={tab}>
               {SH_ICONS.pencil}
               New chat
-            </button>
-            <button className="shIconBtn shMclose" onClick={onClose} aria-label="Close menu" tabIndex={tab}>
-              {SH_ICONS.x}
             </button>
           </div>
           <label className="shSearch">

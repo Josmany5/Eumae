@@ -1,5 +1,9 @@
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon } from './icons';
+import { bindTouch, isWide, reducedMotion, scrollerOf, atTop, touchHeld, type TouchGesture } from './drag';
+import { Spring, project, toPxS, type SpringConfig } from './spring';
+import { haptic } from './haptic';
 import type { TabId } from './tabs';
 import { logEv, useLog, type LogFiled } from '../../log';
 import { useNav, type Mode, type Model, type PanelView, type Thinking } from '../../nav';
@@ -690,6 +694,9 @@ function Logbook({ tab }: { tab: TabId }) {
 }
 
 
+/** The office sheet's swipe: firm and critically damped (no overshoot). */
+const OFFICE_SPRING: SpringConfig = { stiffness: 440, damping: 1 };
+
 interface OfficeProps {
   tab: TabId;
   open: boolean;
@@ -705,14 +712,120 @@ export default function Office({ tab, open, view, onView, onClose }: OfficeProps
   const item = tab === 'console' ? focus : null;
   const tabs: OTab[] = item ? [{ id: 'item', label: focusLabel(item) }, ...OFFICE[tab]] : OFFICE[tab];
   const v = fitView(tab, view, !!item);
+
+  /* ── Swipe down to put it away (Dec 28) ──
+     On a phone the office is a sheet from the bottom, and it has no × (his
+     rule: "they slide, so that's how it should close"). A swipe down on its
+     head or tabs, or on its body once that is scrolled to the top, follows
+     the finger 1:1 and leaves on release by distance and speed; a short or
+     slow one springs back. The same rule as the room sheets. Tapping the dim
+     and Escape still close it. The springs are critically damped: one smooth
+     motion, no bounce at either end. */
+  const panel = useRef<HTMLElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [spring] = useState(() => new Spring());
+  const panelH = () => panel.current?.offsetHeight || window.innerHeight * 0.82;
+  const draw = (y: number) => {
+    /* Inline transition:none, so no CSS slide chases the finger or the
+       spring; clear() hands back to the class on the same spot. */
+    const q = Math.max(0, y);
+    const p = panel.current;
+    const sc = scrim.current;
+    if (p) {
+      p.style.transition = 'none';
+      p.style.transform = `translate3d(0,${q.toFixed(2)}px,0)`;
+    }
+    if (sc) {
+      sc.style.transition = 'none';
+      sc.style.opacity = String(Math.max(0, Math.min(1, 1 - q / panelH())));
+    }
+  };
+  const clear = () => {
+    panel.current?.removeAttribute('style');
+    scrim.current?.removeAttribute('style');
+  };
+  /* Reopened while it is still leaving: the class takes over again. */
+  useLayoutEffect(() => {
+    if (open && spring.running) {
+      spring.stop();
+      clear();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    return bindTouch(el, (e): TouchGesture | null => {
+      if (!openRef.current || isWide() || touchHeld.on) return null;
+      const t = e.target as Element | null;
+      /* A field being typed in keeps its finger. */
+      if (t instanceof Element) {
+        const f = t.closest('input, textarea, [contenteditable="true"]');
+        if (f && f === document.activeElement) return null;
+      }
+      const inBody = !!(t instanceof Element && body.current?.contains(t));
+      if (inBody && !atTop(scrollerOf(t, body.current))) return null;
+      const mine = (dx: number, dy: number, k: number) => dy > 0 && Math.abs(dy) > Math.abs(dx) * k;
+      const caught = spring.running;
+      const startY = caught ? spring.stop() : 0;
+      let y = startY;
+      return {
+        maybe: (dx, dy) => mine(dx, dy, 1),
+        decide: (dx, dy) => mine(dx, dy, 1.2),
+        move: (_dx, dy) => {
+          y = Math.max(0, startY + dy);
+          draw(y);
+        },
+        end: (_dx, _dy, _vx, vy, cancelled) => {
+          const vel = toPxS(vy);
+          const H = panelH();
+          const away = !cancelled && project(y, vel) > H * 0.3;
+          if (reducedMotion()) {
+            if (away) flushSync(() => closeRef.current());
+            clear();
+            return;
+          }
+          spring.start(y, away ? H + 30 : 0, vel, OFFICE_SPRING, {
+            frame: draw,
+            arrive: away ? haptic : undefined,
+            rest: clear,
+          });
+          if (away) flushSync(() => closeRef.current());
+        },
+        abort: () => {
+          if (caught) spring.start(startY, 0, 0, OFFICE_SPRING, { frame: draw, rest: clear });
+        },
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* Escape puts it away too (the shell's own Escape steps aside while it is open). */
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   return (
     <>
-      <div className={`pscrim${open ? ' open' : ''}`} onClick={onClose} />
+      <div ref={scrim} className={`pscrim${open ? ' open' : ''}`} onClick={onClose} />
 
-      <aside className={`panel office${open ? ' open' : ''}`} aria-label="Eumae's office" aria-hidden={!open}>
+      <aside ref={panel} className={`panel office${open ? ' open' : ''}`} aria-label="Eumae's office" aria-hidden={!open}>
         <div className="oHead">
           <span className="oGrab" aria-hidden="true" />
           <b>Eumae's office</b>
+          {/* Desktop only (CSS): there the office is a fixed column that never
+              slides, so it has no swipe and keeps a plain close. A phone's
+              sheet has none — it swipes down. */}
           <button className="pX" onClick={onClose} aria-label="Close Eumae's office">
             <Icon name="x" />
           </button>
@@ -738,7 +851,7 @@ export default function Office({ tab, open, view, onView, onClose }: OfficeProps
             </button>
           ))}
         </div>
-        <div className={'pBody oBody' + (v === 'eumae' ? ' oBodyEumae' : '')}>
+        <div ref={body} className={'pBody oBody' + (v === 'eumae' ? ' oBodyEumae' : '')}>
           {v === 'item' && item ? (
             <ItemTab focus={item} onView={onView} />
           ) : v === 'eumae' ? (

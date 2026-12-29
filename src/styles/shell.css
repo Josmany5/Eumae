@@ -133,11 +133,10 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
   padding:calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 28px) max(16px, env(safe-area-inset-left)); }
 .shMscroll::-webkit-scrollbar{ display:none; }
 .shMscroll > *{ max-width:560px; }
-/* New chat and the ✕ share the top line, level with the chat's top bar: the
-   ✕ sits where the chat left, and brings it back. */
+/* New chat on the top line, level with the chat's top bar. No ✕ (Dec 28):
+   a swipe left anywhere brings the chat back. */
 .shMtop{ display:flex; align-items:center; gap:8px; min-height:48px; }
 .shMtop .shMrowNew{ flex:1; width:auto; }
-.shMclose{ margin-right:-6px; color:var(--x-muted); }
 .shMrow{ width:100%; min-height:52px; display:flex; align-items:center; gap:16px; padding:0 8px; border-radius:14px;
   text-align:left; font-size:calc(17px + var(--fsUp, 0px)); letter-spacing:-.01em; color:var(--x-text);
   transition:background .18s ease; }
@@ -262,11 +261,10 @@ html.shMoving .shSscrim, html.shMoving .shBarScrim{ will-change:opacity; }
 .shSheet.half .shSinner{ height:55dvh; }
 .shShead{ flex:none; touch-action:none; cursor:grab; padding:8px 12px 6px 20px; user-select:none; -webkit-user-select:none; }
 .shHandle{ width:40px; height:5px; border-radius:3px; background:var(--x-border-2); margin:0 auto 8px; }
-.shStrow{ display:flex; align-items:center; gap:4px; }
+.shStrow{ display:flex; align-items:center; gap:4px; min-height:44px; }
 .shSback{ margin-left:-12px; }
 .shStitle{ flex:1; min-width:0; margin:0; font-size:calc(22px + var(--fsUp, 0px)); font-weight:600; letter-spacing:-.01em; color:var(--x-text);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.shSclose .shI{ color:var(--x-muted); }
 .shSbody{ flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .shSbody > .pageWrap{ flex:1; min-height:0; }
 .shScreen{ flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 16px calc(16px + env(safe-area-inset-bottom)); }

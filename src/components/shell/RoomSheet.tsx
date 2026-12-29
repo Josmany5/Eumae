@@ -118,8 +118,10 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
       flushSync(() => (to === 'closed' ? onClose() : setHeight(to)));
     }
   };
-  /* Opened (or put away) any other way — a rail item, a bar tile, the ×,
-     the dim, Escape: the same spring, from wherever the sheet is. */
+  /* Opened (or put away) any other way — a rail item, a bar tile, the dim,
+     Escape: the same spring, from wherever the sheet is. It has no × (his
+     rule, Dec 28: "they slide, so that's how it should close"): a swipe
+     down on the top or on the body scrolled to the top puts it away. */
   const stop = stopOf();
   const seen = useRef<Stop>(stop);
   useLayoutEffect(() => {
@@ -219,15 +221,13 @@ export default function RoomSheet({ room, height, setHeight, stack, go, back, on
           <div className="shShead" onPointerDown={fromHead}>
             <div className="shHandle" aria-hidden="true" />
             <div className="shStrow">
+              {/* A page opened inside the sheet keeps its back arrow. */}
               {top ? (
                 <button className="shIconBtn shSback" onClick={back} aria-label="Back">
                   {SH_ICONS.back}
                 </button>
               ) : null}
               <h2 className="shStitle">{title}</h2>
-              <button className="shIconBtn shSclose" onClick={onClose} aria-label="Close">
-                {SH_ICONS.x}
-              </button>
             </div>
           </div>
           <div className="shSbody" ref={body}>

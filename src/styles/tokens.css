@@ -1825,6 +1825,10 @@ textarea.dlgField{ resize:vertical; font:inherit; font-size:calc(15px + var(--fs
   .office .oGrab{ display:block; width:100%; height:14px; position:relative; }
   .office .oGrab::after{ content:""; position:absolute; left:50%; top:4px; width:38px; height:5px;
     margin-left:-19px; border-radius:3px; background:var(--card3); }
+  /* No × on the phone's sheet (Dec 28): it swipes down (Office.tsx). The head
+     keeps its height without the button. */
+  .office .pX{ display:none; }
+  .office .oHead b{ min-height:34px; display:flex; align-items:center; }
 }
 @media (min-width:900px){
   .panel.office{ background:var(--bg); }
