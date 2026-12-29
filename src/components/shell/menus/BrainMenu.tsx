@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNav, type Thinking } from '../../../nav';
-import { openMenu, setChat, setPrefs, setWeb, useBrain, useMenu, writeStored, type BrainPrefs } from '../../../menus';
+import { iniZone, openMenu, setChat, setPrefs, setWeb, useBrain, useMenu, writeStored, type BrainPrefs } from '../../../menus';
 import { getRoles } from '../../../roles';
-import { VOICES, SPEEDS, storedSpeed, storedVoice } from '../../../voices';
+import { VOICES, SPEED_MAX, SPEED_MIN, cleanSpeed, storedSpeed, storedVoice } from '../../../voices';
 import { VOICE_LANGS, storedVoiceLang } from '../../../voiceLang';
 import { Card } from './card';
 import { BACK, CHEV_D, CHEV_R, P, Svg } from './icons';
@@ -58,10 +58,17 @@ const PERS: { role: string; ic: string; label: string }[] = [
   { role: 'Teacher', ic: 'Teacher', label: 'Teacher' },
   { role: 'Sparring partner', ic: 'Sparring', label: 'Sparring partner' },
 ];
-/** The voice slider's three stops, on the app's existing speeds (voices.ts). */
-const SPEED_STOPS = [SPEEDS[0].rate, SPEEDS[1].rate, SPEEDS[2].rate];
+/** The voice slider is continuous over SPEED_MIN–SPEED_MAX (voices.ts). Slow ·
+ *  Normal · Fast are guide labels under it: Slow at the left end, Normal where
+ *  1× sits on the track, Fast at the right end. The label that reads bold
+ *  follows the old rule (under 1× Slow, over 1× Fast), with a small margin so
+ *  1.00× ± a hair still says Normal. */
 const SPEED_L = ['Slow', 'Normal', 'Fast'];
-const speedStop = (r: number) => (r < 1 ? 0 : r > 1 ? 2 : 1);
+const speedZone = (r: number) => (r < 0.975 ? 0 : r > 1.025 ? 2 : 1);
+const speedPct = (r: number) => ((r - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100;
+/** Where the thumb's centre is at a value p (0–1): the native thumb (26px)
+ *  travels from 13px to width−13px, so a label lines up with it there. */
+const thumbAt = (p: number) => `calc(13px + (100% - 26px) * ${p})`;
 
 /** "Eumae ▾" in the top bar, with its grey status line when non-default. */
 export function BrainTitle() {
@@ -71,7 +78,7 @@ export function BrainTitle() {
   const bits: string[] = [];
   if (turn.model === 'Best') bits.push('Best');
   if (turn.role) bits.push(turn.role);
-  if (prefs.ini !== 1) bits.push(INI[prefs.ini]);
+  if (prefs.initiative !== 50) bits.push(`Initiative ${prefs.initiative}%`);
   if (thinkOf(turn.thinking) !== 'Auto') bits.push(thinkOf(turn.thinking));
   if (prefs.len !== 'Normal') bits.push(prefs.len);
   /* The card sits just under the title, status line or not (mock: syncTop;
@@ -116,6 +123,12 @@ export default function BrainMenu() {
   /* The existing voice settings, read when the card opens. */
   const [voice, setVoice] = useState(() => storedVoice().id);
   const [speed, setSpeed] = useState(() => storedSpeed());
+  /* The finger's exact positions (step="any"), so the thumb follows it 1:1
+     while the stored value is rounded (speed to 0.05, initiative to whole %).
+     Used only while it still rounds to the stored value; anything that sets
+     the value another way (a label tap, the card reopening) wins. */
+  const [speedRaw, setSpeedRaw] = useState<number | null>(null);
+  const [iniRaw, setIniRaw] = useState<number | null>(null);
   const [lang, setLang] = useState(() => storedVoiceLang().code);
   const [roles, setRoles] = useState(() => getRoles());
 
@@ -292,17 +305,25 @@ export default function BrainMenu() {
   const permV = prefs.pIn === 'Ask' && prefs.pOut === 'Ask' ? 'Ask' : 'Custom';
   const voiceName = VOICES.find((v) => v.id === voice)?.name ?? VOICES[0].name;
   const langL = VOICE_LANGS.find((l) => l.code === lang)?.label ?? VOICE_LANGS[0].label;
-  const sStop = speedStop(speed);
+  const sZone = speedZone(speed);
+  const speedV = speedRaw != null && cleanSpeed(speedRaw) === speed ? speedRaw : speed;
+  const ini = prefs.initiative;
+  const iZone = iniZone(ini);
+  const iniV = iniRaw != null && Math.round(iniRaw) === ini ? iniRaw : ini;
 
-  /* Initiative: one value, two dials (card + sub-page) kept in step; on the
-     sub-page the card eases its height if a line wraps differently. */
-  const setIni = (v: 0 | 1 | 2) => {
-    if (v === prefs.ini) return;
+  /* Initiative: one value (0–100), two dials (card + sub-page) kept in step.
+     The texts follow the nearest zone; on the sub-page the card eases its
+     height only when the zone changes (that is when a line can wrap
+     differently) — mid-zone drags just move the number. */
+  const setIni = (raw: number) => {
+    const v = Math.min(100, Math.max(0, Math.round(raw)));
+    setIniRaw(raw);
+    if (v === ini) return;
     const el = cardRef.current!;
     const c = brain.current!;
-    if (c.cur() === 'ini') {
+    if (c.cur() === 'ini' && iniZone(v) !== iZone) {
       el.style.height = el.offsetHeight + 'px';
-      setPrefs({ ini: v });
+      setPrefs({ initiative: v });
       requestAnimationFrame(() => {
         const pg = c.page('ini')!;
         el.style.height = pg.offsetHeight + (el.offsetHeight - el.clientHeight) + 'px';
@@ -310,7 +331,7 @@ export default function BrainMenu() {
           if (c.cur() === 'ini') el.style.height = '';
         }, 320);
       });
-    } else setPrefs({ ini: v });
+    } else setPrefs({ initiative: v });
   };
   const iniDial = (
     <>
@@ -318,17 +339,17 @@ export default function BrainMenu() {
         type="range"
         className="rng iniR"
         min={0}
-        max={2}
-        step={1}
-        value={prefs.ini}
+        max={100}
+        step="any"
+        value={iniV}
         aria-label="Initiative"
-        aria-valuetext={INI[prefs.ini]}
-        style={{ ['--p' as string]: prefs.ini * 50 + '%' }}
-        onChange={(e) => setIni(+e.target.value as 0 | 1 | 2)}
+        aria-valuetext={`${ini}% · ${INI[iZone]}`}
+        style={{ ['--p' as string]: iniV + '%' }}
+        onChange={(e) => setIni(+e.target.value)}
       />
       <div className="iniL">
         {INI.map((t, i) => (
-          <button key={t} className={prefs.ini === i ? 'on' : ''} onClick={() => setIni(i as 0 | 1 | 2)}>
+          <button key={t} className={iZone === i ? 'on' : ''} onClick={() => setIni(i * 50)}>
             {t}
           </button>
         ))}
@@ -436,9 +457,11 @@ export default function BrainMenu() {
             </div>
           </div>
           <div className="bs">
-            <div className="bh">Initiative</div>
+            <div className="bh">
+              Initiative <span className="bhV">{ini}%</span>
+            </div>
             {iniDial}
-            <div className="bd">{INI_D[prefs.ini]}</div>
+            <div className="bd">{INI_D[iZone]}</div>
             <button className="r iniGo" onClick={go('ini')}>
               <span className="rl">What changes</span>
               <P d={CHEV_R} c="cv" />
@@ -496,26 +519,35 @@ export default function BrainMenu() {
           <div className="div" />
           <div className="spd">
             <div className="bh" style={{ margin: '10px 0 0 0' }}>
-              Speed
+              Speed <span className="bhV">{speed.toFixed(2)}×</span>
             </div>
             <input
               type="range"
               className="rng"
-              min={0}
-              max={2}
-              step={1}
-              value={sStop}
+              min={SPEED_MIN}
+              max={SPEED_MAX}
+              step="any"
+              value={speedV}
               aria-label="Speed"
-              style={{ ['--p' as string]: sStop * 50 + '%' }}
+              aria-valuetext={speed.toFixed(2) + '×'}
+              style={{ ['--p' as string]: speedPct(speedV) + '%' }}
               onChange={(e) => {
-                const r = SPEED_STOPS[+e.target.value];
-                setSpeed(r);
-                writeStored('voiceSpeed', r);
+                const raw = +e.target.value;
+                const r = cleanSpeed(raw);
+                setSpeedRaw(raw);
+                if (r !== speed) {
+                  setSpeed(r);
+                  writeStored('voiceSpeed', r);
+                }
               }}
             />
             <div className="spdL">
               {SPEED_L.map((l, i) => (
-                <span key={l} className={sStop === i ? 'on' : ''}>
+                <span
+                  key={l}
+                  className={sZone === i ? 'on' : ''}
+                  style={i === 1 ? { left: thumbAt(speedPct(1) / 100) } : undefined}
+                >
                   {l}
                 </span>
               ))}
@@ -545,7 +577,9 @@ export default function BrainMenu() {
         <div className="pg" data-pg="ini" hidden>
           <div className="ph">
             {back}
-            <h3>Initiative</h3>
+            <h3>
+              Initiative <span className="bhV">{ini}%</span>
+            </h3>
           </div>
           <div className="bs" style={{ paddingTop: 2 }}>
             {iniDial}
@@ -554,7 +588,7 @@ export default function BrainMenu() {
             {INI_B.map((b) => (
               <div className="iniB" key={b[0]}>
                 <div className="iniK">{b[0]}</div>
-                <div className="iniV">{b[prefs.ini + 1]}</div>
+                <div className="iniV">{b[iZone + 1]}</div>
               </div>
             ))}
           </div>

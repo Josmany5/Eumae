@@ -198,7 +198,10 @@ html.mnPlusOpen .mnScrim, html.mnBrainOpen .mnScrim, html.mnHelpOpen .mnScrim{ o
 :is(.mnCard,.mnDd) .rng::-moz-range-track{ height:4px; border-radius:2px; background:var(--card3); }
 :is(.mnCard,.mnDd) .rng::-moz-range-progress{ height:4px; border-radius:2px; background:var(--x-accent); }
 :is(.mnCard,.mnDd) .rng::-moz-range-thumb{ width:26px; height:26px; border-radius:50%; background:#fff; border:0; }
-:is(.mnCard,.mnDd) .spdL{ display:flex; justify-content:space-between; font-size:13px; color:var(--x-muted); font-weight:500; }
+:is(.mnCard,.mnDd) .spdL{ position:relative; height:18px; font-size:13px; color:var(--x-muted); font-weight:500; }
+:is(.mnCard,.mnDd) .spdL span{ position:absolute; top:0; white-space:nowrap; }
+:is(.mnCard,.mnDd) .spdL span:nth-child(1){ left:0; } :is(.mnCard,.mnDd) .spdL span:nth-child(2){ transform:translateX(-50%); } :is(.mnCard,.mnDd) .spdL span:nth-child(3){ right:0; }
+:is(.mnCard,.mnDd) .bhV{ font-variant-numeric:tabular-nums; }
 :is(.mnCard,.mnDd) .spdL span.on{ color:var(--x-text); font-weight:600; }
 :is(.mnCard,.mnDd) .iniL{ display:grid; grid-template-columns:1fr 1fr 1fr; }
 :is(.mnCard,.mnDd) .iniL button{ font-size:13px; color:var(--x-muted); font-weight:500; padding:2px 0 0; white-space:nowrap; transition:color .2s ease; }

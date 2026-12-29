@@ -53,11 +53,15 @@ export type PermHow = 'Card' | 'Text';
 /** Settings that apply everywhere, on this device.
  *  TODO-backend: none of these reach the server yet (no field in the request,
  *  no prompt line). They are stored so the choice sticks and the card reads
- *  true; wiring them is a server change he has not approved. */
+ *  true; wiring them is a server change he has not approved. For Initiative,
+ *  the prompt should scale the behavior by the percent (0 = fully Guide me,
+ *  50 = Team up, 100 = fully Take the lead, with everything in between a
+ *  blend), not just pick one of the three zones. */
 export interface BrainPrefs {
   len: Length;
-  /** Initiative: 0 Guide me, 1 Team up, 2 Take the lead. */
-  ini: 0 | 1 | 2;
+  /** Initiative, 0–100 (whole numbers). Guide me 0–33, Team up 34–66, Take
+   *  the lead 67–100; 50 is the default. Replaced the old `ini` (0/1/2). */
+  initiative: number;
   pIn: PermIn;
   pOut: PermOut;
   pHow: PermHow;
@@ -76,12 +80,18 @@ export interface BrainChat {
 
 const PREFS_KEY = 'eumae:brainPrefs';
 const WEB_KEY = 'eumae:skill-websearch'; // Settings → Skills → Web search, same key and shape
-const DEFAULT_PREFS: BrainPrefs = { len: 'Normal', ini: 1, pIn: 'Ask', pOut: 'Ask', pHow: 'Card', mem: true };
+const DEFAULT_PREFS: BrainPrefs = { len: 'Normal', initiative: 50, pIn: 'Ask', pOut: 'Ask', pHow: 'Card', mem: true };
 
 function readPrefs(): BrainPrefs {
   try {
-    const v = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<BrainPrefs> | null;
-    return { ...DEFAULT_PREFS, ...(v && typeof v === 'object' ? v : {}) };
+    const v = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as (Partial<BrainPrefs> & { ini?: unknown }) | null;
+    if (!v || typeof v !== 'object') return { ...DEFAULT_PREFS };
+    /* Migration: the three-stop slider stored `ini` 0/1/2 → 0/50/100. */
+    const { ini, ...rest } = v;
+    const out: BrainPrefs = { ...DEFAULT_PREFS, ...rest };
+    if (typeof rest.initiative !== 'number' && (ini === 0 || ini === 1 || ini === 2)) out.initiative = ini * 50;
+    out.initiative = Number.isFinite(out.initiative) ? Math.min(100, Math.max(0, Math.round(out.initiative))) : 50;
+    return out;
   } catch {
     return { ...DEFAULT_PREFS };
   }
@@ -148,3 +158,7 @@ export function writeStored(key: string, v: unknown): void {
     /* storage unavailable */
   }
 }
+
+/** Which Initiative zone a percent is in: 0 Guide me (0–33), 1 Team up
+ *  (34–66), 2 Take the lead (67–100). */
+export const iniZone = (n: number): 0 | 1 | 2 => (n <= 33 ? 0 : n <= 66 ? 1 : 2);

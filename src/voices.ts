@@ -119,13 +119,26 @@ export function voiceName(voice: Voice): string {
  *  parameter was a promise with no caller — which is what the owner found when he
  *  went looking for the speed control (2026-10-08).
  *
- *  The four steps are the ones a person actually reaches for, and they double as
- *  the labels, so nothing here has to be translated into what the row shows.
- *  Anything else the setting could hold — a hand-edited file, a value from a
- *  build that had different steps — is treated as the default rather than
- *  clamped to whatever is nearest: a reading rate is not something to guess at,
- *  and 1× is the one speed that is never wrong.
+ *  The four steps below are the ones Settings → Voice offers as buttons. The
+ *  brain card's Voice page has a continuous slider instead (Dec 28: he wanted to
+ *  drag to any spot), so the stored rate is any number from SPEED_MIN to
+ *  SPEED_MAX, kept to SPEED_STEP. The old steps (0.75/1/1.25/1.5) are already
+ *  numbers inside that range, so an old install needs no migration. Anything
+ *  that is not a finite number is the default (1×); a number outside the range
+ *  is clamped to it — the server clamps to 0.25–4.0 anyway.
  */
+
+/** The slider's range. Google's `speakingRate` takes 0.25–4.0 and the server
+ *  clamps to that; 0.5–2.0 is the part of it that still sounds like speech. */
+export const SPEED_MIN = 0.5;
+export const SPEED_MAX = 2;
+export const SPEED_STEP = 0.05;
+
+/** A rate kept inside the range and on a 0.05 step (no float dust like 1.1500001). */
+export function cleanSpeed(r: number): number {
+  const c = Math.min(SPEED_MAX, Math.max(SPEED_MIN, r));
+  return +(Math.round(c / SPEED_STEP) * SPEED_STEP).toFixed(2);
+}
 
 export interface Speed {
   /** What the speak request sends as `rate`, and what `speakRate` compares to. */
@@ -152,12 +165,12 @@ export const DEFAULT_SPEED = SPEEDS[1];
  *  asks for it at the start of a run and has no value to hand in. */
 const SPEED_KEY = 'eumae:voiceSpeed';
 
-/** The speed to read at, or the default. A rate that is not one of the four is
- *  the default — see the note above about not guessing. */
+/** The speed to read at, or the default. Any number is kept (clamped to the
+ *  range, on the 0.05 step); anything else is the default. */
 export function storedSpeed(): number {
   try {
     const stored = JSON.parse(localStorage.getItem(SPEED_KEY) ?? 'null') as unknown;
-    return SPEEDS.find((s) => s.rate === stored)?.rate ?? DEFAULT_SPEED.rate;
+    return typeof stored === 'number' && Number.isFinite(stored) ? cleanSpeed(stored) : DEFAULT_SPEED.rate;
   } catch {
     /* No storage, or a value that is not JSON. Either way: the middle step. */
     return DEFAULT_SPEED.rate;
