@@ -382,77 +382,6 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
   background:var(--x-surface-2); border:1px solid var(--x-border-2); box-shadow:var(--sh-btn-shadow); border-radius:14px; padding:9px 14px;
   font-size:14px; font-weight:500; color:var(--x-text); opacity:0; transition:opacity .2s ease, transform .3s var(--sh-ease); pointer-events:none; white-space:nowrap; max-width:calc(100vw - 24px); }
 .toast.on{ opacity:1; transform:translate(-50%,0); }
-/* ── Look picker (Current · Glass · Satin · Liquid): static surface finishes only, no motion ── */
-#lookBtn{ left:160px; z-index:13; }
-#lookBtn b{ color:var(--x-text); font-weight:600; }
-#lookBtn svg{ width:15px; height:15px; }
-
-/* Glass: translucent, blurred, thin edge, inner top highlight, deep soft shadow. */
-html[data-look=glass] :is(#plusCard,#brainCard,#addSheet,.ddMenu,.cmp),
-html[data-look=liquid] :is(#plusCard,#brainCard,#addSheet,.ddMenu,.cmp){
-  background:rgba(28,30,38,.56);
-  -webkit-backdrop-filter:blur(28px) saturate(1.6); backdrop-filter:blur(28px) saturate(1.6);
-  border:1px solid rgba(255,255,255,.10);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 20px 50px rgba(0,0,0,.45);
-  --x-muted:#aeb2bc; --mut:#aeb2bc; --sh-field:rgba(255,255,255,.08); --x-sheet:#23252d;
-}
-html[data-look=glass] #ddMenu{ background:rgba(40,42,54,.9); }
-html[data-look=glass] #cmp, html[data-look=liquid] #cmp{ box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.4); }
-html[data-look=glass] #addSheet, html[data-look=liquid] #addSheet{ border-bottom:0; }
-html:is([data-look=glass],[data-look=liquid]) .selBar{ background:rgba(30,32,40,.72); -webkit-backdrop-filter:blur(20px) saturate(1.5); backdrop-filter:blur(20px) saturate(1.5); border-top-color:rgba(255,255,255,.08); }
-html:is([data-look=glass],[data-look=liquid]) :is(.tile .tb,.appIc,.pt .pc){ background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.09); }
-html:is([data-look=glass],[data-look=liquid]) .pt.on .pc{ background:var(--x-accent-soft); border-color:var(--x-accent); }
-html:is([data-look=glass],[data-look=liquid]) .pt.new .pc{ background:none; border-color:rgba(255,255,255,.16); }
-html:is([data-look=glass],[data-look=liquid]) .seg .knob{ background:rgba(255,255,255,.12); box-shadow:0 1px 3px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.10); }
-html:is([data-look=glass],[data-look=liquid]) .div{ background:rgba(255,255,255,.09); }
-
-/* Liquid: glass plus a bright thin rim, a soft sheen across the top, and glassy pills inside. */
-html[data-look=liquid] :is(#plusCard,#brainCard,#addSheet,.ddMenu,.cmp){
-  background:linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,0) 30%), rgba(30,32,42,.52);
-  -webkit-backdrop-filter:blur(32px) saturate(1.8); backdrop-filter:blur(32px) saturate(1.8);
-  border-color:transparent;
-}
-html[data-look=liquid] #ddMenu{ background:linear-gradient(180deg, rgba(255,255,255,.09) 0%, rgba(255,255,255,0) 30%), rgba(42,44,58,.88); }
-html[data-look=liquid] .cmp{ position:relative; }
-html[data-look=liquid] :is(#plusCard,#brainCard,#addSheet,.ddMenu,.cmp)::before{
-  content:""; position:absolute; inset:0; z-index:5; border-radius:inherit; padding:1px; pointer-events:none;
-  background:linear-gradient(140deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.16) 22%, rgba(255,255,255,.04) 50%, rgba(255,255,255,.06) 75%, rgba(255,255,255,.22) 100%);
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-html[data-look=liquid] :is(.tile .tb,.appIc,.pt .pc){
-  background:linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.05)); border-color:rgba(255,255,255,.12);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 4px 12px rgba(0,0,0,.25); }
-html[data-look=liquid] .pt.on .pc{ background:linear-gradient(180deg, rgba(139,147,255,.30), rgba(139,147,255,.14)); border-color:var(--x-accent); }
-html[data-look=liquid] .pt.new .pc{ background:none; box-shadow:none; border-color:rgba(255,255,255,.18); }
-html[data-look=liquid] .seg{ background:rgba(255,255,255,.06); box-shadow:inset 0 0 0 1px rgba(255,255,255,.07); }
-html[data-look=liquid] .seg .knob{ background:linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.10));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.30), inset 0 0 0 1px rgba(255,255,255,.12), 0 2px 6px rgba(0,0,0,.3); }
-html[data-look=liquid] .tabs button{ box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(255,255,255,.06); }
-html[data-look=liquid] .tabs button[aria-pressed="true"]{ box-shadow:inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(139,147,255,.28); }
-html[data-look=liquid] .act{ box-shadow:inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(139,147,255,.20); }
-html[data-look=liquid] :is(.r.picked,.vrow.on,.r.dd.ddOpen,.ddO.on){ background:rgba(255,255,255,.08); box-shadow:inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 0 1px rgba(255,255,255,.06); }
-
-/* Satin: solid, a step lighter than the page, faint top-lit gradient, fine grain, layered shadow. */
-html[data-look=satin] :is(#plusCard,#brainCard,#addSheet,.ddMenu,.cmp){
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .05 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), linear-gradient(180deg, #27292f 0%, #1f2126 100%);
-  border:1px solid rgba(255,255,255,.04);
-  box-shadow:0 0 0 1px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.09), 0 12px 32px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.3);
-  --x-sheet:#202227; --sh-field:rgba(255,255,255,.065); --x-muted:#989ca5; --mut:#989ca5;
-}
-html[data-look=satin] #ddMenu{ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .05 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), linear-gradient(180deg, #2e3037 0%, #26282e 100%); }
-html[data-look=satin] #cmp{ box-shadow:0 0 0 1px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.45); }
-html[data-look=satin] #addSheet{ border-bottom:0; }
-html[data-look=satin] .selBar{ background:#202227; border-top-color:rgba(255,255,255,.07); box-shadow:0 -8px 20px rgba(0,0,0,.3); }
-html[data-look=satin] :is(.tile .tb,.appIc,.pt .pc){ background:linear-gradient(180deg, #2f3138, #282a30); border-color:rgba(0,0,0,.45);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.4); }
-html[data-look=satin] .pt.on .pc{ background:linear-gradient(180deg, rgba(139,147,255,.24), rgba(139,147,255,.13)); border-color:var(--x-accent); }
-html[data-look=satin] .pt.new .pc{ background:none; box-shadow:none; border-color:rgba(255,255,255,.14); }
-html[data-look=satin] .seg{ background:rgba(0,0,0,.25); box-shadow:inset 0 1px 2px rgba(0,0,0,.35); }
-html[data-look=satin] .seg .knob{ background:linear-gradient(180deg, #3a3c44, #31333a); box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 1px 3px rgba(0,0,0,.5); }
-html[data-look=satin] :is(.r.picked,.vrow.on,.r.dd.ddOpen,.ddO.on,.r:active,.ddO:active){
-  background:linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.045)); box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 1px 2px rgba(0,0,0,.35); }
-html[data-look=satin] .tabs button[aria-pressed="true"]{ box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.35); }
-html[data-look=satin] .div{ background:rgba(0,0,0,.45); box-shadow:0 1px 0 rgba(255,255,255,.05); }
 @media (prefers-reduced-motion: reduce){ *{ transition-duration:.01ms !important; animation-duration:.01ms !important; } }
 </style>
 </head>
@@ -467,7 +396,6 @@ html[data-look=satin] .div{ background:rgba(0,0,0,.45); box-shadow:0 1px 0 rgba(
     <button class="shIconBtn" id="wrenchBtn" aria-label="Tools"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg></button>
   </header>
   <button class="helper" id="kbdBtn"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg><span id="kbdLbl">Show keyboard</span></button>
-  <button class="helper" id="lookBtn" aria-label="Change the menus' look"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg>Look <b id="lookV">Current</b></button>
   <button class="helper" id="helpBtn" aria-label="What are these menus?">?</button>
 
   <main class="chatScroll"><div class="thread">
@@ -1202,16 +1130,6 @@ function fitVV(){ if(!vv) return; app.style.setProperty('--vv-h',vv.height+'px')
 if(vv){ vv.addEventListener('resize',fitVV); vv.addEventListener('scroll',fitVV); fitVV(); }
 window.addEventListener('resize',function(){ closeDD(); if(plus.isOpen()) fitPlus(); fitBrain(); });
 
-/* ── Look picker: cycles the menus' surface finish (styling only) ── */
-var LOOKS=['Current','Glass','Satin','Liquid'], lookI=0;
-function setLook(i){ lookI=i; var h=document.documentElement;
-  if(i) h.setAttribute('data-look',LOOKS[i].toLowerCase()); else h.removeAttribute('data-look');
-  $('lookV').textContent=LOOKS[i]; }
-function placeLook(){ var k=$('kbdBtn'); $('lookBtn').style.left=(k.offsetLeft+k.offsetWidth+8)+'px'; }
-$('lookBtn').addEventListener('click',function(e){ e.stopPropagation(); setLook((lookI+1)%LOOKS.length); });
-$('kbdBtn').addEventListener('click',placeLook);
-(function(){ var m=/[?&]look=(\w+)/.exec(location.search); if(m){ var i=LOOKS.map(function(x){ return x.toLowerCase(); }).indexOf(m[1].toLowerCase()); if(i>0) setLook(i); } })();
-placeLook(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(placeLook);
 renderConns();
 renderBrain(); syncSend();
 })();
