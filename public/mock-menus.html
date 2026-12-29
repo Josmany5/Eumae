@@ -54,8 +54,8 @@ svg.i{ fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:rou
 .shIconBtn:active{ background:var(--card2); transform:scale(.94); }
 .ttl{ display:flex; flex-direction:column; align-items:center; min-width:0; padding:2px 10px 4px; border-radius:14px; transition:background .16s ease; }
 .ttl:active{ background:var(--sh-field); }
-.ttlMain{ display:flex; align-items:center; gap:5px; height:34px; font-size:17px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; }
-.ttlMain .chev{ width:15px; height:15px; color:var(--x-muted); stroke-width:2.2; transition:transform var(--sh-dur) var(--sh-ease); }
+.ttlMain{ display:flex; align-items:center; gap:5px; height:34px; font-size:19px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; }
+.ttlMain .chev{ width:17px; height:17px; color:var(--x-muted); stroke-width:2.2; transition:transform var(--sh-dur) var(--sh-ease); }
 /* ▾ to ▴ by a vertical flip, never a turn (a rotate passes through ‹). */
 body.brainOpen .ttlMain .chev{ transform:scaleY(-1); }
 .ttlMain .dash{ width:17px; height:17px; color:var(--x-muted); display:none; }
@@ -174,6 +174,12 @@ body.plusOpen .scrim, body.brainOpen .scrim, body.helpOpen .scrim{ opacity:1; po
    tint (--sh-tint, dark .42), no blur, at the card's progress every frame. */
 body.brainOpen .shTop, body.brainClosing .shTop{ background:var(--bg); min-height:calc(env(safe-area-inset-top) + var(--brainTop, 60px)); }
 body.brainOpen:not(.plusOpen) .scrim, body.brainClosing:not(.plusOpen) .scrim{ background:rgba(0,0,0,.42); -webkit-backdrop-filter:none; backdrop-filter:none; }
+/* The top bar takes the very same dim (Dec 29: no lighter band on top): a
+   tint layer over the whole bar at the scrim's opacity (brDraw sets --hdDim
+   every frame; at rest open the class sets 1). It takes no taps. */
+.shTop::after{ content:""; position:absolute; inset:0; z-index:5; pointer-events:none; background:rgba(0,0,0,.42);
+  opacity:var(--hdDim, 0); transition:var(--hdDimT, opacity var(--sh-dur) var(--sh-ease)); }
+body.brainOpen:not(.plusOpen) .shTop{ --hdDim:1; }
 
 /* Shared pieces inside cards. */
 .tiles{ display:flex; gap:8px; padding:14px 14px 12px; }
@@ -1101,10 +1107,11 @@ function brDraw(d){ var h=brTravel(), q=Math.min(h,Math.max(0,d)), sc=$('scrim')
   brainCard.style.visibility='visible'; brainCard.style.transform=q?'translate3d(0,'+(-q).toFixed(2)+'px,0)':'none';
   brainCard.style.clipPath=q?'inset('+q.toFixed(2)+'px -80px -120px -80px)':'';
   var ch=document.querySelector('#ttl .chev'); ch.style.transition='none'; ch.style.transform='scaleY('+(h?(1-2*(1-q/h)).toFixed(3):'-1')+')';
-  if(B.classList.contains('plusOpen')){ sc.style.transition=''; sc.style.opacity=''; }
-  else { sc.style.transition='none'; sc.style.opacity=h?(1-q/h).toFixed(3):'1'; } }
+  var tp=document.querySelector('.shTop');
+  if(B.classList.contains('plusOpen')){ sc.style.transition=''; sc.style.opacity=''; tp.style.removeProperty('--hdDim'); tp.style.removeProperty('--hdDimT'); }
+  else { var o=h?(1-q/h).toFixed(3):'1'; sc.style.transition='none'; sc.style.opacity=o; tp.style.setProperty('--hdDimT','none'); tp.style.setProperty('--hdDim',o); } }
 function brClear(){ brainCard.style.visibility=''; brainCard.style.transform=''; brainCard.style.clipPath=brain&&brain.isOpen()?'inset(0px -80px -120px -80px)':''; var sc=$('scrim'); sc.style.transition=''; sc.style.opacity='';
-  var ch=document.querySelector('#ttl .chev'); ch.style.transition=''; ch.style.transform=''; B.classList.remove('brainClosing'); }
+  var ch=document.querySelector('#ttl .chev'); ch.style.transition=''; ch.style.transform=''; var tp=document.querySelector('.shTop'); tp.style.removeProperty('--hdDim'); tp.style.removeProperty('--hdDimT'); B.classList.remove('brainClosing'); }
 function slideStop(){ if(slide.raf){ cancelAnimationFrame(slide.raf); slide.raf=0; } return slide.value; }
 function runSlide(toOpen,from,v){
   slideStop();
@@ -1251,6 +1258,8 @@ $('helpBtn').addEventListener('click',function(e){ e.stopPropagation(); setHelp(
 /* ── Tap outside closes ────────────────────────────── */
 function closeAll(){ closeDD(); setAdd(false); if(plus.isOpen()) setPlus(false); if(brain.isOpen()) setBrain(false); if(legend.classList.contains('open')) setHelp(false); }
 $('scrim').addEventListener('click',closeAll);
+/* A tap on the dimmed top bar's empty space closes, like a tap outside. */
+document.querySelector('.shTop').addEventListener('click',function(e){ if(B.classList.contains('brainOpen')&&!e.target.closest('button')) closeAll(); });
 ['menuBtn','wrenchBtn','kbdBtn'].forEach(function(id){ $(id).addEventListener('click',function(){ if(id!=='kbdBtn'){ closeAll(); } }); });
 /* Taps on the composer area outside the + card close it too (chips stay usable). */
 $('foot').addEventListener('click',function(e){ if(plus.isOpen() && !plusCard.contains(e.target) && !e.target.closest('#plusBtn') && !e.target.closest('.chip')) setPlus(false); });

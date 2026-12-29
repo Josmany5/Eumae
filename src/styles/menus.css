@@ -19,8 +19,8 @@ html[data-theme="light"]{ --mn-sheet:var(--x-sheet); }
 .shTopT{ display:flex; justify-content:center; color:var(--tx); }
 .ttl{ display:flex; flex-direction:column; align-items:center; min-width:0; padding:2px 10px 4px; border-radius:14px; transition:background .16s ease; color:var(--tx); }
 .ttl:active{ background:var(--sh-field); }
-.ttlMain{ display:flex; align-items:center; gap:5px; height:34px; font-size:17px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; }
-.ttlMain .chev{ width:15px; height:15px; color:var(--x-muted); stroke-width:2.2; transition:transform var(--sh-dur) var(--sh-ease); }
+.ttlMain{ display:flex; align-items:center; gap:5px; height:34px; font-size:19px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; }
+.ttlMain .chev{ width:17px; height:17px; color:var(--x-muted); stroke-width:2.2; transition:transform var(--sh-dur) var(--sh-ease); }
 /* ▾ to ▴ by a vertical flip (scaleY 1 → −1 through a flat line), never a
    turn: a rotate passes through ‹ on its way (Dec 29). */
 html.mnBrainOpen .ttlMain .chev{ transform:scaleY(-1); }
@@ -83,6 +83,15 @@ html.mnBrainOpen .shChat > .shTop, html.mnBrainClosing .shChat > .shTop{ z-index
   min-height:calc(env(safe-area-inset-top) + var(--brainTop, 60px)); }
 html.mnBrainOpen:not(.mnPlusOpen) .mnScrim, html.mnBrainClosing:not(.mnPlusOpen) .mnScrim{ background:var(--sh-tint);
   -webkit-backdrop-filter:none; backdrop-filter:none; }
+/* The top bar takes the very same dim (Dec 29, his ask: no lighter band on
+   top): a tint layer over the whole bar — safe-area strip, buttons, title and
+   the strip down to the card — in --sh-tint at the scrim's own opacity
+   (BrainMenu.tsx sets --hdDim with the scrim every frame; at rest open the
+   class sets it to 1, as the scrim's). It takes no taps, so "Eumae ▾" still
+   taps and drags through it. */
+.shChat > .shTop::after{ content:""; position:absolute; inset:0; z-index:5; pointer-events:none; background:var(--sh-tint);
+  opacity:var(--hdDim, 0); transition:var(--hdDimT, opacity var(--sh-dur) var(--sh-ease)); }
+html.mnBrainOpen:not(.mnPlusOpen) .shChat > .shTop{ --hdDim:1; }
 
 /* Shared pieces inside cards. */
 :is(.mnCard,.mnDd) .tiles{ display:flex; gap:8px; padding:14px 14px 12px; }

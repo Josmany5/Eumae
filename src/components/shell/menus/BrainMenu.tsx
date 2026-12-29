@@ -182,6 +182,19 @@ export default function BrainMenu() {
   const travel = () => (cardRef.current?.offsetHeight ?? 0) + SHADOW_REACH;
   const scrimEl = () => document.querySelector<HTMLElement>('.mnScrim');
   const chevEl = () => document.querySelector<SVGElement>('#mnTtl .chev');
+  /* The top bar's dim layer (menus.css .shTop::after) follows the scrim. */
+  const topEl = () => document.querySelector<HTMLElement>('.shChat > .shTop');
+  const dimTop = (o: string | null) => {
+    const t = topEl();
+    if (!t) return;
+    if (o == null) {
+      t.style.removeProperty('--hdDim');
+      t.style.removeProperty('--hdDimT');
+    } else {
+      t.style.setProperty('--hdDimT', 'none');
+      t.style.setProperty('--hdDim', o);
+    }
+  };
   const drawSlide = (d: number) => {
     const el = cardRef.current;
     if (!el) return;
@@ -202,9 +215,12 @@ export default function BrainMenu() {
     if (sc && document.documentElement.classList.contains('mnPlusOpen')) {
       sc.style.transition = '';
       sc.style.opacity = '';
+      dimTop(null);
     } else if (sc) {
+      const o = h ? (1 - q / h).toFixed(3) : '1';
       sc.style.transition = 'none';
-      sc.style.opacity = h ? (1 - q / h).toFixed(3) : '1';
+      sc.style.opacity = o;
+      dimTop(o);
     }
   };
   const clearSlide = () => {
@@ -223,6 +239,7 @@ export default function BrainMenu() {
       ch.style.transition = '';
       ch.style.transform = '';
     }
+    dimTop(null);
     document.documentElement.classList.remove('mnBrainClosing');
   };
   /** Spring the card open (to 0) or shut (to travel()) from `from` at `v` px/s (+ toward shut). */
@@ -322,12 +339,21 @@ export default function BrainMenu() {
     };
     window.addEventListener('resize', onResize);
     window.visualViewport?.addEventListener('resize', fitBrain);
+    /* A tap on the dimmed top bar's empty space closes, like a tap outside
+       (its buttons and the title keep their own taps). */
+    const top = topEl();
+    const onTopTap = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || e.target.closest('button')) return;
+      openMenu(null);
+    };
+    top?.addEventListener('click', onTopTap);
     const ro = new ResizeObserver(fitBrain);
     const f = document.querySelector('.shChat .chatFoot');
     if (f) ro.observe(f);
     return () => {
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', fitBrain);
+      top?.removeEventListener('click', onTopTap);
       ro.disconnect();
     };
   }, [open, fitBrain, closeDD]);
