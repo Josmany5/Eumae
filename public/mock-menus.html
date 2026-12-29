@@ -523,17 +523,13 @@ body.addOpen .shScrim{ opacity:1; pointer-events:auto; }
   </div>
   <div class="pg" data-pg="perm" hidden>
     <div class="ph"><button class="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h3>Permissions</h3></div>
-    <div class="bs" style="padding-top:4px"><div class="bh">Inside Eumae</div>
-      <div class="psub">Tasks, notes, goals, calendar in Eumae, edits and deletes</div>
-      <div class="seg" data-set="pIn"><span class="knob"></span><button data-v="Ask">Ask</button><button data-v="Always">Always</button><button data-v="Never">Never</button></div>
-      <div class="bd" id="pInD"></div></div>
-    <div class="bs"><div class="bh">Outside Eumae</div>
-      <div class="psub">Email and messages, Google Calendar, sharing, spending</div>
-      <div class="seg" data-set="pOut"><span class="knob"></span><button data-v="Ask">Ask</button><button data-v="Never">Never</button></div>
-      <div class="bd" id="pOutD"></div></div>
-    <div class="bs"><div class="bh">How Eumae asks</div>
-      <div class="seg" data-set="pHow"><span class="knob"></span><button data-v="Card">Card</button><button data-v="Text">Text</button></div>
-      <div class="bd" id="pHowD"></div></div>
+    <div class="ddRows">
+      <button class="r dd" data-dd="pIn" aria-haspopup="listbox" aria-expanded="false"><span class="rl">Inside Eumae<small id="pInD"></small></span><span class="rv" id="pInV">Ask</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="psub" style="margin:2px 12px 10px">Tasks, notes, goals, calendar in Eumae, edits and deletes</div>
+      <button class="r dd" data-dd="pOut" aria-haspopup="listbox" aria-expanded="false"><span class="rl">Outside Eumae<small id="pOutD"></small></span><span class="rv" id="pOutV">Ask</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="psub" style="margin:2px 12px 10px">Email and messages, Google Calendar, sharing, spending</div>
+      <button class="r dd" data-dd="pHow" aria-haspopup="listbox" aria-expanded="false"><span class="rl">How Eumae asks<small id="pHowD"></small></span><span class="rv" id="pHowV">Card</span><svg class="i cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    </div>
     <div class="bsm pfn">Emptying Trash, deleting forever and deleting your account always ask. These apply everywhere, same as Settings → Permissions.</div>
   </div>
   <div class="pg" data-pg="ini" hidden>
@@ -1027,7 +1023,7 @@ function setBrain(o){
 $('ttl').addEventListener('click',function(e){ e.stopPropagation(); setBrain(!brain.isOpen()); });
 brainCard.querySelectorAll('.seg[data-set]').forEach(function(sg){ segBind(sg,function(v){ S[sg.dataset.set]=v; renderBrain(); }); });
 /* Model, Thinking, Answer length: tap the row for a small dropdown anchored to it. */
-var DD_OPTS={model:['Auto','Best'],think:['Auto','Quick','Deep'],len:['Short','Normal','Detailed']};
+var DD_OPTS={model:['Auto','Best'],think:['Auto','Quick','Deep'],len:['Short','Normal','Detailed'],pIn:['Ask','Always','Never'],pOut:['Ask','Never'],pHow:['Card','Text']};
 var ddMenu=$('ddMenu'), ddCatch=$('ddCatch'), ddRow=null;
 function openDD(row){
   var k=row.dataset.dd; ddRow=row;
@@ -1098,7 +1094,7 @@ function renderBrain(){
   brainCard.querySelectorAll('.iniL button').forEach(function(b){ b.classList.toggle('on',+b.dataset.s===S.ini); });
   $('iniD').textContent=INI_D[S.ini];
   iniList.querySelectorAll('.iniV').forEach(function(e,i){ e.textContent=INI_B[i][S.ini+1]; });
-  $('pInD').textContent=DESC.pIn[S.pIn]; $('pOutD').textContent=DESC.pOut[S.pOut]; $('pHowD').textContent=DESC.pHow[S.pHow];
+  $('pInD').textContent=DESC.pIn[S.pIn]; $('pOutD').textContent=DESC.pOut[S.pOut]; $('pHowD').textContent=DESC.pHow[S.pHow]; $('pInV').textContent=S.pIn; $('pOutV').textContent=S.pOut; $('pHowV').textContent=S.pHow;
   $('permV').textContent=(S.pIn==='Ask'&&S.pOut==='Ask')?'Ask':'Custom';
   $('langV').textContent=S.lang;
   ll.querySelectorAll('.vrow').forEach(function(b){ b.classList.toggle('on',b.dataset.v===S.lang); });
