@@ -6,11 +6,27 @@ import { getRoles } from '../../../roles';
 import { VOICES, SPEED_MAX, SPEED_MIN, cleanSpeed, storedSpeed, storedVoice } from '../../../voices';
 import { VOICE_LANGS, storedVoiceLang } from '../../../voiceLang';
 import { Card } from './card';
+import { reducedMotion } from '../drag';
+import { Spring, SPRING_CARD_CLOSE, SPRING_CARD_OPEN, project } from '../spring';
 import { BACK, CHEV_D, CHEV_R, P, Svg } from './icons';
 
 /* MENU 2: "Eumae ▾" — how Eumae thinks in this chat (approved mock,
  * public/mock-menus.html at 006af64, "MENU 2: the brain"). The title sits in
- * the top bar; the card drops from under it. Motion is the mock's, unchanged.
+ * the top bar; the card slides down from under it.
+ *
+ * Motion (his ask, Dec 29: "closer to the slide of the left menu"): the card
+ * moves the way the chat card does when the ☰ menu opens and closes — on the
+ * shell's spring (spring.ts), opening on SPRING_CARD_OPEN and closing on
+ * SPRING_CARD_CLOSE, the same two springs App.tsx's runMenu uses — as a plain
+ * vertical slide: from fully above its resting place, hidden under the top
+ * bar (clipped at the line it rests on), down to rest; closing slides it back
+ * up the same way. No scale, no fade: the card is opaque throughout. The dim
+ * and blur behind follow the card's progress frame by frame, as the page
+ * under the chat card does. A swipe up follows the finger 1:1 and on release
+ * goes to whichever end it would coast to (position + speed × 0.2s past half
+ * the travel), from where the finger left it and at its speed — the left
+ * menu's panelDrag rule. Like the chat card it is clamped at both ends, so it
+ * never overshoots.
  *
  * Wiring (his brief, Dec 28): Model → turn.model, Personality → turn.role,
  * Thinking → turn.thinking (Auto is Balanced; "Auto" exists only here), Voice,
@@ -22,6 +38,9 @@ import { BACK, CHEV_D, CHEV_R, P, Svg } from './icons';
 
 type Think = 'Auto' | 'Quick' | 'Deep';
 const thinkOf = (t: Thinking): Think => (t === 'Quick' ? 'Quick' : t === 'Deep' ? 'Deep' : 'Auto');
+/** How far past its bottom edge the card's shadow reaches (0 18px 50px): the
+ *  slide's hidden position clears it, so nothing shows under the bar. */
+const SHADOW_REACH = 72;
 const thinkTo = (t: Think): Thinking => (t === 'Auto' ? 'Balanced' : t);
 
 const DESC: Record<string, Record<string, string>> = {
@@ -118,6 +137,7 @@ export default function BrainMenu() {
   const ddRef = useRef<HTMLDivElement>(null);
   const catchRef = useRef<HTMLDivElement>(null);
   const brain = useRef<Card | null>(null);
+  const [slide] = useState(() => new Spring());
   const [instOpen, setInstOpen] = useState(false);
   const [dd, setDd] = useState<{ k: string; row: HTMLElement } | null>(null);
   /* The existing voice settings, read when the card opens. */
@@ -156,6 +176,71 @@ export default function BrainMenu() {
     document.documentElement.style.setProperty('--brainMax', Math.max(200, footTop - top - 12) + 'px');
   }, []);
 
+  /* ── The slide ── `d` is how far the card sits above its resting place, in
+     px: 0 at rest under the title, travel() fully hidden (its height plus its
+     shadow's reach, so not even the shadow shows under the bar). */
+  const travel = () => (cardRef.current?.offsetHeight ?? 0) + SHADOW_REACH;
+  const scrimEl = () => document.querySelector<HTMLElement>('.mnScrim');
+  const drawSlide = (d: number) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const h = travel();
+    const q = Math.min(h, Math.max(0, d));
+    el.style.visibility = 'visible';
+    el.style.transform = q ? `translate3d(0,${(-q).toFixed(2)}px,0)` : 'none';
+    /* Nothing above the line it rests on: it comes out from under the bar. */
+    el.style.clipPath = q ? `inset(${q.toFixed(2)}px -80px -120px -80px)` : '';
+    const sc = scrimEl();
+    /* The + card took the dim over (it opened as this one left): hands off. */
+    if (sc && document.documentElement.classList.contains('mnPlusOpen')) {
+      sc.style.transition = '';
+      sc.style.opacity = '';
+    } else if (sc) {
+      sc.style.transition = 'none';
+      sc.style.opacity = h ? (1 - q / h).toFixed(3) : '1';
+    }
+  };
+  const clearSlide = () => {
+    const el = cardRef.current;
+    if (el) {
+      el.style.visibility = '';
+      el.style.transform = '';
+      el.style.clipPath = '';
+    }
+    const sc = scrimEl();
+    if (sc) {
+      sc.style.transition = '';
+      sc.style.opacity = '';
+    }
+    document.documentElement.classList.remove('mnBrainClosing');
+  };
+  /** Spring the card open (to 0) or shut (to travel()) from `from` at `v` px/s (+ toward shut). */
+  const runSlide = (toOpen: boolean, from: number, v: number) => {
+    const c = brain.current;
+    if (reducedMotion()) {
+      slide.stop();
+      clearSlide();
+      if (!toOpen) c?.reset();
+      return;
+    }
+    if (!toOpen) document.documentElement.classList.add('mnBrainClosing');
+    else document.documentElement.classList.remove('mnBrainClosing');
+    /* The spring runs over the travel as measured now; each frame is drawn
+       against the travel as it is then (the card's height can still be
+       settling as it opens), so the hidden end is always fully hidden. */
+    const h0 = Math.max(1, travel());
+    slide.start(from, toOpen ? 0 : h0, v, toOpen ? SPRING_CARD_OPEN : SPRING_CARD_CLOSE, {
+      still: true,
+      frame: (d) => drawSlide((d / h0) * travel()),
+      rest: () => {
+        clearSlide();
+        if (!toOpen && c && !c.isOpen()) c.reset();
+      },
+    });
+  };
+  /** A swipe already started the closing spring: the open/close effect skips it. */
+  const swiped = useRef(false);
+
   useLayoutEffect(() => {
     const el = cardRef.current;
     if (!el) return;
@@ -163,6 +248,22 @@ export default function BrainMenu() {
       dismiss: 'up',
       scroller: '.pg[data-pg=main]',
       close: () => openMenu(null),
+      follow: {
+        grab: () => (slide.running ? slide.stop() : 0),
+        move: (d) => {
+          const h = travel();
+          drawSlide(Math.min(h, d));
+        },
+        release: (d, v) => {
+          const h = travel();
+          const shut = project(Math.min(h, d), v) > h / 2;
+          if (shut) {
+            swiped.current = true;
+            runSlide(false, Math.min(h, d), v);
+            openMenu(null);
+          } else runSlide(true, Math.min(h, d), v);
+        },
+      },
       onReset: () => {
         setInstOpen(false);
         const m = c.page('main');
@@ -183,7 +284,8 @@ export default function BrainMenu() {
     if (!el || !c || open === wasOpen.current) return;
     wasOpen.current = open;
     if (open) {
-      window.clearTimeout(c._r);
+      swiped.current = false;
+      const from = slide.running ? slide.value : null;
       c.reset();
       setVoice(storedVoice().id);
       setSpeed(storedSpeed());
@@ -191,14 +293,15 @@ export default function BrainMenu() {
       setRoles(getRoles());
       fitBrain();
       el.classList.add('open');
+      runSlide(true, from ?? travel(), from == null ? 0 : slide.velocity);
     } else {
       closeDD();
       el.classList.remove('open');
       (document.activeElement as HTMLElement | null)?.closest?.('#mnBrain') && (document.activeElement as HTMLElement).blur();
-      c._r = window.setTimeout(() => {
-        if (!c.isOpen()) c.reset();
-      }, 320);
+      if (swiped.current) swiped.current = false;
+      else runSlide(false, slide.running ? slide.value : 0, slide.running ? slide.velocity : 0);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, fitBrain, closeDD]);
   useEffect(() => {
     if (!open) return;

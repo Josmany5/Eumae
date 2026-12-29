@@ -17,6 +17,16 @@ export interface CardOpts {
   fixH?: (name: string, pg: HTMLElement) => number;
   onPage?: (name: string) => void;
   onReset?: () => void;
+  /** The card moves itself on a dismiss swipe (the brain card, Dec 29): the
+   *  swipe hands it the distance travelled toward dismiss (px, ≥ 0, from
+   *  `grab()`'s starting offset) every move, and the distance and speed
+   *  (px/s, + toward dismiss) on release. Without it the card fades as it
+   *  follows and closes past a threshold (the + card). */
+  follow?: {
+    grab: () => number;
+    move: (d: number) => void;
+    release: (d: number, v: number) => void;
+  };
 }
 
 export class Card {
@@ -127,6 +137,7 @@ function bindSwipe(card: Card): () => void {
     smp?: [number, number][];
     edge?: boolean;
     pg?: HTMLElement | null;
+    base?: number;
   };
   let s: S | null = null;
   const down = (e: PointerEvent) => {
@@ -188,8 +199,13 @@ function bindSwipe(card: Card): () => void {
       } catch {
         /* capture unavailable */
       }
-      if (s.axis === 'y') el.classList.add('drag');
-      else {
+      if (s.axis === 'y') {
+        el.classList.add('drag');
+        if (card.opts.follow) {
+          s.base = card.opts.follow.grab();
+          s.smp = s.smp ?? [];
+        }
+      } else {
         s.pg = card.page(card.cur());
         if (s.pg) s.pg.style.transition = 'none';
       }
@@ -210,16 +226,26 @@ function bindSwipe(card: Card): () => void {
       sc.scrollTop = w;
       const tv = !s.edge ? 0 : card.opts.dismiss === 'up' ? -Math.max(0, ov) : Math.max(0, -ov);
       s.dy = tv;
-      el.style.transform = tv ? 'translateY(' + tv + 'px)' : '';
-      el.style.opacity = tv ? String(Math.max(0.35, 1 - Math.abs(tv) / 320)) : '';
+      if (card.opts.follow) card.opts.follow.move((s.base ?? 0) + Math.abs(tv));
+      else {
+        el.style.transform = tv ? 'translateY(' + tv + 'px)' : '';
+        el.style.opacity = tv ? String(Math.max(0.35, 1 - Math.abs(tv) / 320)) : '';
+      }
       const now = Date.now();
       s.smp!.push([now, e.clientY]);
       while (s.smp!.length > 2 && now - s.smp![0][0] > 100) s.smp!.shift();
     } else if (s.axis === 'y') {
       const v = card.opts.dismiss === 'down' ? Math.max(0, dy) : Math.min(0, dy);
       s.dy = v;
-      el.style.transform = 'translateY(' + v + 'px)';
-      el.style.opacity = String(Math.max(0.35, 1 - Math.abs(v) / 320));
+      if (card.opts.follow) {
+        card.opts.follow.move((s.base ?? 0) + Math.abs(v));
+        const now = Date.now();
+        s.smp!.push([now, e.clientY]);
+        while (s.smp!.length > 2 && now - s.smp![0][0] > 100) s.smp!.shift();
+      } else {
+        el.style.transform = 'translateY(' + v + 'px)';
+        el.style.opacity = String(Math.max(0.35, 1 - Math.abs(v) / 320));
+      }
     } else if (s.pg) {
       s.dx = Math.max(0, dx);
       s.pg.style.transform = 'translateX(' + s.dx + 'px)';
@@ -232,6 +258,19 @@ function bindSwipe(card: Card): () => void {
     s = null;
     if (!st.axis) return;
     const dt = Math.max(1, Date.now() - st.t);
+    const fl = card.opts.follow;
+    if (fl && st.axis === 'y' && (st.dy || st.base)) {
+      /* Release speed over the finger's last ~100ms, toward dismiss in px/s
+         (a finger that stopped before lifting has none). */
+      el.classList.remove('drag');
+      const a = st.smp?.[0];
+      const z = st.smp?.[st.smp.length - 1];
+      const fresh = z && Date.now() - z[0] < 60;
+      const fv = a && z && z[0] > a[0] && fresh ? (z[1] - a[1]) / (z[0] - a[0]) : 0;
+      const toward = card.opts.dismiss === 'up' ? -fv : fv;
+      fl.release((st.base ?? 0) + Math.abs(st.dy), Math.max(-6000, Math.min(6000, toward * 1000)));
+      return;
+    }
     if (st.js && st.sc) {
       el.classList.remove('drag');
       const a = st.smp![0];

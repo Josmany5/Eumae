@@ -61,6 +61,9 @@ export interface SpringRun {
   arrive?: () => void;
   /** Once, when it has come to rest exactly on the target. */
   rest?: () => void;
+  /** Leave the shell's `shMoving` / `shSpring` alone (a menu card over the
+   *  chat, which moves no shell surface). */
+  still?: boolean;
 }
 
 const STEP = 1 / 240;
@@ -77,6 +80,7 @@ export class Spring {
   private cfg: SpringConfig = SPRING_OPEN;
   private arrived = false;
   private side = 0;
+  private held = false;
 
   get running(): boolean {
     return this.raf !== 0;
@@ -85,7 +89,6 @@ export class Spring {
   /** Spring from `from` to `to`, starting at velocity `v` (px/s). Draws the
    *  first frame right away, so a caller in a layout effect paints no gap. */
   start(from: number, to: number, v: number, cfg: SpringConfig, run: SpringRun): void {
-    const wasRunning = this.running;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.value = from;
@@ -95,7 +98,15 @@ export class Spring {
     this.run = run;
     this.arrived = false;
     this.side = Math.sign(from - to);
-    if (!wasRunning) holdMoving();
+    /* held is true only while a run that marks the shell moving is going. */
+    if (this.held && run.still) {
+      releaseMoving();
+      this.held = false;
+    }
+    if (!this.held && !run.still) {
+      holdMoving();
+      this.held = true;
+    }
     run.frame(from);
     if (Math.abs(from - to) < REST_X && Math.abs(v) < REST_V) {
       /* Already there: nothing snapped, so no arrival (no haptic). */
@@ -113,7 +124,8 @@ export class Spring {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
       this.run = null;
-      releaseMoving();
+      if (this.held) releaseMoving();
+      this.held = false;
     }
     return this.value;
   }
@@ -158,7 +170,8 @@ export class Spring {
       run?.arrive?.();
     }
     run?.rest?.();
-    releaseMoving();
+    if (this.held) releaseMoving();
+    this.held = false;
   }
 }
 
