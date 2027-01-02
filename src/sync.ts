@@ -562,6 +562,9 @@ async function syncMemories(myEpoch: number): Promise<void> {
     const all = loadMemBase();
     const base: Record<string, MemBaseEntry> = all[userId] ?? {};
     const mems = readMems();
+    /* What the list looked like when this pass read it: a delete made while
+       the pass runs must never be written over with the older list. */
+    const readRaw = localStorage.getItem(MEMS_KEY);
     const localIds = new Set(mems.map((m) => m.id));
     const claimed = new Set<string>();
     let memsChanged = false;
@@ -606,9 +609,15 @@ async function syncMemories(myEpoch: number): Promise<void> {
         byText.set(m.t, uuid);
       }
     }
+    /* Texts forgotten in this pass. A second server row with the same words
+       (a duplicate left by an older sync) used to be pulled back in below as
+       if it were new, so the memory came back after every delete (Jan 1). */
+    const forgotten = new Set<string>();
     for (const [localId, b] of Object.entries(base)) {
       if (myEpoch !== epoch) return;
       if (!localIds.has(localId)) {
+        const text = byUuid.get(b.uuid);
+        if (text !== undefined) forgotten.add(text);
         if (byUuid.has(b.uuid)) {
           const { error } = await client.from('memories').delete().eq('id', b.uuid);
           if (error) throw new Error(error.message);
@@ -617,7 +626,14 @@ async function syncMemories(myEpoch: number): Promise<void> {
       }
     }
     for (const r of rows) {
-      if (!claimed.has(r.id) && !mems.some((m) => m.t === r.text)) {
+      if (claimed.has(r.id)) continue;
+      /* A duplicate of a memory kept here, or of one just forgotten: delete it. */
+      if (forgotten.has(r.text) || mems.some((m) => m.t === r.text)) {
+        const { error } = await client.from('memories').delete().eq('id', r.id);
+        if (error) throw new Error(error.message);
+        continue;
+      }
+      {
         const id = `m${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
         mems.push({ id, t: r.text });
         base[id] = { uuid: r.id, h: hash(r.text) };
@@ -625,7 +641,10 @@ async function syncMemories(myEpoch: number): Promise<void> {
       }
     }
     if (myEpoch !== epoch) return;
-    if (memsChanged) writeMems(mems);
+    if (memsChanged) {
+      if (localStorage.getItem(MEMS_KEY) === readRaw) writeMems(mems);
+      else memAgain = true;
+    }
     all[userId] = base;
     saveMemBase(all);
   } finally {
