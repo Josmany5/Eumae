@@ -2,6 +2,7 @@ import { accessToken } from './auth';
 import { storedSpeed, storedVoice, voiceName } from './voices';
 import { storedVoiceLang, isAutoLang } from './voiceLang';
 import { detectLocale, splitLangSpans } from './langDetect';
+import { ServerRecognizer, serverMicSupported } from './serverMic';
 
 /* The voice session — one variable, four states. Everything the mic and the
  * speaker do reads and writes this one place, so the two halves can never
@@ -568,7 +569,12 @@ export function stopSpeaking(): void {
  * stream on its own (iOS does, after a phrase), it is revived silently — the
  * button never flickers, the session never dies. */
 
+/** On Auto the mic records and the server writes it out in any language
+ *  (serverMic.ts, Jan 1); a fixed language keeps the phone's live listener. */
+const serverMode = (): boolean => isAutoLang(storedVoiceLang()) && serverMicSupported();
+
 function recognizerCtor(): RecognizerCtor | undefined {
+  if (serverMode()) return ServerRecognizer as unknown as RecognizerCtor;
   const host = window as unknown as {
     SpeechRecognition?: RecognizerCtor;
     webkitSpeechRecognition?: RecognizerCtor;
@@ -630,11 +636,13 @@ function restartRecognizer(): void {
  *  language for life, so a change in Settings needs a fresh one (Oct 21: the mic
  *  kept hearing the old language after a switch until the next read-aloud). */
 let recLang = '';
+/** Whether the live listener is the server one (Auto) or the phone's. */
+let recServer = false;
 
 /** Settings calls this when the voice language changes; a live mic is handed
  *  over to a fresh recogniser in the new language straight away. */
 export function voiceLangChanged(): void {
-  if (recognizer && recLang !== storedVoiceLang().rec) restartRecognizer();
+  if (recognizer && (recLang !== storedVoiceLang().rec || recServer !== serverMode())) restartRecognizer();
 }
 
 function startRec(voice: VoiceTyping): void {
@@ -644,7 +652,9 @@ function startRec(voice: VoiceTyping): void {
   const rec = new Ctor();
   recognizer = rec;
   recLang = storedVoiceLang().rec;
+  recServer = serverMode();
   rec.lang = recLang;
+  if (rec instanceof ServerRecognizer) rec.muted = () => listener !== voice || session !== 'listening';
   rec.continuous = true;
   rec.interimResults = true;
 
@@ -659,7 +669,7 @@ function startRec(voice: VoiceTyping): void {
     }
     /* Heard in a language that is no longer the setting: drop it and listen
        again in the right one. */
-    if (recLang !== storedVoiceLang().rec) {
+    if (recLang !== storedVoiceLang().rec || recServer !== serverMode()) {
       restartRecognizer();
       return;
     }

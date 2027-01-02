@@ -999,6 +999,66 @@ async function respond(req: VercelRequest, res: VercelResponse, signal: AbortSig
       return;
     }
 
+    /* Transcribe (Jan 1, his yes): the mic on Auto. The phone's own listener
+       has to be told one language up front, so on Auto the app records a
+       stretch of speech and sends it here, and Gemini writes down what was
+       said in whatever languages were spoken, mixing included. The audio is
+       used for this one call and never stored. Priced like any other call on
+       the model (gemini-3.5-flash-lite bills audio at its text rate). */
+    if (action === 'transcribe') {
+      const { audio, mimeType } = body as { audio?: unknown; mimeType?: unknown };
+      if (typeof audio !== 'string' || !audio || audio.length > 6_000_000 || !/^[A-Za-z0-9+/=]+$/.test(audio)) {
+        return res.status(400).json({ error: 'Unsupported request' });
+      }
+      const mime = typeof mimeType === 'string' ? mimeType.split(';')[0].trim().toLowerCase() : '';
+      if (!/^audio\/[a-z0-9.+-]{1,40}$/.test(mime)) {
+        return res.status(400).json({ error: 'Unsupported request' });
+      }
+      const modelId = MODEL_IDS.auto;
+      const instruction =
+        'Write down exactly what is said in this recording, word for word, in the language or languages actually spoken. ' +
+        'Keep every word in its own language and its own script; if the speaker switches languages, switch with them. ' +
+        'Do not translate, answer, summarize, explain or add anything. ' +
+        'If nothing is said, or it is only noise, reply with nothing at all. Output only the words.';
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${GEMINI_API_KEY}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data: audio } }, { text: instruction }] }],
+              generationConfig: { temperature: 0 },
+            }),
+          },
+        );
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          console.error('Transcribe failed:', response.status, detail.slice(0, 500));
+          return res.status(502).json({ error: 'Could not hear that. Try again.' });
+        }
+        const result = (await response.json()) as {
+          candidates?: { content?: { parts?: { text?: string }[] } }[];
+          usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+        };
+        const text = (result.candidates?.[0]?.content?.parts ?? [])
+          .map((p) => p?.text || '')
+          .join('')
+          .replace(/\s+/g, ' ')
+          .trim();
+        await recordUsage(callerId as string, {
+          action: 'transcribe',
+          model: modelId,
+          inputTokens: result.usageMetadata?.promptTokenCount,
+          outputTokens: result.usageMetadata?.candidatesTokenCount,
+        });
+        return res.status(200).json({ text });
+      } catch (e) {
+        console.error('Transcribe error:', e instanceof Error ? e.message : e);
+        return res.status(502).json({ error: 'Could not hear that. Try again.' });
+      }
+    }
+
     if (action === 'speak') {
       const { text, voice = 'female', voiceGender, rate, lang } = body as {
         text: string;

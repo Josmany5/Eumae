@@ -264,7 +264,7 @@ export async function meter(userId: string, at = new Date()): Promise<UsageMeter
 }
 
 export interface UsageEntry extends Measured {
-  /** 'chat' | 'chatStream' | 'speak' | 'generateImage'. */
+  /** 'chat' | 'chatStream' | 'speak' | 'generateImage' | 'transcribe'. */
   action: string;
   images?: number;
 }
