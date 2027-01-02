@@ -493,8 +493,30 @@ function saveMemBase(all: AllMemBase): void {
 }
 
 let memBusy = false;
+/** A change arrived while a pass was running: run once more after it. */
+let memAgain = false;
+let memTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Settings calls this when a memory is added, edited or forgotten (Jan 1 bug:
+ *  a forgotten memory stayed live on the server, and so in Eumae's prompt,
+ *  until some other item happened to sync or the app came back to the front).
+ *  The memories list is not a store kind, so no store write ever woke a flush
+ *  for it. Now the change itself does, within a second. */
+export function memoriesChanged(): void {
+  if (memTimer) clearTimeout(memTimer);
+  memTimer = setTimeout(() => {
+    memTimer = null;
+    if (stopped) return;
+    void syncMemories(epoch).catch(() => setStatus('error'));
+  }, 600);
+}
+
 async function syncMemories(myEpoch: number): Promise<void> {
-  if (!client || !userId || memBusy) return;
+  if (!client || !userId) return;
+  if (memBusy) {
+    memAgain = true;
+    return;
+  }
   memBusy = true;
   try {
     const rows: { id: string; text: string }[] = [];
@@ -587,6 +609,10 @@ async function syncMemories(myEpoch: number): Promise<void> {
     saveMemBase(all);
   } finally {
     memBusy = false;
+    if (memAgain) {
+      memAgain = false;
+      memoriesChanged();
+    }
   }
 }
 

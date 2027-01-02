@@ -8,7 +8,7 @@ import { DEFAULT_SPEED, DEFAULT_VOICE, SPEEDS, VOICES, voiceById } from '../../v
 import { DEFAULT_VOICE_LANG, VOICE_LANGS, voiceLangByCode } from '../../voiceLang';
 import { useAuth } from '../../auth';
 import { eraseDevice, lossBody, signOutUser } from '../../signout';
-import { flushNow, onSyncStatus, syncStatus } from '../../sync';
+import { flushNow, memoriesChanged, onSyncStatus, syncStatus } from '../../sync';
 import { ItemMenu, ConfirmDialog } from '../ItemMenu';
 import { TurnLog } from './TurnLog';
 import type { NotifyOpts } from '../../nav';
@@ -80,6 +80,9 @@ function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
     } catch {
       /* storage unavailable */
     }
+    /* A memory added, edited or forgotten reaches the server (and so Eumae)
+       right away, not at the next unrelated sync (Jan 1 bug). */
+    if (key === 'mems') memoriesChanged();
   };
   return [val, set];
 }
