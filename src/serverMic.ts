@@ -78,9 +78,13 @@ export class ServerRecognizer {
   /** True while nothing should be sent (Eumae thinking or speaking): the mic
    *  stays open, but what it hears isn't paid for or used. */
   muted: () => boolean = () => false;
+  /** The app's one sound context, unlocked by the mic tap (voice.ts). A fresh
+   *  context made later, outside a tap, stays asleep on iOS and hears nothing:
+   *  that was the dead mic after the first reply (Jan 1). */
+  audioContext: () => AudioContext | null = () => null;
 
   private stream: MediaStream | null = null;
-  private ctx: AudioContext | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
   private mime = '';
@@ -111,8 +115,13 @@ export class ServerRecognizer {
     }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
-    void this.ctx?.close().catch(() => {});
-    this.ctx = null;
+    /* The shared context stays; only this mic's line into it is cut. */
+    try {
+      this.source?.disconnect();
+    } catch {
+      /* Already gone. */
+    }
+    this.source = null;
     /* The phone's listener ends on its own time after stop(); so does this. */
     setTimeout(() => this.finish(), 0);
   }
@@ -147,16 +156,15 @@ export class ServerRecognizer {
     }
     this.stream = stream;
     this.mime = pickMime();
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) {
+    const ctx = this.audioContext();
+    if (!ctx) {
       this.fail('audio-capture');
       return;
     }
-    const ctx = new Ctx();
-    this.ctx = ctx;
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(analyser);
+    this.source = ctx.createMediaStreamSource(stream);
+    this.source.connect(analyser);
     const data = new Float32Array(analyser.fftSize);
     this.newRecorder();
     this.tick = setInterval(() => {
@@ -187,7 +195,11 @@ export class ServerRecognizer {
     const now = Date.now();
     /* The room's own hum, learned while nobody speaks. */
     if (!this.speaking) this.floor = this.floor * 0.95 + rms * 0.05;
-    const loud = rms > Math.max(0.015, this.floor * 3);
+    /* Loud enough to be you, close to the phone: above the room's hum, but the
+       bar never rises past a normal speaking voice (a noisy room once lifted it
+       so high that nothing close up counted, Jan 1) and never drops to where
+       talk across the room counts. */
+    const loud = rms > Math.min(0.05, Math.max(0.025, this.floor * 2.5));
     if (loud) {
       this.speaking = true;
       this.quietSince = 0;

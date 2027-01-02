@@ -188,6 +188,8 @@ function unlock(): void {
  *  nothing, so speech recognition can take the mic immediately. */
 function suspendAudio(): void {
   if (!ctx || ctx.state !== 'running') return;
+  /* The server mic (Auto) listens through this same context, so it stays awake. */
+  if (listener && serverMode()) return;
   ctx.suspend().catch(() => {
     /* Already suspending. */
   });
@@ -654,7 +656,10 @@ function startRec(voice: VoiceTyping): void {
   recLang = storedVoiceLang().rec;
   recServer = serverMode();
   rec.lang = recLang;
-  if (rec instanceof ServerRecognizer) rec.muted = () => listener !== voice || session !== 'listening';
+  if (rec instanceof ServerRecognizer) {
+    rec.muted = () => listener !== voice || session !== 'listening';
+    rec.audioContext = audioCtx;
+  }
   rec.continuous = true;
   rec.interimResults = true;
 
