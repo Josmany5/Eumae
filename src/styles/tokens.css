@@ -629,6 +629,9 @@ input[type=checkbox]{ accent-color:var(--ac); }
 /* A phrase in another language (Jan 1): a soft highlight; tap to hear it. */
 .md-lang{ background:var(--acsoft); color:inherit; border-radius:5px; padding:0 3px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .md-lang:active{ filter:brightness(.92); }
+/* A small speaker after each phrase says "tap to hear" (his pick, Jan 1). */
+.md-lang::after{ content:''; display:inline-block; width:.8em; height:.8em; margin-left:4px; vertical-align:-.05em;
+  background:var(--ac); -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E") center/contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E") center/contain no-repeat; }
 /* Your own blue bubble keeps its white text — a blue link on a blue bubble
    reads as nothing. Links you sent stay white and underlined instead. */
 .msg.you .md-link{ color:#fff; text-decoration:underline; }
