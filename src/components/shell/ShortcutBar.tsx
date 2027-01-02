@@ -16,7 +16,7 @@ export interface BarCtl {
 
 /** What the panel can open besides the rooms: the menu's own pages that
  *  aren't rooms already (his ask, Dec 26: everything the drawer lists, once). */
-export type BarExtra = 'events' | 'search' | 'office' | 'settings';
+export type BarExtra = 'events' | 'search' | 'settings';
 
 interface ShortcutBarProps {
   ctl?: MutableRefObject<BarCtl | null>;
@@ -58,7 +58,6 @@ const TILES: Tile[] = [
   ...ROOMS.map((r) => ({ id: r.key, label: r.label, icon: r.icon, tint: TINT[r.key], room: r.key })),
   { id: 'events', label: 'Events', icon: SH_ICONS.events, tint: TINT.events, extra: 'events' as const },
   { id: 'search', label: 'Search', icon: SH_ICONS.search, tint: TINT.search, extra: 'search' as const },
-  { id: 'office', label: 'Office', icon: SH_ICONS.office, tint: TINT.office, extra: 'office' as const },
   { id: 'settings', label: 'Settings', icon: SH_ICONS.settings, tint: TINT.settings, extra: 'settings' as const },
 ];
 

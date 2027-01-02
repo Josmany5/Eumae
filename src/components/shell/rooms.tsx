@@ -51,6 +51,12 @@ export const SH_ICONS = {
   /* A loop: routines and habits come back around. */
   flows: I(<><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7" /><path d="M20 4v4.7h-4.7" /><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3" /><path d="M4 20v-4.7h4.7" /></>),
   office: I(<><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" /><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" /></>),
+  people: I(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.4" /><path d="M15.5 14.2A5 5 0 0 1 21 19" /></>),
+  courses: I(<><path d="M2.5 9L12 4.5 21.5 9 12 13.5z" /><path d="M6.5 11v4.5c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3V11" /></>),
+  studio: I(<><path d="M4 20l4-1 10.5-10.5a2.1 2.1 0 0 0-3-3L5 16z" /><path d="M14 7l3 3" /></>),
+  automations: I(<><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 4v4M9.5 13h.01M14.5 13h.01M2.5 13h2.5M19 13h2.5" /></>),
+  library: I(<><path d="M4 4h4v16H4zM10 4h4v16h-4z" /><path d="M16 5.2l3.8-1 3 15.6-3.8 1z" /></>),
+  extensions: I(<><path d="M9 4h2a2 2 0 1 1 4 0h2a1 1 0 0 1 1 1v3a2 2 0 1 1 0 4v3a1 1 0 0 1-1 1h-3a2 2 0 1 0-4 0H7a1 1 0 0 1-1-1v-3a2 2 0 1 0 0-4V5a1 1 0 0 1 1-1z" /></>),
   x: I(<path d="M6 6l12 12M18 6L6 18" />),
   back: I(<path d="M15 6l-6 6 6 6" />),
 };
@@ -68,14 +74,15 @@ export const ROOMS: Room[] = [
 
 export const roomOf = (key: RoomKey): Room => ROOMS.find((r) => r.key === key) ?? ROOMS[0];
 
-/** The menu's full pages: what the old menu listed after the clean cut, each
- *  a key in PAGES. Settings and Search sit apart (Settings is its own screen). */
-export const MENU_PAGES: { page: string; label: string; icon: ReactNode }[] = [
-  { page: 'projects', label: 'Projects', icon: SH_ICONS.projects },
-  { page: 'flows', label: 'Flows', icon: SH_ICONS.flows },
-  { page: 'tasks', label: 'Tasks', icon: SH_ICONS.tasks },
-  { page: 'cal', label: 'Calendar', icon: SH_ICONS.cal },
-  { page: 'events', label: 'Events', icon: SH_ICONS.events },
-  { page: 'notes', label: 'Notes', icon: SH_ICONS.notes },
-  { page: 'goals', label: 'Goals', icon: SH_ICONS.goals },
+/** The main menu's rooms, in his order (locked Dec 30 to Jan 1): People,
+ *  Courses, Studio, Automations, Library, Extensions. None is built yet (the
+ *  old Studio, Classroom, Guild and Library screens were cut Dec 26), so each
+ *  opens the plain 'room' page that says so. The Console rooms live on the rail. */
+export const MENU_ROOMS: { id: string; label: string; icon: ReactNode; note: string }[] = [
+  { id: 'people', label: 'People', icon: SH_ICONS.people, note: 'Your circles, messages, shared work and Teammates will live here.' },
+  { id: 'courses', label: 'Courses', icon: SH_ICONS.courses, note: 'Courses, lessons and your progress will live here.' },
+  { id: 'studio', label: 'Studio', icon: SH_ICONS.studio, note: 'Everything you make, and the editor, will live here.' },
+  { id: 'automations', label: 'Automations', icon: SH_ICONS.automations, note: 'Your bots and AI jobs, their schedules and runs, will live here.' },
+  { id: 'library', label: 'Library', icon: SH_ICONS.library, note: 'Your files, uploads and finished work will live here.' },
+  { id: 'extensions', label: 'Extensions', icon: SH_ICONS.extensions, note: 'Apps, skills and actions Eumae can use will live here.' },
 ];

@@ -14,6 +14,7 @@ import ViewPage from './ViewPage';
 import EditPage from './EditPage';
 import VersionPage from './VersionPage';
 import RolePage from './RolePage';
+import RoomPage from './RoomPage';
 
 export interface PageProps {
   /** Whatever the caller passed to nav.go(name, arg). */
@@ -51,6 +52,15 @@ export const PAGES: Record<string, PageDef> = {
   edit: { title: 'Edit', page: EditPage },
   ver: { title: '', page: VersionPage },
   role: { title: 'Create a role', page: RolePage },
+  /* A main-menu room (arg = its id), plain until it is built. */
+  room: {
+    title: 'Room',
+    titleOf: (arg) => {
+      const labels: Record<string, string> = { people: 'People', courses: 'Courses', studio: 'Studio', automations: 'Automations', library: 'Library', extensions: 'Extensions' };
+      return labels[String(arg)] ?? '';
+    },
+    page: RoomPage,
+  },
 };
 
 export function pageTitle(name: string, arg?: unknown): string {

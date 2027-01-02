@@ -590,7 +590,6 @@ function Shell() {
   /* The shortcut panel's tiles that aren't rooms: the menu's own pages. They
      open over the panel and, closed, land back on it (like a room). */
   const onBarExtra = (k: BarExtra) => {
-    if (k === 'office') return openPanel('context');
     if (k === 'settings') return openSettings();
     setLeaving(false);
     setStack([{ page: k }]);
@@ -1206,15 +1205,11 @@ function Shell() {
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
           onNewChat={newChat}
-          onPage={(page) => {
+          onPage={(page, arg) => {
             setLeaving(false);
-            setStack([{ page }]);
+            setStack([{ page, arg }]);
           }}
           onSettings={() => openSettings()}
-          onOffice={() => {
-            setMenuOpen(false);
-            openPanel('context');
-          }}
           currentThreadId={currentThreadId}
           onThreadPick={switchThread}
           onThreadDelete={removeThread}
