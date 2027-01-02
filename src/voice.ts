@@ -1,6 +1,7 @@
 import { accessToken } from './auth';
 import { storedSpeed, storedVoice, voiceName } from './voices';
-import { storedVoiceLang } from './voiceLang';
+import { storedVoiceLang, isAutoLang } from './voiceLang';
+import { detectLocale } from './langDetect';
 
 /* The voice session — one variable, four states. Everything the mic and the
  * speaker do reads and writes this one place, so the two halves can never
@@ -275,7 +276,17 @@ interface Clip {
 
 /** Ask for one sentence's audio. Returns the audio as bytes, or `bytes: null`
  *  when the server or the network could not produce it. */
-async function fetchClip(piece: string, token: string | null): Promise<Clip> {
+/* On Auto, each sentence is read in its own language's accent; a sentence too
+   short to tell keeps the one before (langDetect.ts). */
+let autoLocale = 'en-US';
+function clipLocale(piece: string): string {
+  const l = storedVoiceLang();
+  if (!isAutoLang(l)) return l.code;
+  autoLocale = detectLocale(piece, autoLocale);
+  return autoLocale;
+}
+
+async function fetchClip(piece: string, locale: string, token: string | null): Promise<Clip> {
   try {
     const response = await fetch('/api/ai', {
       method: 'POST',
@@ -289,7 +300,7 @@ async function fetchClip(piece: string, token: string | null): Promise<Clip> {
           text: piece,
           voice: speakVoice ?? voiceName(storedVoice()),
           rate: String(speakRate),
-          lang: storedVoiceLang().code,
+          lang: locale,
         },
       }),
     });
@@ -414,7 +425,8 @@ function enqueuePiece(piece: string, id: number): void {
      aloud failed. Try again." instead of simply going quiet over the code.
      Silence is the right answer to nothing; skip it. */
   if (!piece.trim()) return;
-  const clipP = tokenP.then((t) => fetchClip(piece, t));
+  const locale = clipLocale(piece);
+  const clipP = tokenP.then((t) => fetchClip(piece, locale, t));
   const bufP: Promise<AudioBuffer | null> = clipP.then((c) => {
     if (!c.bytes) return null;
     const ctx = audioCtx();

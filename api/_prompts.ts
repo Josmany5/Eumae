@@ -208,7 +208,11 @@ export function composePrompt(spec: unknown, notes?: ServerNotes): string | null
      which of them wins, then a plain chat turn's context, and the language
      rule last of all — it overrides everything above it. */
   const toolsWin = s.base === 'eumae' ? PROMPTS.tools_win : '';
-  const language = lang
+  /* Auto (his call, Jan 1, for language learning): follow the person's
+     language turn by turn instead of holding one. */
+  const language = lang === 'Auto'
+    ? `\n\nLANGUAGE (Auto, overrides everything above): reply in the language the person used in their newest message. When they switch languages, switch with them. When they mix languages in one message, you may mix the same way. Short replies like "ok", "sí" or "oui" do not change the language. Language learning: when they are practicing a language or ask you to use one, stay in it until they switch back or ask otherwise; explain, translate or correct in whichever language they ask for. A chat that holds several languages is normal: never get confused by it, never refuse, and never answer in a language they did not use or ask for.`
+    : lang
     ? `\n\nLANGUAGE (app setting, overrides everything above): reply only in ${lang}, even if earlier messages in this chat are in a different language. Short replies like "ok" or "yes" do not change the language.`
     : '';
   return PROMPTS[s.base] + ownState + ownMemory + state + settings + clock + toolsWin + tail + language;

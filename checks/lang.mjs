@@ -91,16 +91,44 @@ setLang('it-IT');
 setLang('en-US');
 ok(seen('en-US', 'what time is it').msg.endsWith('(Reply in English.)'), 'after switching back, English holds (reload reads storage)');
 
-// 4. A missing or broken setting falls back to English, never to the chat.
+// 4. A missing or broken setting falls back to Auto (his call, Jan 1), never to the chat.
 delete store['eumae:voiceLang'];
-ok(M.toApiBody(req('hi'), spanish).data.prompt.lang === 'English', 'no setting means English');
+ok(M.toApiBody(req('hi'), spanish).data.prompt.lang === 'Auto', 'no setting means Auto');
 store['eumae:voiceLang'] = '{broken';
-ok(M.toApiBody(req('hi'), spanish).data.prompt.lang === 'English', 'a broken setting means English');
+ok(M.toApiBody(req('hi'), spanish).data.prompt.lang === 'Auto', 'a broken setting means Auto');
+
+// 4b. Auto follows the person: its own rule, last, once, with its own nudge.
+{
+  const { sp, spec, msg } = seen('auto', 'ok');
+  ok(spec.lang === 'Auto', 'Auto: travels as Auto');
+  ok(sp.includes('LANGUAGE (Auto') && !sp.includes('LANGUAGE (app setting'), 'Auto: the follow rule, not the hold rule');
+  ok(sp.split('LANGUAGE (Auto').length === 2, 'Auto: the rule appears once');
+  ok(/switch with them/.test(sp) && /Language learning/.test(sp), 'Auto: switching and learning are in the rule');
+  ok(msg.endsWith('(Reply in the language I just used.)'), 'Auto: the newest message carries its nudge');
+}
+
 
 // 5. The thread keeps what was typed; the nudge goes to the model only.
 setLang('it-IT');
 const hist = M.toApiBody(req('ciao'), [...spanish, { role: 'you', text: 'ciao' }]).data.conversationHistory;
 ok(!hist.some((m) => m.content.includes('(Reply in')), 'history holds no nudges');
+
+const det = buildSync({ entryPoints: [new URL('../src/langDetect.ts', import.meta.url).pathname], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' });
+const dfile = join(dir, 'det.mjs');
+writeFileSync(dfile, det.outputFiles[0].text);
+const { detectLocale } = await import(pathToFileURL(dfile).href);
+for (const [text, want] of [
+  ['Hola, ¿cómo estás hoy?', 'es-US'],
+  ['I want to practice my Spanish today.', 'en-US'],
+  ['Je suis très content de te voir.', 'fr-FR'],
+  ['Ich bin heute sehr müde.', 'de-DE'],
+  ['Eu não sei o que fazer.', 'pt-BR'],
+  ['Ciao, come stai? Io sono molto bene.', 'it-IT'],
+  ['今日はいい天気ですね。', 'ja-JP'],
+  ['안녕하세요, 반갑습니다.', 'ko-KR'],
+  ['Привет, как дела?', 'ru-RU'],
+]) ok(detectLocale(text) === want, `read-aloud hears ${want}: "${text}"`);
+ok(detectLocale('ok', 'es-US') === 'es-US', 'a word too short to tell keeps the last language');
 
 console.log(bad ? `\n${bad} failed` : '\nlanguage: all good');
 process.exit(bad ? 1 : 0);

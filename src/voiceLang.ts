@@ -1,5 +1,5 @@
 /* Voice language — the one language the mic listens in, Eumae answers in, and
- * read-aloud speaks in.
+ * read-aloud speaks in, or Auto, which follows the person (Jan 1).
  *
  * The list is Google's Chirp 3: HD locales (cloud.google.com/text-to-speech/docs/
  * chirp3-hd, read 2026-10-20): 54 locales, 48 languages. Read-aloud is the
@@ -80,15 +80,43 @@ export const VOICE_LANGS: VoiceLang[] = [
   L('sw-KE', 'Kiswahili', 'Swahili'),
 ];
 
-export const DEFAULT_VOICE_LANG = VOICE_LANGS[0];
+/** Auto (his call, Jan 1): Eumae answers in whatever language you are using
+ *  and follows you when you switch or mix (language learning), and read-aloud
+ *  picks each sentence's accent from its own words (src/langDetect.ts). The mic
+ *  listens in the phone's own language. It is the default. */
+export const AUTO_VOICE_LANG: VoiceLang = {
+  code: 'auto',
+  label: 'Auto',
+  english: 'Auto',
+  get rec() {
+    return (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+  },
+};
+export const isAutoLang = (l: VoiceLang): boolean => l.code === AUTO_VOICE_LANG.code;
+
+VOICE_LANGS.unshift(AUTO_VOICE_LANG);
+
+export const DEFAULT_VOICE_LANG = AUTO_VOICE_LANG;
 
 const LANG_KEY = 'eumae:voiceLang';
+
+/* Once per device (his call, Jan 1: Auto is the default): a language picked
+   before Auto existed moves to Auto. Picking a language after this sticks. */
+const AUTO_MOVE_KEY = 'eumae:voiceLangAutoMove';
+try {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(AUTO_MOVE_KEY)) {
+    localStorage.setItem(LANG_KEY, JSON.stringify(AUTO_VOICE_LANG.code));
+    localStorage.setItem(AUTO_MOVE_KEY, '1');
+  }
+} catch {
+  /* Storage blocked: the default is Auto anyway. */
+}
 
 export function voiceLangByCode(code: unknown): VoiceLang {
   return VOICE_LANGS.find((l) => l.code === code) ?? DEFAULT_VOICE_LANG;
 }
 
-/** The setting as it stands, or English (US). */
+/** The setting as it stands, or Auto. */
 export function storedVoiceLang(): VoiceLang {
   try {
     return voiceLangByCode(JSON.parse(localStorage.getItem(LANG_KEY) ?? 'null'));
@@ -105,5 +133,6 @@ export function storedVoiceLang(): VoiceLang {
  *  it is an instruction and the browser may not write those. This side sends
  *  the language by name in `PromptSpec.lang`. */
 export function replyLanguageNudge(l: VoiceLang = storedVoiceLang()): string {
+  if (isAutoLang(l)) return '\n\n(Reply in the language I just used.)';
   return `\n\n(Reply in ${l.english}.)`;
 }
