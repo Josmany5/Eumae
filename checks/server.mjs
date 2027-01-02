@@ -696,7 +696,10 @@ const isSignedOut = (m) => m.useAuth().status === 'signed-out';
   const apiFiles = srcFiles(root + 'api').map((p) => ({ path: p.slice(root.length), code: bare(readFileSync(p, 'utf8')) }));
   const KEY_WORDS = /SUPABASE_SERVICE_ROLE_KEY|\bservice_role\b/;
   const holders = apiFiles.filter((f) => KEY_WORDS.test(f.code)).map((f) => f.path).sort();
-  const SANCTIONED = ['api/_turnlog.ts', 'api/_usage.ts'];
+  /* api/erase.ts (Jan 1, his rule: deleted means gone): history and turn logs
+     are not writable by the browser, so the erase needs the key. It takes no
+     input and only deletes the verified caller's own already-deleted rows. */
+  const SANCTIONED = ['api/_turnlog.ts', 'api/_usage.ts', 'api/erase.ts'];
   check(
     'service-key-only-in-meter-and-log',
     holders.length === SANCTIONED.length && holders.every((h, i) => h === SANCTIONED[i]) && apiFiles.length >= 15,

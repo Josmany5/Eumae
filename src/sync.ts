@@ -270,11 +270,32 @@ const seedHashes = new Map<string, Set<string>>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let flushing: Promise<void> | null = null;
 
+/* ── Erase (his rule, Jan 1) ────────────────────────────────────────────
+ * A deleted chat or memory is gone for real once its Undo has passed:
+ * /api/erase wipes the caller's leftovers (retired memories, the text and
+ * history copies of deleted chats, their turn logs). Asked for a while after
+ * any chat change, and once at start for anything older. */
+let eraseTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleErase(delay: number): void {
+  if (eraseTimer) clearTimeout(eraseTimer);
+  eraseTimer = setTimeout(() => {
+    eraseTimer = null;
+    void (async () => {
+      const token = await accessToken().catch(() => null);
+      if (!token || stopped) return;
+      await fetch('/api/erase', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    })();
+  }, delay);
+}
+
 export async function startSync(): Promise<void> {
   if (started) return;
   started = true;
   for (const def of KINDS) seedHashes.set(def.kind, new Set(def.read().map(hashOf)));
   onStoreWrite((key) => {
+    /* A chat deleted here is erased for real after its Undo (20 s covers the
+       8 s Undo and the server's 15 s grace). */
+    if (key === 'eumae:threads') scheduleErase(20_000);
     const defs = BY_KEY[key];
     if (defs && !applying && !stopped) {
       for (const def of defs) dirty.add(def.kind);
@@ -300,6 +321,7 @@ export async function startSync(): Promise<void> {
     return;
   }
   userId = data.session.user.id;
+  scheduleErase(3_000);
   for (const def of KINDS) dirty.add(def.kind);
   c.auth.onAuthStateChange((_event, session) => {
     if (!session) {
@@ -441,8 +463,8 @@ async function syncKind(def: (typeof KINDS)[number], myEpoch: number): Promise<v
  * its own hook, not a store module, so there is no write to hook into:
  * this reconciles the whole list on every flush and whenever the app
  * comes back to the front. The base remembers which server row each
- * local memory is, so an edit retires the old row and a forget retires
- * its row — nothing is ever hard-deleted. */
+ * local memory is, so an edit replaces the old row and a forget deletes
+ * its row outright — no copy is kept (his rule, Jan 1). */
 
 const MEMS_KEY = 'eumae:mems';
 const MEM_BASE_KEY = 'eumae:syncMemBase';
@@ -543,7 +565,6 @@ async function syncMemories(myEpoch: number): Promise<void> {
     const localIds = new Set(mems.map((m) => m.id));
     const claimed = new Set<string>();
     let memsChanged = false;
-    const now = new Date().toISOString();
 
     for (const m of mems) {
       if (myEpoch !== epoch) return;
@@ -562,7 +583,7 @@ async function syncMemories(myEpoch: number): Promise<void> {
           continue;
         }
         if (serverText !== undefined) {
-          const { error } = await client.from('memories').update({ retired_at: now }).eq('id', b.uuid);
+          const { error } = await client.from('memories').delete().eq('id', b.uuid);
           if (error) throw new Error(error.message);
           claimed.add(b.uuid);
         }
@@ -589,7 +610,7 @@ async function syncMemories(myEpoch: number): Promise<void> {
       if (myEpoch !== epoch) return;
       if (!localIds.has(localId)) {
         if (byUuid.has(b.uuid)) {
-          const { error } = await client.from('memories').update({ retired_at: now }).eq('id', b.uuid);
+          const { error } = await client.from('memories').delete().eq('id', b.uuid);
           if (error) throw new Error(error.message);
         }
         delete base[localId];
