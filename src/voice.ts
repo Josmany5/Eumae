@@ -1,7 +1,7 @@
 import { accessToken } from './auth';
 import { storedSpeed, storedVoice, voiceName } from './voices';
 import { storedVoiceLang, isAutoLang } from './voiceLang';
-import { detectLocale } from './langDetect';
+import { detectLocale, splitLangSpans } from './langDetect';
 
 /* The voice session — one variable, four states. Everything the mic and the
  * speaker do reads and writes this one place, so the two halves can never
@@ -409,15 +409,33 @@ function beginRun(say?: (m: string) => void, voice?: string): number {
   speakFed = 0;
   speakTail = '';
   saidOnce = false;
+  openMark = null;
   chain = Promise.resolve();
   return id;
+}
+
+/** A marked phrase (<it>…</it>) still open at the end of the last piece: a
+ *  phrase with a "?" in it is cut into two sentences. */
+let openMark: string | null = null;
+
+/** One piece, split at its marked phrases (Jan 1): each marked phrase is read
+ *  in its own language's accent, the words around it keep theirs, same voice.
+ *  With no marks it is one clip, as before. */
+function enqueuePiece(piece: string, id: number): void {
+  const { spans, open } = splitLangSpans(piece, openMark);
+  openMark = open;
+  for (const sp of spans) {
+    /* A span of only spaces or punctuation between two phrases has nothing to say. */
+    if (!/[\p{L}\p{N}]/u.test(sp.text)) continue;
+    enqueueClip(sp.text, sp.loc ?? clipLocale(sp.text), id);
+  }
 }
 
 /** Queue one piece for speaking. The fetch starts now, and the decode starts
  *  the moment the bytes arrive — both in parallel, while the previous piece is
  *  still playing. The chain plays the decoded buffers strictly in order, so by
  *  the time a piece is due its buffer is ready and there is no seam. */
-function enqueuePiece(piece: string, id: number): void {
+function enqueueClip(piece: string, locale: string, id: number): void {
   /* Nothing to say. `chunks` answers a piece with no words of its own (a page
      that is all markup, an empty tail) with one empty string, and asking the
      voice server for audio of "" is a 400 from Google — which lands on the
@@ -425,7 +443,6 @@ function enqueuePiece(piece: string, id: number): void {
      aloud failed. Try again." instead of simply going quiet over the code.
      Silence is the right answer to nothing; skip it. */
   if (!piece.trim()) return;
-  const locale = clipLocale(piece);
   const clipP = tokenP.then((t) => fetchClip(piece, locale, t));
   const bufP: Promise<AudioBuffer | null> = clipP.then((c) => {
     if (!c.bytes) return null;

@@ -626,6 +626,9 @@ input[type=checkbox]{ accent-color:var(--ac); }
   font-size:calc(13px + var(--fsUp, 0px)); line-height:1.5; }
 .md-link{ color:var(--ac); text-decoration:none; }
 .md-link:hover{ text-decoration:underline; }
+/* A phrase in another language (Jan 1): a soft highlight; tap to hear it. */
+.md-lang{ background:var(--acsoft); color:inherit; border-radius:5px; padding:0 3px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.md-lang:active{ filter:brightness(.92); }
 /* Your own blue bubble keeps its white text — a blue link on a blue bubble
    reads as nothing. Links you sent stay white and underlined instead. */
 .msg.you .md-link{ color:#fff; text-decoration:underline; }

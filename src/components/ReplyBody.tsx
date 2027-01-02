@@ -1,6 +1,19 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import type React from 'react';
 import { renderMd } from '../md';
 import { hideHtmlWhileStreaming } from '../sandbox';
+import { speak } from '../voice';
+
+/** A tap on a marked phrase (<it>ciao</it>, Jan 1) reads just that phrase, in
+ *  its own accent. */
+function hearPhrase(e: React.MouseEvent) {
+  const el = (e.target as Element).closest?.('.md-lang') as HTMLElement | null;
+  if (!el) return;
+  const code = el.dataset.lang;
+  const words = el.textContent?.trim();
+  if (!code || !words) return;
+  speak(`<${code}>${words}</${code}>`);
+}
 
 /* An Eumae reply on the page (Dec 28, the send polish he picked in
  * /mock-send.html).
@@ -142,10 +155,10 @@ export default function ReplyBody({ text, streaming }: { text: string; streaming
 
   useLayoutEffect(() => () => window.clearTimeout(cleanup.current), []);
 
-  if (!live) return <span className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+  if (!live) return <span className="md" onClick={hearPhrase} dangerouslySetInnerHTML={{ __html: html }} />;
   return (
     <>
-      <span className="md" ref={el} />
+      <span className="md" ref={el} onClick={hearPhrase} />
       {shown.making ? <div className="bubbleNote">Making it in the Sandbox…</div> : null}
     </>
   );

@@ -210,10 +210,11 @@ export function composePrompt(spec: unknown, notes?: ServerNotes): string | null
   const toolsWin = s.base === 'eumae' ? PROMPTS.tools_win : '';
   /* Auto (his call, Jan 1, for language learning): follow the person's
      language turn by turn instead of holding one. */
+  const mark = ` When a word or phrase is in a different language from the sentence around it, wrap it in that language's two-letter code, like <it>buongiorno</it> or <es>¿qué tal?</es>, so it is read aloud in the right accent; a sentence wholly in one language needs no mark.`;
   const language = lang === 'Auto'
-    ? `\n\nLANGUAGE (Auto, overrides everything above): reply in the language the person used in their newest message. When they switch languages, switch with them. When they mix languages in one message, you may mix the same way. Short replies like "ok", "sí" or "oui" do not change the language. Language learning: when they are practicing a language or ask you to use one, stay in it until they switch back or ask otherwise; explain, translate or correct in whichever language they ask for. A chat that holds several languages is normal: never get confused by it, never refuse, and never answer in a language they did not use or ask for.`
+    ? `\n\nLANGUAGE (Auto, overrides everything above): you speak every language and can use more than one in the same reply. Follow the person: answer in the language they are using, switch when they switch, and mix when they mix. Never lock into one language. A main reason people mix languages here is learning: an English speaker picking up Italian wants English they understand with Italian woven in, and more of the new language as they get comfortable. Use your judgment on the balance, and ask if you are unsure.${mark} Short replies like "ok" or "yes" do not change the language.`
     : lang
-    ? `\n\nLANGUAGE (app setting, overrides everything above): reply only in ${lang}, even if earlier messages in this chat are in a different language. Short replies like "ok" or "yes" do not change the language.`
+    ? `\n\nLANGUAGE (app setting, overrides everything above): reply only in ${lang}, even if earlier messages in this chat are in a different language.${mark} Short replies like "ok" or "yes" do not change the language.`
     : '';
   return PROMPTS[s.base] + ownState + ownMemory + state + settings + clock + toolsWin + tail + language;
 }

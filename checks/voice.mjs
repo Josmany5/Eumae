@@ -325,7 +325,7 @@ export function verdicts(source, voices = VOICES, server = SERVER, settings = SE
     onlyMarkup.every((piece) => !piece.trim()),
     JSON.stringify(onlyMarkup),
   );
-  const player = snippet(source, 'enqueuePiece');
+  const player = snippet(source, 'enqueueClip');
   judge(
     'voice: an empty piece is dropped, never sent — a 400 there stops the reading',
     /if \(!piece\.trim\(\)\) return;/.test(player) && player.indexOf('if (!piece.trim()) return;') < player.indexOf('fetchClip'),
@@ -492,11 +492,11 @@ export function verdicts(source, voices = VOICES, server = SERVER, settings = SE
     'the streaming read-aloud: arm, feed, end',
   );
   const speakBody = bodyOf('playClip');
-  const enqueueBody = bodyOf('enqueuePiece');
+  const enqueueBody = bodyOf('enqueueClip');
   judge(
     'speak: a piece that fails to play still advances the run',
     /if \(!buffer\)/.test(enqueueBody),
-    enqueueBody ? "the chain's answer to a piece with no audio" : 'enqueuePiece is not in src/voice.ts',
+    enqueueBody ? "the chain's answer to a piece with no audio" : 'enqueueClip is not in src/voice.ts',
   );
   judge(
     'speak: a piece that fails is not read in the browser voice',

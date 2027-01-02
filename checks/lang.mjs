@@ -103,7 +103,7 @@ ok(M.toApiBody(req('hi'), spanish).data.prompt.lang === 'Auto', 'a broken settin
   ok(spec.lang === 'Auto', 'Auto: travels as Auto');
   ok(sp.includes('LANGUAGE (Auto') && !sp.includes('LANGUAGE (app setting'), 'Auto: the follow rule, not the hold rule');
   ok(sp.split('LANGUAGE (Auto').length === 2, 'Auto: the rule appears once');
-  ok(/switch with them/.test(sp) && /Language learning/.test(sp), 'Auto: switching and learning are in the rule');
+  ok(/switch when they switch/.test(sp) && /learning/.test(sp) && /<it>buongiorno<\/it>/.test(sp), 'Auto: switching, learning and phrase marks are in the rule');
   ok(msg.endsWith('(Reply in the language I just used.)'), 'Auto: the newest message carries its nudge');
 }
 
@@ -129,6 +129,19 @@ for (const [text, want] of [
   ['Привет, как дела?', 'ru-RU'],
 ]) ok(detectLocale(text) === want, `read-aloud hears ${want}: "${text}"`);
 ok(detectLocale('ok', 'es-US') === 'es-US', 'a word too short to tell keeps the last language');
+{
+  const { splitLangSpans, stripLangTags } = await import(pathToFileURL(dfile).href);
+  const a = splitLangSpans('Good morning is <it>buongiorno</it>, and hi is <it>ciao</it>.');
+  ok(a.spans.map((x) => x.loc ?? '-').join(',') === '-,it-IT,-,it-IT,-', 'marked phrases get their own accent, the rest keeps its own');
+  const b1 = splitLangSpans('How are you is <it>come stai?');
+  const b2 = splitLangSpans('</it> Try it.', b1.open);
+  ok(b1.open === 'it' && b2.spans[0].loc === null, 'a phrase cut by its own "?" carries into the next piece and closes');
+  const { TAG_CODES } = await import(pathToFileURL(dfile).href);
+  const { readFileSync } = await import('node:fs');
+  const mdAlt = /const LANG_ALT = '([^']+)'/.exec(readFileSync(new URL('../src/md.ts', import.meta.url), 'latin1'))?.[1];
+  ok(mdAlt === TAG_CODES.join('|'), 'chat highlights the same language codes the voice reads');
+  ok(stripLangTags('say <fr>merci</fr> <div>') === 'say merci <div>', 'marks come out, other tags stay');
+}
 
 console.log(bad ? `\n${bad} failed` : '\nlanguage: all good');
 process.exit(bad ? 1 : 0);

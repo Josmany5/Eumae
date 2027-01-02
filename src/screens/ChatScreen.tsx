@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { stripLangTags } from '../langDetect';
 import Composer from '../components/shell/Composer';
 import { Icon } from '../components/shell/icons';
 import { useNav } from '../nav';
@@ -176,7 +177,9 @@ const COPIED_MS = 1500;
  *  until now. The second path is wove's own (1703): a scratch textarea, selected,
  *  `execCommand('copy')`. Whatever happens, the answer is returned rather than
  *  assumed, and the caller is the one that decides what to say about a failure. */
-async function copyText(text: string): Promise<boolean> {
+async function copyText(raw: string): Promise<boolean> {
+  /* Phrase marks (<it>ciao</it>) are for the voice and the highlight, not the copy. */
+  const text = stripLangTags(raw);
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

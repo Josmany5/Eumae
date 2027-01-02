@@ -69,3 +69,59 @@ export function detectLocale(text: string, fallback = 'en-US'): string {
   }
   return top > 0 ? best : fallback;
 }
+
+/* ── Marked phrases (Jan 1, his pick) ─────────────────────────────────────
+   On Auto, Eumae wraps a word or phrase in another language than the words
+   around it in its language's code: <it>buongiorno</it>. Chat shows the phrase
+   highlighted (md.ts; tap it to hear it), and read-aloud says it in that
+   language's accent, the same voice, while the words around keep theirs. */
+
+/** Tag code to a Chirp 3: HD locale. Only these codes count as tags, so a
+ *  stray <div> or <br> in a reply is never taken for one. */
+export const TAG_LOCALE: Record<string, string> = {
+  en: 'en-US', es: 'es-US', pt: 'pt-BR', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', nl: 'nl-NL',
+  zh: 'cmn-CN', cmn: 'cmn-CN', yue: 'yue-HK', ja: 'ja-JP', ko: 'ko-KR', ar: 'ar-XA', hi: 'hi-IN',
+  bn: 'bn-IN', ur: 'ur-IN', pa: 'pa-IN', gu: 'gu-IN', mr: 'mr-IN', ta: 'ta-IN', te: 'te-IN',
+  kn: 'kn-IN', ml: 'ml-IN', ru: 'ru-RU', uk: 'uk-UA', pl: 'pl-PL', cs: 'cs-CZ', sk: 'sk-SK',
+  sl: 'sl-SI', hr: 'hr-HR', sr: 'sr-RS', bg: 'bg-BG', ro: 'ro-RO', hu: 'hu-HU', el: 'el-GR',
+  tr: 'tr-TR', he: 'he-IL', sv: 'sv-SE', nb: 'nb-NO', no: 'nb-NO', da: 'da-DK', fi: 'fi-FI',
+  et: 'et-EE', lv: 'lv-LV', lt: 'lt-LT', id: 'id-ID', vi: 'vi-VN', th: 'th-TH', sw: 'sw-KE',
+};
+export const TAG_CODES = Object.keys(TAG_LOCALE);
+const TAG_ALT = TAG_CODES.join('|');
+
+/** <it>…</it> pairs, case-insensitive, never across a line. */
+export const TAG_PAIR = new RegExp(`<(${TAG_ALT})>([^<\n]*?)</\\1>`, 'gi');
+/** Any single open or close tag. */
+export const TAG_ANY = new RegExp(`</?(?:${TAG_ALT})>`, 'gi');
+
+/** The text with its marks taken out (what is read, copied or titled). */
+export function stripLangTags(text: string): string {
+  return text.replace(TAG_ANY, '');
+}
+
+export interface LangSpan {
+  text: string;
+  /** The marked phrase's locale, or null for the words around it. */
+  loc: string | null;
+}
+
+/** Split a piece of text at its marks. `open` is a mark left open by the piece
+ *  before (a phrase ending in "?" is cut into two sentences), and the answer
+ *  says which mark, if any, is still open at the end. */
+export function splitLangSpans(text: string, open: string | null = null): { spans: LangSpan[]; open: string | null } {
+  const spans: LangSpan[] = [];
+  const re = new RegExp(`<(/?)(${TAG_ALT})>`, 'gi');
+  let at = 0;
+  let cur = open;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const before = text.slice(at, m.index);
+    if (before) spans.push({ text: before, loc: cur ? TAG_LOCALE[cur] : null });
+    const code = m[2].toLowerCase();
+    cur = m[1] ? (cur === code ? null : cur) : code;
+    at = m.index + m[0].length;
+  }
+  const rest = text.slice(at);
+  if (rest) spans.push({ text: rest, loc: cur ? TAG_LOCALE[cur] : null });
+  return { spans, open: cur };
+}
